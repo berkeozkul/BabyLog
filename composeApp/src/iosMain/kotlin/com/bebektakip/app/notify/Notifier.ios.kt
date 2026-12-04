@@ -15,6 +15,7 @@ actual class Notifier {
     private val center = UNUserNotificationCenter.currentNotificationCenter()
 
     actual fun requestPermission() {
+        if (com.bebektakip.app.DemoArgs.seed != null) return // CI screenshot mode
         center.requestAuthorizationWithOptions(
             UNAuthorizationOptionAlert or UNAuthorizationOptionSound or UNAuthorizationOptionBadge
         ) { _, _ -> }
