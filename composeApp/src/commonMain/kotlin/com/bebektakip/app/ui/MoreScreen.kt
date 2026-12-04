@@ -90,20 +90,20 @@ fun MoreScreen(
         item { MoreStatusCard(colors, onFamilySync, onDataAndBackup) }
         item {
             MoreSection("AİLE", colors, listOf(
-                MoreItem(LineIcons.Baby, "Bebek profilleri", "Defne, Ada", onBabyProfiles),
-                MoreItem(LineIcons.Family, "Aile ve bakıcılar", "2 kişi", onFamilySync),
+                MoreItem(LineIcons.Baby, "Bebek profilleri", "", onBabyProfiles),
+                MoreItem(LineIcons.Family, "Aile ve bakıcılar", "", onFamilySync),
             ))
         }
         item {
             MoreSection("ARAÇLAR", colors, listOf(
-                MoreItem(LineIcons.Image, "Anılar", "38", onMemories),
+                MoreItem(LineIcons.Image, "Anılar", "", onMemories),
                 MoreItem(LineIcons.Sound, "Uyku sesleri", "", onSounds),
                 MoreItem(LineIcons.Assistant, "Asistan", "", onAssistant),
             ))
         }
         item {
             MoreAppearanceSection(colors, listOf(
-                MoreItem(LineIcons.Bell, "Bildirimler", "4 açık", onNotifications),
+                MoreItem(LineIcons.Bell, "Bildirimler", "", onNotifications),
                 MoreItem(LineIcons.Grid, "Ana ekran ve widget", "", onHomeSettings),
             ), darkMode, onDarkModeChange)
         }
@@ -115,7 +115,7 @@ fun MoreScreen(
             ))
         }
         item { MoreSection("YARDIM", colors, listOf(MoreItem(LineIcons.Help, "Yardım ve geri bildirim", "", onHelp))) }
-        item { Text("BebekTakip 4.0.2 · Tema: kullanıcı seçimi", fontSize = 13.sp, color = colors.muted, modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp)) }
+        item { Text("BebekTakip", fontSize = 13.sp, color = colors.muted, modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp)) }
     }
 }
 
@@ -131,20 +131,20 @@ private fun MoreStatusCard(colors: MorePalette, onSync: () -> Unit, onBackup: ()
             Modifier.fillMaxWidth().clickable(onClick = onSync).padding(horizontal = 16.dp, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(LineIcons.Check, null, tint = colors.success, modifier = Modifier.size(20.dp))
+            Icon(LineIcons.Family, null, tint = colors.muted, modifier = Modifier.size(20.dp))
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
-                Text("Aile eşitlemesi açık", fontSize = 16.sp, fontWeight = FontWeight.Medium, color = colors.text)
-                Text("Emre ile paylaşılıyor · 2 dk önce", fontSize = 14.sp, color = colors.muted)
+                Text("Aile eşitlemesi", fontSize = 16.sp, fontWeight = FontWeight.Medium, color = colors.text)
+                Text("Kayıtları eşinizle ve bakıcınızla paylaşın", fontSize = 14.sp, color = colors.muted)
             }
         }
         Box(Modifier.fillMaxWidth().height(1.dp).background(colors.border))
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(LineIcons.Warning, null, tint = colors.warning, modifier = Modifier.size(20.dp))
+            Icon(LineIcons.Cloud, null, tint = colors.muted, modifier = Modifier.size(20.dp))
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
-                Text("Son yedek 9 gün önce", fontSize = 16.sp, fontWeight = FontWeight.Medium, color = colors.text)
-                Text("Fotoğraflar dahil değil", fontSize = 14.sp, color = colors.muted)
+                Text("Yedekleme", fontSize = 16.sp, fontWeight = FontWeight.Medium, color = colors.text)
+                Text("Verilerinizi güvende tutun", fontSize = 14.sp, color = colors.muted)
             }
             Box(
                 Modifier.height(44.dp).clip(RoundedCornerShape(10.dp)).background(colors.button)
