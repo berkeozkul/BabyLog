@@ -189,7 +189,7 @@ internal fun BabySwitcherSheet(
                 Modifier.fillMaxWidth().clickableRow { scope.launch { repo.selectBaby(b.id); onDismiss() } }.padding(vertical = 12.dp),
                 verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
             ) {
-                InitialAvatar(b.name)
+                BabyAvatar(repo, b.id, b.name)
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     Text(b.name, fontSize = 16.sp, fontWeight = FontWeight.Medium, color = c.textStrong)

@@ -305,7 +305,7 @@ fun TodayDayScreen(
             Modifier.fillMaxSize(),
             contentPadding = PaddingValues(bottom = if (selectedAnalysis) 16.dp else 88.dp),
         ) {
-            item { DayTopBar(baby, today) { switchingBaby = true } }
+            item { DayTopBar(repo, baby, today) { switchingBaby = true } }
             val emptyDay = events.isEmpty() && sleepingEvent == null && nursing == null && !selectedAnalysis
             if (!emptyDay) item { DaySegmented(selectedAnalysis) { selectedAnalysis = it } }
 
@@ -509,14 +509,12 @@ private fun dayTimeFromDate(dateTime: LocalDateTime): String =
     "${dateTime.hour.toString().padStart(2, '0')}:${dateTime.minute.toString().padStart(2, '0')}"
 
 @Composable
-private fun DayTopBar(baby: Baby, today: LocalDate, onOpenProfile: () -> Unit) {
+private fun DayTopBar(repo: Repository, baby: Baby, today: LocalDate, onOpenProfile: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().border(0.5.dp, DayOutline).padding(horizontal = 20.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.size(40.dp).clip(CircleShape).background(DayAvatar), contentAlignment = Alignment.Center) {
-            Text(baby.name.take(1).uppercase(), fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = DayDeepTeal)
-        }
+        BabyAvatar(repo, baby.id, baby.name)
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clickable(onClick = onOpenProfile)) {

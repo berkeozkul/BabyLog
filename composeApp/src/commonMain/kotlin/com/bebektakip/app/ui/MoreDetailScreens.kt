@@ -64,10 +64,11 @@ internal fun babyAgeText(birth: LocalDate, today: LocalDate = Repository.today()
 private fun genderText(g: String?) = when (g) { "F", "GIRL" -> "Kız"; "M", "BOY" -> "Erkek"; else -> null }
 
 @Composable
-fun BabyProfilesScreen(repo: Repository, modifier: Modifier = Modifier, onBack: () -> Unit = {}) {
+fun BabyProfilesScreen(repo: Repository, picker: com.bebektakip.app.photo.PhotoPicker? = null, modifier: Modifier = Modifier, onBack: () -> Unit = {}) {
     val babies by repo.babies().collectAsState(initial = emptyList())
     val active by repo.baby().collectAsState(initial = null)
     val scope = rememberCoroutineScope()
+    val c = LocalBebekColors.current
     var adding by remember { mutableStateOf(false) }
 
     DetailPage("Bebek profilleri", onBack, modifier, action = "Ekle", onAction = { adding = true }) {
@@ -76,7 +77,7 @@ fun BabyProfilesScreen(repo: Repository, modifier: Modifier = Modifier, onBack: 
             ListRow(
                 b.name,
                 listOfNotNull(birth?.let { "${trLongDate(it)} ${it.year}" }, birth?.let { babyAgeText(it) }, genderText(b.gender)).joinToString(" · "),
-                leading = { InitialAvatar(b.name) },
+                leading = { BabyAvatar(repo, b.id, b.name) },
                 trailing = if (active?.id == b.id) "Aktif" else null,
                 onClick = { scope.launch { repo.selectBaby(b.id) } },
             )
@@ -86,6 +87,23 @@ fun BabyProfilesScreen(repo: Repository, modifier: Modifier = Modifier, onBack: 
             scope.launch { repo.addBaby(name, date.toString(), gender); adding = false }
         } else if (current != null) {
             androidx.compose.runtime.key(current.id) {
+                if (picker != null) Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 20.dp)) {
+                    FieldLabel("Fotoğraf", top = 0)
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)) {
+                        BabyAvatar(repo, current.id, current.name, 64)
+                        Spacer(Modifier.width(14.dp))
+                        Text(
+                            if (BabyPhotos.path(current.id) == null) "Fotoğraf seç" else "Değiştir", fontSize = 15.sp, fontWeight = FontWeight.Medium, color = c.action,
+                            modifier = Modifier.clickable {
+                                picker.pick(com.bebektakip.app.photo.PhotoSource.GALLERY) { path -> if (path != null) scope.launch { BabyPhotos.set(repo, current.id, path) } }
+                            }.padding(vertical = 10.dp),
+                        )
+                        if (BabyPhotos.path(current.id) != null) {
+                            Spacer(Modifier.width(16.dp))
+                            Text("Kaldır", fontSize = 15.sp, color = c.textMuted, modifier = Modifier.clickable { scope.launch { BabyPhotos.set(repo, current.id, null) } }.padding(vertical = 10.dp))
+                        }
+                    }
+                }
                 BabyEditForm(current, "${current.name} · düzenle", onCancel = null) { name, date, gender ->
                     scope.launch { repo.saveBaby(name, date.toString(), gender) }
                 }

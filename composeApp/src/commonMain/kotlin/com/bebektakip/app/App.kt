@@ -249,7 +249,7 @@ fun App(
             if (syncError) OfflineStatusBanner(onRetry = { syncError = false })
             val mod = Modifier.weight(1f)
             when (overlay) {
-                Overlay.PROFILE -> BabyProfilesScreen(repo, mod, onBack = { overlay = Overlay.NONE })
+                Overlay.PROFILE -> BabyProfilesScreen(repo, photoPicker, mod, onBack = { overlay = Overlay.NONE })
 
                 Overlay.ASSISTANT -> AssistantScreen(repo, baby!!, mod, onBack = { overlay = Overlay.NONE })
 
@@ -266,7 +266,7 @@ fun App(
                     appScope.launch { repo.setSetting("appearance_dark", when (mode) { "dark" -> "true"; "system" -> "system"; else -> "false" }) }
                 })
 
-                Overlay.BABY_PROFILES -> BabyProfilesScreen(repo, mod, onBack = { overlay = Overlay.NONE })
+                Overlay.BABY_PROFILES -> BabyProfilesScreen(repo, photoPicker, mod, onBack = { overlay = Overlay.NONE })
 
                 Overlay.DATA_AND_BACKUP -> DataAndBackupScreen(repo, backupIo, mod, onBack = { overlay = Overlay.NONE })
 
