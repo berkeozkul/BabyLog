@@ -134,8 +134,6 @@ fun FamilySyncScreen(repo: Repository, modifier: Modifier = Modifier, onBack: ()
     val controller = remember(repo) { FamilySyncController(repo) }
     val scope = rememberCoroutineScope()
     val babies by repo.babies().collectAsState(initial = emptyList())
-    var projectUrl by remember { mutableStateOf("") }
-    var anonKey by remember { mutableStateOf("") }
     var inviteCode by remember { mutableStateOf("") }
     var connectedCode by remember { mutableStateOf<String?>(null) }
     var message by remember { mutableStateOf<String?>(null) }
@@ -165,8 +163,6 @@ fun FamilySyncScreen(repo: Repository, modifier: Modifier = Modifier, onBack: ()
                     .border(1.dp, c.border, RoundedCornerShape(10.dp)).padding(horizontal = 14.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                BebekIcon(BebekIcons.Check, null, size = 16.dp, tint = c.success)
-                Spacer(Modifier.width(10.dp))
                 Text("Eşitleme açık", fontSize = 15.sp, color = c.textStrong, modifier = Modifier.weight(1f))
                 Text("Şimdi eşitle", fontSize = 14.sp, color = c.action, fontWeight = FontWeight.Medium,
                     modifier = Modifier.clickable { scope.launch { runCatching { controller.syncOnce() }; message = "Eşitlendi" } })
@@ -176,23 +172,26 @@ fun FamilySyncScreen(repo: Repository, modifier: Modifier = Modifier, onBack: ()
             PrimaryAction("Kişi davet et", modifier = Modifier.padding(horizontal = 20.dp)) { inviting = true }
             FootNote("Anne bölümü ve EPDS sonuçları hiçbir zaman paylaşılmaz.")
         } else {
-            SectionCaps("Eşitleme kurulumu", top = 20)
-            Column(Modifier.padding(horizontal = 20.dp)) {
-                Text("Aile eşitlemesi ücretsiz bir Supabase projesiyle çalışır. Proje bilgilerini bir kez girin.", fontSize = 14.sp, lineHeight = 20.sp, color = c.textMuted)
-                FieldLabel("Proje URL'si")
-                DesignInput(projectUrl, { projectUrl = it }, "https://….supabase.co")
-                FieldLabel("Anonim API anahtarı")
-                DesignInput(anonKey, { anonKey = it }, "eyJ…")
-                PrimaryAction("Aile oluştur ve davet et", enabled = !busy && projectUrl.isNotBlank() && anonKey.isNotBlank()) {
-                    run { controller.createFamily(projectUrl, anonKey) }
-                }
-                FieldLabel("Davet kodunuz mu var?", top = 24)
-                DesignInput(inviteCode, { inviteCode = normalizeInviteCode(it) }, "6 haneli kod")
-                Row(Modifier.fillMaxWidth().padding(top = 12.dp)) {
-                    SecondaryAction("Aileye katıl", Modifier.fillMaxWidth()) {
-                        if (!busy && projectUrl.isNotBlank() && anonKey.isNotBlank() && inviteCode.length == 6)
-                            run { controller.joinFamily(projectUrl, anonKey, inviteCode) }
-                        else message = "Proje bilgileri ve 6 haneli kod gerekli."
+            Column(Modifier.padding(20.dp)) {
+                Text("Kayıtları birlikte tutun", fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong)
+                Text(
+                    "Eşiniz, anneanneniz ya da bakıcınız eklediği beslenme, uyku ve bez kayıtlarını anında görürsünüz.",
+                    fontSize = 14.sp, lineHeight = 20.sp, color = c.textMuted, modifier = Modifier.padding(top = 6.dp),
+                )
+                if (!com.bebektakip.app.sync.SyncConfig.isConfigured) {
+                    NoteBox("Aile eşitlemesi çok yakında. Şimdilik kayıtlarınız yalnızca bu cihazda tutuluyor.")
+                } else {
+                    PrimaryAction("Yeni aile oluştur", enabled = !busy) {
+                        run { controller.createFamily(com.bebektakip.app.sync.SyncConfig.SUPABASE_URL, com.bebektakip.app.sync.SyncConfig.SUPABASE_ANON_KEY) }
+                    }
+                    FieldLabel("Davet kodunuz mu var?", top = 28)
+                    DesignInput(inviteCode, { inviteCode = normalizeInviteCode(it) }, "6 haneli kod")
+                    Row(Modifier.fillMaxWidth().padding(top = 12.dp)) {
+                        SecondaryAction("Aileye katıl", Modifier.fillMaxWidth()) {
+                            if (!busy && inviteCode.length == 6)
+                                run { controller.joinFamily(com.bebektakip.app.sync.SyncConfig.SUPABASE_URL, com.bebektakip.app.sync.SyncConfig.SUPABASE_ANON_KEY, inviteCode) }
+                            else message = "6 haneli davet kodunu girin."
+                        }
                     }
                 }
             }
