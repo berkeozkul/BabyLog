@@ -132,7 +132,9 @@ fun App(
     var onboardingDone by remember { mutableStateOf<Boolean?>(null) }
     var startupRevision by remember { mutableStateOf(0) }
     var syncError by remember { mutableStateOf(false) }
-    var darkMode by remember { mutableStateOf(false) }
+    var themeMode by remember { mutableStateOf("light") }
+    val systemDark = androidx.compose.foundation.isSystemInDarkTheme()
+    val darkMode = themeMode == "dark" || (themeMode == "system" && systemDark)
     val appScope = rememberCoroutineScope()
 
     LaunchedEffect(Unit) {
@@ -149,7 +151,7 @@ fun App(
     }
 
     LaunchedEffect(repo) {
-        darkMode = repo.getSetting("appearance_dark") == "true"
+        themeMode = when (repo.getSetting("appearance_dark")) { "true" -> "dark"; "system" -> "system"; else -> "light" }
     }
 
     LaunchedEffect(repo) {
@@ -282,50 +284,22 @@ fun App(
                     SoundsScreen(noisePlayer)
                 }
 
-                Overlay.FAMILY_SYNC -> Column(mod) {
-                    Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
-                        TextButton(onClick = { overlay = Overlay.NONE }) {
-                            Text("← Geri", fontWeight = FontWeight.Bold)
-                        }
-                    }
-                    FamilySyncScreen(repo)
-                }
+                Overlay.FAMILY_SYNC -> FamilySyncScreen(repo, mod, onBack = { overlay = Overlay.NONE })
 
-                Overlay.NOTIFICATIONS -> Column(mod) {
-                    Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
-                        TextButton(onClick = {
-                            notificationRevision++
-                            overlay = Overlay.NONE
-                        }) { Text("← Geri", fontWeight = FontWeight.Bold) }
-                    }
-                    NotificationSettingsScreen(repo, notifier)
-                }
+                Overlay.NOTIFICATIONS -> NotificationSettingsScreen(repo, notifier, mod, onBack = { notificationRevision++; overlay = Overlay.NONE })
 
-                Overlay.HOME_SETTINGS -> Column(mod) {
-                    Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
-                        TextButton(onClick = { overlay = Overlay.NONE }) { Text("← Geri", fontWeight = FontWeight.Bold) }
-                    }
-                    HomeSettingsScreen(repo)
-                }
+                Overlay.HOME_SETTINGS -> HomeSettingsScreen(repo, mod, onBack = { overlay = Overlay.NONE }, themeMode = themeMode, onThemeChange = { mode ->
+                    themeMode = mode
+                    appScope.launch { repo.setSetting("appearance_dark", when (mode) { "dark" -> "true"; "system" -> "system"; else -> "false" }) }
+                })
 
-                Overlay.BABY_PROFILES -> Column(mod) {
-                    Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
-                        TextButton(onClick = { overlay = Overlay.NONE }) { Text("← Geri", fontWeight = FontWeight.Bold) }
-                    }
-                    BabyProfilesScreen(repo)
-                }
+                Overlay.BABY_PROFILES -> BabyProfilesScreen(repo, mod, onBack = { overlay = Overlay.NONE })
 
-                Overlay.DATA_AND_BACKUP -> OverlayPage(mod, onBack = { overlay = Overlay.NONE }) {
-                    DataAndBackupScreen(repo, backupIo, Modifier.weight(1f))
-                }
+                Overlay.DATA_AND_BACKUP -> DataAndBackupScreen(repo, backupIo, mod, onBack = { overlay = Overlay.NONE })
 
-                Overlay.PRIVACY -> OverlayPage(mod, onBack = { overlay = Overlay.NONE }) {
-                    PrivacyInfoScreen(repo, Modifier.weight(1f))
-                }
+                Overlay.PRIVACY -> PrivacyInfoScreen(repo, mod, onBack = { overlay = Overlay.NONE }, onExport = { overlay = Overlay.DATA_AND_BACKUP })
 
-                Overlay.HELP -> OverlayPage(mod, onBack = { overlay = Overlay.NONE }) {
-                    HelpScreen(Modifier.weight(1f))
-                }
+                Overlay.HELP -> HelpScreen(mod, onBack = { overlay = Overlay.NONE })
 
                 Overlay.NONE -> when (tab) {
                     Tab.TODAY -> TodayAdaptiveScreen(
@@ -352,7 +326,7 @@ fun App(
                         onBabyProfiles = { overlay = Overlay.BABY_PROFILES },
                         darkMode = darkMode,
                         onDarkModeChange = { enabled ->
-                            darkMode = enabled
+                            themeMode = if (enabled) "dark" else "light"
                             appScope.launch { repo.setSetting("appearance_dark", enabled.toString()) }
                         },
                     )

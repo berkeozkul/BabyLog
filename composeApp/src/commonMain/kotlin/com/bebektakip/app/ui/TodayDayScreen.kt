@@ -174,6 +174,8 @@ fun TodayDayScreen(
     val events = allEvents.filter { it.type in DAY_EVENT_TYPES }
     var selectedAnalysis by remember { mutableStateOf(false) }
     var dialogFor by remember { mutableStateOf<String?>(null) }
+    var quickBarTypes by remember { mutableStateOf(DEFAULT_QUICK_BAR) }
+    LaunchedEffect(repo) { quickBarTypes = repo.quickBar() }
     var editEvent by remember { mutableStateOf<Event?>(null) }
     var deletedEvent by remember { mutableStateOf<Event?>(null) }
     var notificationPrefs by remember { mutableStateOf(NotificationPreferences()) }
@@ -367,6 +369,7 @@ fun TodayDayScreen(
 
         if (!selectedAnalysis) {
             DayQuickDock(
+                types = quickBarTypes,
                 modifier = Modifier.align(Alignment.BottomCenter),
                 onAction = { type ->
                     when {
@@ -842,13 +845,8 @@ private fun DayRecordRow(event: Event, active: Boolean, onClick: () -> Unit) {
 }
 
 @Composable
-private fun DayQuickDock(modifier: Modifier = Modifier, onAction: (String) -> Unit) {
-    val actions = listOf(
-        Triple("NURSE", "Emzirme", LineIcons.Nurse),
-        Triple("FEED", "Formül", LineIcons.Formula),
-        Triple("DIAPER", "Bez", LineIcons.Diaper),
-        Triple("FOOD", "Ek gıda", LineIcons.Food),
-    )
+private fun DayQuickDock(modifier: Modifier = Modifier, types: List<String> = DEFAULT_QUICK_BAR, onAction: (String) -> Unit) {
+    val actions = types.map { Triple(it, quickBarLabel(it), dayEventStyle(it).icon) }
     Row(
         modifier.fillMaxWidth().background(DaySurface).border(1.dp, DayOutline).padding(horizontal = 20.dp, vertical = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),

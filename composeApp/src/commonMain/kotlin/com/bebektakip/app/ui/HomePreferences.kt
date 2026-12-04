@@ -26,3 +26,19 @@ suspend fun Repository.homeSections(): Set<HomeSection> = parseHomeSections(getS
 
 suspend fun Repository.setHomeSections(sections: Set<HomeSection>) =
     setSetting(HOME_SECTIONS_KEY, encodeHomeSections(sections))
+
+/** Types the Today quick bar can hold, with their labels. */
+val QUICK_BAR_OPTIONS = listOf(
+    "NURSE" to "Emzirme", "FEED" to "Formül", "DIAPER" to "Bez", "FOOD" to "Ek gıda",
+    "SLEEP" to "Uyudu", "WAKE" to "Uyandı", "PUMP" to "Sağım", "TEMP" to "Ateş", "MED" to "İlaç",
+)
+val DEFAULT_QUICK_BAR = listOf("NURSE", "FEED", "DIAPER", "FOOD")
+private const val QUICK_BAR_KEY = "home_quick_bar"
+
+suspend fun Repository.quickBar(): List<String> =
+    getSetting(QUICK_BAR_KEY)?.split(',')?.filter { t -> QUICK_BAR_OPTIONS.any { it.first == t } }?.takeIf { it.size == 4 }
+        ?: DEFAULT_QUICK_BAR
+
+suspend fun Repository.setQuickBar(types: List<String>) = setSetting(QUICK_BAR_KEY, types.joinToString(","))
+
+fun quickBarLabel(type: String): String = QUICK_BAR_OPTIONS.firstOrNull { it.first == type }?.second ?: type
