@@ -167,6 +167,7 @@ fun FamilySyncScreen(repo: Repository, backupIo: BackupIo, modifier: Modifier = 
                             Text(if (e.error == FamilyError.OFFLINE) e.error.title else "Aile oluşturulamadı", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong)
                             Text(e.error.message, fontSize = 14.sp, lineHeight = 20.sp, color = c.textMuted, modifier = Modifier.padding(top = 4.dp))
                             Text("Hata kodu: ${e.code}", fontSize = 12.sp, color = c.textMuted, modifier = Modifier.padding(top = 8.dp))
+                            if (e.detail.isNotBlank()) Text(e.detail, fontSize = 11.sp, lineHeight = 15.sp, color = c.textMuted, modifier = Modifier.padding(top = 4.dp))
                         }
                     }
                     PrimaryAction(if (createError != null) "Tekrar dene" else if (busy) "Oluşturuluyor…" else "Yeni aile oluştur", enabled = !busy) {
@@ -175,7 +176,7 @@ fun FamilySyncScreen(repo: Repository, backupIo: BackupIo, modifier: Modifier = 
                             repo.setSetting(KEY_DISPLAY_NAME, displayName.trim())
                             runCatching { controller.createFamily(SyncConfig.SUPABASE_URL, SyncConfig.SUPABASE_ANON_KEY, displayName.trim(), babyNames) }
                                 .onSuccess { created = it; refresh() }
-                                .onFailure { createError = (it as? FamilyException) ?: FamilyException(it.toFamilyError()) }
+                                .onFailure { createError = (it as? FamilyException) ?: FamilyException(it.toFamilyError(), detail = "${it::class.simpleName}: ${it.message.orEmpty().take(200)}") }
                             busy = false
                         }
                     }

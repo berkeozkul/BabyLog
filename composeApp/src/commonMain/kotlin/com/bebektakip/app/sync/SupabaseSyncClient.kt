@@ -43,11 +43,16 @@ class SupabaseSyncClient(
     }
 
     suspend fun signInAnonymously(): String {
-        val session: AnonymousSession = http.post("$baseUrl/auth/v1/signup") {
+        val resp = http.post("$baseUrl/auth/v1/signup") {
             header("apikey", anonKey)
             contentType(ContentType.Application.Json)
             setBody(JsonObject(emptyMap()))
-        }.body()
+        }
+        if (!resp.status.isSuccess()) {
+            val raw = runCatching { resp.body<String>() }.getOrDefault("")
+            throw FamilyException(FamilyError.SERVER, "FAM-AUTH-${resp.status.value}", raw.take(300))
+        }
+        val session: AnonymousSession = resp.body()
         accessToken = session.accessToken
         return session.accessToken
     }
@@ -107,8 +112,9 @@ class SupabaseSyncClient(
         setBody(body)
     }.let { resp ->
         if (!resp.status.isSuccess()) {
-            val msg = runCatching { resp.body<JsonObject>()["message"]?.jsonPrimitive?.content }.getOrNull().orEmpty()
-            throw FamilyException(FamilyError.from(msg, resp.status.value))
+            val raw = runCatching { resp.body<String>() }.getOrDefault("")
+            val msg = runCatching { json.parseToJsonElement(raw).jsonObject["message"]?.jsonPrimitive?.content }.getOrNull().orEmpty()
+            throw FamilyException(FamilyError.from(msg, resp.status.value), "FAM-$name-${resp.status.value}", raw.take(300))
         }
         resp.body<kotlinx.serialization.json.JsonElement>()
     }
@@ -137,7 +143,7 @@ enum class FamilyError(val title: String, val message: String) {
     }
 }
 
-class FamilyException(val error: FamilyError, val code: String = "FAM-${error.ordinal + 500}") : Exception(error.message)
+class FamilyException(val error: FamilyError, val code: String = "FAM-${error.ordinal + 500}", val detail: String = "") : Exception(error.message)
 
 /** Maps any failure (network, server, parse) to a user-readable [FamilyError]. */
 fun Throwable.toFamilyError(): FamilyError = when (this) {
