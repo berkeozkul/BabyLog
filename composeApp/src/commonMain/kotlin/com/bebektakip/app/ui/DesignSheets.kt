@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -117,10 +118,6 @@ internal fun ChoiceTile(text: String, selected: Boolean, modifier: Modifier = Mo
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (selected) {
-            BebekIcon(BebekIcons.Check, null, size = 14.dp, tint = c.textStrong, strokeWidth = 2.25f)
-            Spacer(Modifier.width(6.dp))
-        }
         Text(
             text, fontSize = 15.sp, color = c.textStrong, textAlign = TextAlign.Center,
             fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
@@ -219,11 +216,10 @@ internal fun DesignInput(value: String, onChange: (String) -> Unit, placeholder:
 internal fun NoteBox(text: String, warning: Boolean = false, modifier: Modifier = Modifier) {
     val c = LocalBebekColors.current
     Row(
-        modifier.fillMaxWidth().padding(top = 16.dp).clip(RoundedCornerShape(10.dp)).background(c.surfaceSubtle).padding(14.dp),
+        modifier.fillMaxWidth().padding(top = 16.dp).height(androidx.compose.foundation.layout.IntrinsicSize.Min).clip(RoundedCornerShape(10.dp)).background(c.surfaceSubtle).padding(14.dp),
         verticalAlignment = Alignment.Top,
     ) {
-        BebekIcon(if (warning) BebekIcons.Warning else BebekIcons.Info, null, size = 16.dp, tint = if (warning) c.warning else c.textMuted)
-        Spacer(Modifier.width(10.dp))
+        if (warning) Box(Modifier.padding(end = 12.dp).width(3.dp).fillMaxHeight().clip(RoundedCornerShape(2.dp)).background(c.warning))
         Text(text, fontSize = 13.sp, lineHeight = 19.sp, color = c.textStrong)
     }
 }
@@ -269,9 +265,7 @@ internal fun CancelSaveRow(primary: String, onCancel: () -> Unit, enabled: Boole
 internal fun AddNoteLink(text: String = "Not ekle", onClick: () -> Unit) {
     val c = LocalBebekColors.current
     Row(Modifier.padding(top = 12.dp).height(40.dp).clickable(onClick = onClick), verticalAlignment = Alignment.CenterVertically) {
-        BebekIcon(BebekIcons.Plus, null, size = 16.dp, tint = c.action)
-        Spacer(Modifier.width(6.dp))
-        Text(text, fontSize = 15.sp, color = c.action, fontWeight = FontWeight.Medium)
+        Text("+ $text", fontSize = 15.sp, color = c.action, fontWeight = FontWeight.Medium)
     }
 }
 
@@ -312,7 +306,6 @@ fun AllRecordsSheet(
                             Modifier.weight(1f).height(80.dp).clip(RoundedCornerShape(10.dp)).background(c.surface)
                                 .border(1.dp, c.border, RoundedCornerShape(10.dp)).clickable { onSelect(k.type) },
                         ) {
-                            Box(Modifier.align(Alignment.TopEnd).padding(10.dp).size(5.dp).clip(CircleShape).background(dot(k.type)))
                             Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
                                 BebekIcon(k.icon, null, size = 22.dp, tint = c.textStrong)
                                 Spacer(Modifier.height(8.dp))
