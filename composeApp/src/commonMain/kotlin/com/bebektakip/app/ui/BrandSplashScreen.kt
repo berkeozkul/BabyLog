@@ -51,12 +51,12 @@ fun BrandSplashScreen(modifier: Modifier = Modifier) {
     val logoAlpha = remember { Animatable(0f) }
     val logoScale = remember { Animatable(0.94f) }
     val rotation = remember { Animatable(0f) }
-    val firstZ = remember { Animatable(0f) }
-    val secondZ = remember { Animatable(0f) }
     val nameAlpha = remember { Animatable(0f) }
     val nameOffset = remember { Animatable(8f) }
+    val clock = remember { Animatable(0f) }
 
     LaunchedEffect(Unit) {
+        launch { clock.animateTo(3200f, tween(3200, easing = androidx.compose.animation.core.LinearEasing)) }
         launch { logoAlpha.animateTo(1f, tween(700, easing = SplashPopEasing)) }
         launch { logoScale.animateTo(1f, tween(700, easing = SplashPopEasing)) }
         launch {
@@ -73,14 +73,6 @@ fun BrandSplashScreen(modifier: Modifier = Modifier) {
                     0f at 2600 using SplashCradleEasing
                 },
             )
-        }
-        launch {
-            delay(2112)
-            firstZ.animateTo(1f, tween(1088))
-        }
-        launch {
-            delay(2362)
-            secondZ.animateTo(1f, tween(838))
         }
         launch {
             delay(2300)
@@ -116,9 +108,10 @@ fun BrandSplashScreen(modifier: Modifier = Modifier) {
                         modifier = Modifier.fillMaxSize(),
                         contentScale = ContentScale.FillBounds,
                     )
+                    AwakeFace(clock.value)
                 }
-                FloatingZ("z", firstZ.value, 0.294f, 17.1f, Modifier.offset(x = 176.dp, y = 94.dp))
-                FloatingZ("z", secondZ.value, 0.382f, 12f, Modifier.offset(x = 189.dp, y = 74.dp))
+                FloatingZ("z", clock.value / 3200f, 17.1f, Modifier.offset(x = 176.dp, y = 94.dp))
+                FloatingZ("z", (clock.value - 250f) / 3200f, 12f, Modifier.offset(x = 189.dp, y = 74.dp))
             }
             Spacer(Modifier.height(12.dp))
             Text(
@@ -139,25 +132,52 @@ fun BrandSplashScreen(modifier: Modifier = Modifier) {
     }
 }
 
+/** Open eyes + smile drawn over the sleeping logo; blinks once, then fades so the baby "falls asleep". */
 @Composable
-private fun FloatingZ(text: String, progress: Float, peakAt: Float, fontSize: Float, modifier: Modifier = Modifier) {
+private fun AwakeFace(ms: Float) {
+    val p = ms / 3200f
+    val alpha = when { p <= 0.58f -> 1f; p >= 0.64f -> 0f; else -> 1f - (p - 0.58f) / 0.06f }
+    val blink = when {
+        p < 0.30f || p >= 0.38f -> 1f
+        p < 0.34f -> 1f - 0.9f * (p - 0.30f) / 0.04f
+        else -> 0.1f + 0.9f * (p - 0.34f) / 0.04f
+    }
+    if (alpha <= 0f) return
+    androidx.compose.foundation.Canvas(Modifier.fillMaxSize().graphicsLayer { this.alpha = alpha }) {
+        val k = size.width / 512f
+        fun o(x: Float, y: Float) = androidx.compose.ui.geometry.Offset(x * k, y * k)
+        fun ellipse(cx: Float, cy: Float, rx: Float, ry: Float) =
+            drawOval(SplashCream, o(cx - rx, cy - ry), androidx.compose.ui.geometry.Size(2 * rx * k, 2 * ry * k))
+        ellipse(220f, 280f, 27f, 19f); ellipse(292f, 243f, 25f, 17f); ellipse(278f, 289f, 22f, 15f)
+        listOf(219f to 277f, 291f to 241f).forEach { (cx, cy) ->
+            val r = 7.5f * k
+            drawOval(SplashGreen, androidx.compose.ui.geometry.Offset(cx * k - r, cy * k - r * blink), androidx.compose.ui.geometry.Size(2 * r, 2 * r * blink))
+        }
+        val smile = androidx.compose.ui.graphics.Path().apply { moveTo(262f * k, 283f * k); quadraticTo(278f * k, 301f * k, 295f * k, 282f * k) }
+        drawPath(smile, SplashGreen, style = androidx.compose.ui.graphics.drawscope.Stroke(7f * k, cap = androidx.compose.ui.graphics.StrokeCap.Round))
+    }
+}
+
+@Composable
+private fun FloatingZ(text: String, p: Float, fontSize: Float, modifier: Modifier = Modifier) {
+    // Design keyframes: hidden until 66%, fully visible at 76%, faded out at 100% while drifting up-right.
     val alpha = when {
-        progress <= 0f -> 0f
-        progress < peakAt -> progress / peakAt
-        else -> (1f - progress) / (1f - peakAt)
+        p < 0.66f -> 0f
+        p < 0.76f -> (p - 0.66f) / 0.10f
+        else -> (1f - p) / 0.24f
     }.coerceIn(0f, 1f)
+    val q = p.coerceIn(0f, 1f)
     Text(
         text = text,
-        color = SplashFace,
+        color = SplashCream,
         fontSize = fontSize.sp,
         fontWeight = FontWeight.Bold,
         modifier = modifier.graphicsLayer {
             this.alpha = alpha
-            translationX = progress * 12.8.dp.toPx()
-            translationY = progress * -25.6.dp.toPx()
-            scaleX = 0.6f + progress * 0.4f
-            scaleY = 0.6f + progress * 0.4f
+            translationX = q * 12.8.dp.toPx()
+            translationY = q * -25.6.dp.toPx()
+            scaleX = 0.6f + q * 0.4f
+            scaleY = 0.6f + q * 0.4f
         },
     )
 }
-
