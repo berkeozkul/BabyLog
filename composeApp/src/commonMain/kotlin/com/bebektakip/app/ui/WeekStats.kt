@@ -124,10 +124,10 @@ fun WeekStatsSection(repo: Repository) {
         }
         // ---- Özet kartları ----
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            StatCard(Icons.Filled.Bedtime, "Ort. uyku", if (avgSleep > 0) formatMinutes(avgSleep) else "—",
+            StatCard(LineIcons.Sleep, "Ort. uyku", if (avgSleep > 0) formatMinutes(avgSleep) else "—",
                 BebekColors.SleepBg, BebekColors.SleepFg, Modifier.weight(1f))
-            StatCard(Icons.Filled.LocalDrink, "Ort. beslenme", fmtAvg(avgFeed), BebekColors.FeedBg, BebekColors.FeedFg, Modifier.weight(1f))
-            StatCard(Icons.Filled.BabyChangingStation, "Ort. bez", fmtAvg(avgDiaper), BebekColors.DiaperBg, BebekColors.DiaperFg, Modifier.weight(1f))
+            StatCard(LineIcons.Formula, "Ort. beslenme", fmtAvg(avgFeed), BebekColors.FeedBg, BebekColors.FeedFg, Modifier.weight(1f))
+            StatCard(LineIcons.Diaper, "Ort. bez", fmtAvg(avgDiaper), BebekColors.DiaperBg, BebekColors.DiaperFg, Modifier.weight(1f))
         }
 
         Card(

@@ -1,5 +1,8 @@
 package com.bebektakip.app.ui
 
+import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -55,17 +58,28 @@ import kotlinx.datetime.daysUntil
 import kotlin.math.max
 import kotlin.math.min
 
-private val GrowthBg = BebekLightColors.background
-private val GrowthSurface = BebekLightColors.surface
-private val GrowthSegment = BebekLightColors.surfaceSubtle
-private val GrowthOutline = BebekLightColors.border
-private val GrowthInk = BebekLightColors.textStrong
-private val GrowthMuted = BebekLightColors.textMuted
-private val GrowthTeal = BebekLightColors.action
-private val GrowthBandOuter = Color(0xFFEDF1EE)
-private val GrowthBandInner = Color(0xFFDDE8E3)
-private val GrowthMedian = Color(0xFF7E928B)
-private val GrowthWarning = BebekLightColors.warning
+private val GrowthBg: Color
+    @Composable @ReadOnlyComposable get() = LocalBebekColors.current.background
+private val GrowthSurface: Color
+    @Composable @ReadOnlyComposable get() = LocalBebekColors.current.surface
+private val GrowthSegment: Color
+    @Composable @ReadOnlyComposable get() = LocalBebekColors.current.surfaceSubtle
+private val GrowthOutline: Color
+    @Composable @ReadOnlyComposable get() = LocalBebekColors.current.border
+private val GrowthInk: Color
+    @Composable @ReadOnlyComposable get() = LocalBebekColors.current.textStrong
+private val GrowthMuted: Color
+    @Composable @ReadOnlyComposable get() = LocalBebekColors.current.textMuted
+private val GrowthTeal: Color
+    @Composable @ReadOnlyComposable get() = LocalBebekColors.current.action
+private val GrowthBandOuter: Color
+    @Composable @ReadOnlyComposable get() = LocalBebekColors.current.chartBandOuter
+private val GrowthBandInner: Color
+    @Composable @ReadOnlyComposable get() = LocalBebekColors.current.chartBandInner
+private val GrowthMedian: Color
+    @Composable @ReadOnlyComposable get() = LocalBebekColors.current.chartMedian
+private val GrowthWarning: Color
+    @Composable @ReadOnlyComposable get() = LocalBebekColors.current.warning
 
 private enum class GrowthTab(val label: String) { WEIGHT("Kilo"), HEIGHT("Boy"), HEAD("Baş çevresi") }
 
@@ -132,11 +146,13 @@ fun GrowthRedesignScreen(repo: Repository, baby: Baby, modifier: Modifier = Modi
 
 @Composable
 private fun GrowthNoData(onAdd: () -> Unit) {
+    val dGrowthBandOuter = GrowthBandOuter
+    val dGrowthOutline = GrowthOutline
     Column(Modifier.padding(horizontal = 20.dp, vertical = 12.dp)) {
         Canvas(Modifier.fillMaxWidth().height(120.dp)) {
-            drawLine(GrowthOutline, Offset(0f, 0f), Offset(0f, size.height), 1.dp.toPx())
-            drawLine(GrowthOutline, Offset(0f, size.height), Offset(size.width, size.height), 1.dp.toPx())
-            drawRect(GrowthBandOuter, topLeft = Offset(1f, size.height * .30f), size = androidx.compose.ui.geometry.Size(size.width - 1f, size.height * .50f))
+            drawLine(dGrowthOutline, Offset(0f, 0f), Offset(0f, size.height), 1.dp.toPx())
+            drawLine(dGrowthOutline, Offset(0f, size.height), Offset(size.width, size.height), 1.dp.toPx())
+            drawRect(dGrowthBandOuter, topLeft = Offset(1f, size.height * .30f), size = androidx.compose.ui.geometry.Size(size.width - 1f, size.height * .50f))
         }
         Text("Henüz ölçüm yok", fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = GrowthInk, modifier = Modifier.padding(top = 24.dp))
         Text(
@@ -145,7 +161,7 @@ private fun GrowthNoData(onAdd: () -> Unit) {
         )
         Button(
             onClick = onAdd, modifier = Modifier.padding(top = 20.dp).fillMaxWidth().height(52.dp),
-            shape = RoundedCornerShape(10.dp), colors = ButtonDefaults.buttonColors(containerColor = GrowthTeal, contentColor = Color.White),
+            shape = RoundedCornerShape(10.dp), colors = ButtonDefaults.buttonColors(containerColor = GrowthTeal, contentColor = LocalBebekColors.current.actionContent),
         ) { Text("Doğum ölçülerini ekle", fontSize = 16.sp, fontWeight = FontWeight.SemiBold) }
         Box(Modifier.fillMaxWidth().height(48.dp).clickable(onClick = onAdd), contentAlignment = Alignment.Center) {
             Text("Bugünkü ölçümü ekle", fontSize = 15.sp, fontWeight = FontWeight.Medium, color = GrowthTeal)
@@ -173,7 +189,7 @@ private fun GrowthHeader(baby: Baby, birth: LocalDate?, showAdd: Boolean, onAdd:
                 modifier = Modifier.height(44.dp),
                 shape = RoundedCornerShape(10.dp),
                 contentPadding = PaddingValues(horizontal = 14.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = GrowthTeal, contentColor = Color.White),
+                colors = ButtonDefaults.buttonColors(containerColor = GrowthTeal, contentColor = LocalBebekColors.current.actionContent),
             ) { Text("Ölçüm ekle", fontSize = 14.sp, fontWeight = FontWeight.SemiBold) }
         }
     }
@@ -181,12 +197,17 @@ private fun GrowthHeader(baby: Baby, birth: LocalDate?, showAdd: Boolean, onAdd:
 
 @Composable
 private fun GrowthLatest(latest: Growth?, sex: Sex?, birth: LocalDate?) {
-    Row(Modifier.padding(horizontal = 20.dp).fillMaxWidth().border(1.dp, GrowthOutline)) {
+    val dGrowthOutline = GrowthOutline
+    Row(Modifier.padding(horizontal = 20.dp).fillMaxWidth().height(IntrinsicSize.Min).drawBehind {
+            drawLine(dGrowthOutline, Offset(0f, 0.5f), Offset(size.width, 0.5f), 1.dp.toPx())
+            drawLine(dGrowthOutline, Offset(0f, size.height - 0.5f), Offset(size.width, size.height - 0.5f), 1.dp.toPx())
+        }) {
         LatestMetric("KİLO", latest?.date, latest?.weightKg, "kg", latest, sex, birth, GrowthMetric.WEIGHT, Modifier.weight(1f))
         LatestMetric("BOY", latest?.date, latest?.heightCm, "cm", latest, sex, birth, GrowthMetric.HEIGHT, Modifier.weight(1f).growthStartDivider())
     }
 }
 
+@Composable
 private fun Modifier.growthStartDivider(): Modifier = background(GrowthOutline).padding(start = 1.dp).background(GrowthBg)
 
 @Composable
@@ -194,7 +215,7 @@ private fun LatestMetric(label: String, date: String?, value: Double?, unit: Str
     val age = row?.date?.let { d -> runCatching { LocalDate.parse(d) }.getOrNull() }?.let { measured -> birth?.daysUntil(measured)?.div(30.44f) }
     val percentile = if (value != null && sex != null && age != null) whoPercentile(metric, sex, age, value.toFloat()) else null
     Column(modifier.padding(horizontal = 12.dp, vertical = 12.dp)) {
-        Text("$label${date?.let { " · $it" }.orEmpty()}", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = GrowthMuted, maxLines = 1)
+        Text("$label${date?.let { " · ${trShortDateTime(it)}" }.orEmpty()}", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = GrowthMuted, maxLines = 1)
         Row(verticalAlignment = Alignment.Bottom, modifier = Modifier.padding(top = 4.dp)) {
             Text(value?.let(::growthNumber) ?: "—", fontSize = 30.sp, lineHeight = 34.sp, fontWeight = FontWeight.SemiBold, color = GrowthInk)
             if (value != null) Text(unit, fontSize = 15.sp, color = GrowthMuted, modifier = Modifier.padding(start = 4.dp, bottom = 3.dp))
@@ -230,6 +251,13 @@ private fun GrowthMetricEmpty(title: String, message: String) {
 
 @Composable
 private fun GrowthPercentileChart(points: List<Pair<Float, Float>>, metric: GrowthMetric, sex: Sex?, babyName: String) {
+    val dGrowthBandInner = GrowthBandInner
+    val dGrowthBandOuter = GrowthBandOuter
+    val dGrowthInk = GrowthInk
+    val dGrowthMedian = GrowthMedian
+    val dGrowthOutline = GrowthOutline
+    val dGrowthSurface = GrowthSurface
+    val dGrowthTeal = GrowthTeal
     val unit = if (metric == GrowthMetric.WEIGHT) "kg" else "cm"
     Column(Modifier.padding(horizontal = 20.dp)) {
         Canvas(
@@ -262,7 +290,7 @@ private fun GrowthPercentileChart(points: List<Pair<Float, Float>>, metric: Grow
 
             repeat(5) { index ->
                 val yy = top + (bottom - top) * index / 4f
-                drawLine(GrowthOutline, Offset(left, yy), Offset(right, yy), 1.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(4f, 7f)))
+                drawLine(dGrowthOutline, Offset(left, yy), Offset(right, yy), 1.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(4f, 7f)))
             }
             if (sex != null) {
                 fun bandPath(inner: Boolean): Path {
@@ -287,8 +315,8 @@ private fun GrowthPercentileChart(points: List<Pair<Float, Float>>, metric: Grow
                     result.close()
                     return result
                 }
-                drawPath(bandPath(false), GrowthBandOuter)
-                drawPath(bandPath(true), GrowthBandInner)
+                drawPath(bandPath(false), dGrowthBandOuter)
+                drawPath(bandPath(true), dGrowthBandInner)
                 val median = Path()
                 var age = xMin
                 while (age <= xMax) {
@@ -296,19 +324,19 @@ private fun GrowthPercentileChart(points: List<Pair<Float, Float>>, metric: Grow
                     if (age == xMin) median.moveTo(px, py) else median.lineTo(px, py)
                     age += .5f
                 }
-                drawPath(median, GrowthMedian, style = Stroke(1.25.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 8f))))
+                drawPath(median, dGrowthMedian, style = Stroke(1.25.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 8f))))
             }
-            drawLine(GrowthOutline, Offset(left, bottom), Offset(right, bottom), 1.dp.toPx())
+            drawLine(dGrowthOutline, Offset(left, bottom), Offset(right, bottom), 1.dp.toPx())
             val line = Path()
             points.forEachIndexed { index, point -> if (index == 0) line.moveTo(x(point.first), y(point.second)) else line.lineTo(x(point.first), y(point.second)) }
-            drawPath(line, GrowthInk, style = Stroke(2.5.dp.toPx()))
+            drawPath(line, dGrowthInk, style = Stroke(2.5.dp.toPx()))
             points.forEach { point ->
-                drawCircle(GrowthSurface, 4.dp.toPx(), Offset(x(point.first), y(point.second)))
-                drawCircle(GrowthInk, 4.dp.toPx(), Offset(x(point.first), y(point.second)), style = Stroke(1.5.dp.toPx()))
+                drawCircle(dGrowthSurface, 4.dp.toPx(), Offset(x(point.first), y(point.second)))
+                drawCircle(dGrowthInk, 4.dp.toPx(), Offset(x(point.first), y(point.second)), style = Stroke(1.5.dp.toPx()))
             }
             val last = points.last()
-            drawLine(GrowthTeal, Offset(x(last.first), y(last.second)), Offset(x(last.first), bottom), 1.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(4f, 6f)))
-            drawCircle(GrowthTeal, 6.dp.toPx(), Offset(x(last.first), y(last.second)))
+            drawLine(dGrowthTeal, Offset(x(last.first), y(last.second)), Offset(x(last.first), bottom), 1.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(4f, 6f)))
+            drawCircle(dGrowthTeal, 6.dp.toPx(), Offset(x(last.first), y(last.second)))
         }
         Row(horizontalArrangement = Arrangement.spacedBy(16.dp), modifier = Modifier.fillMaxWidth()) {
             LegendLine(GrowthInk, false, babyName)
@@ -374,7 +402,7 @@ private fun GrowthMeasurements(entries: List<Growth>, birth: LocalDate?) {
                 val measured = runCatching { LocalDate.parse(row.date) }.getOrNull()
                 val days = if (birth != null && measured != null) birth.daysUntil(measured).coerceAtLeast(0) else null
                 Row(Modifier.fillMaxWidth().growthTopDivider().padding(horizontal = 20.dp, vertical = 12.dp)) {
-                    TableCell(row.date, Modifier.weight(1.15f))
+                    TableCell(trShortDateTime(row.date), Modifier.weight(1.15f))
                     TableCell(days?.let { if (it < 30) "$it gün" else "${it / 30}a ${it % 30}g" } ?: "—", Modifier.weight(.85f), muted = true)
                     TableCell(row.weightKg?.let(::growthNumber) ?: "—", Modifier.weight(.8f), end = true)
                     TableCell(row.heightCm?.let(::growthNumber) ?: "—", Modifier.weight(.8f), end = true)
@@ -384,6 +412,7 @@ private fun GrowthMeasurements(entries: List<Growth>, birth: LocalDate?) {
     }
 }
 
+@Composable
 private fun Modifier.growthTopDivider(): Modifier = background(GrowthOutline).padding(top = 1.dp).background(GrowthBg)
 
 @Composable
@@ -401,9 +430,13 @@ private fun TableCell(text: String, modifier: Modifier, header: Boolean = false,
 
 @Composable
 private fun GrowthSizes(clothes: String?, diaper: String?, shoe: String?) {
+    val dGrowthOutline = GrowthOutline
     Column(Modifier.padding(top = 24.dp, bottom = 8.dp)) {
         Text("Bedenler", fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = GrowthInk, modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
-        Row(Modifier.padding(horizontal = 20.dp).fillMaxWidth().border(1.dp, GrowthOutline)) {
+        Row(Modifier.padding(horizontal = 20.dp).fillMaxWidth().height(IntrinsicSize.Min).drawBehind {
+            drawLine(dGrowthOutline, Offset(0f, 0.5f), Offset(size.width, 0.5f), 1.dp.toPx())
+            drawLine(dGrowthOutline, Offset(0f, size.height - 0.5f), Offset(size.width, size.height - 0.5f), 1.dp.toPx())
+        }) {
             SizeMetric("KIYAFET", clothes ?: "—", if (clothes == null) "Kayıt yok" else "Güncel", Modifier.weight(1f))
             SizeMetric("BEZ", diaper?.let { "$it numara" } ?: "—", if (diaper == null) "Kayıt yok" else "Güncel", Modifier.weight(1f).growthStartDivider(), warning = diaper == "3")
             SizeMetric("AYAKKABI", shoe ?: "—", if (shoe == null) "Gerekmiyor" else "Güncel", Modifier.weight(1f).growthStartDivider())
@@ -414,7 +447,7 @@ private fun GrowthSizes(clothes: String?, diaper: String?, shoe: String?) {
 @Composable
 private fun SizeMetric(label: String, value: String, meta: String, modifier: Modifier, warning: Boolean = false) {
     Column(modifier.padding(10.dp)) {
-        Text(label, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = GrowthMuted, maxLines = 1)
+        Text(label, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = GrowthMuted, maxLines = 1)
         Text(value, fontSize = if (value.length > 8) 15.sp else 17.sp, fontWeight = FontWeight.SemiBold, color = GrowthInk, modifier = Modifier.padding(top = 3.dp), maxLines = 1)
         Text(if (warning) "Sınıra yakın" else meta, fontSize = 12.sp, color = if (warning) GrowthWarning else GrowthMuted, modifier = Modifier.padding(top = 2.dp), maxLines = 1)
     }

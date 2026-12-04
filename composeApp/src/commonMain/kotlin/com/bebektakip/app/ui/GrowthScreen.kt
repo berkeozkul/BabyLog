@@ -154,7 +154,7 @@ fun GrowthScreen(repo: Repository, baby: Baby, modifier: Modifier = Modifier) {
                 item {
                     ChartCard(
                         title = "Kilo (kg)",
-                        icon = Icons.Filled.MonitorWeight,
+                        icon = LineIcons.Ruler,
                         points = weightPoints,
                         metric = GrowthMetric.WEIGHT,
                         sex = sex,
@@ -167,7 +167,7 @@ fun GrowthScreen(repo: Repository, baby: Baby, modifier: Modifier = Modifier) {
                 item {
                     ChartCard(
                         title = "Boy (cm)",
-                        icon = Icons.Filled.Straighten,
+                        icon = LineIcons.Ruler,
                         points = heightPoints,
                         metric = GrowthMetric.HEIGHT,
                         sex = sex,
@@ -180,7 +180,7 @@ fun GrowthScreen(repo: Repository, baby: Baby, modifier: Modifier = Modifier) {
             if (entries.isEmpty()) {
                 item {
                     EmptyState(
-                        icon = Icons.Filled.MonitorWeight,
+                        icon = LineIcons.Ruler,
                         title = "İlk ölçümü ekleyin",
                         message = "Boy ve kilo kayıtları burada gelişim grafiğine dönüşür. Sağ alttaki + düğmesiyle başlayın.",
                         modifier = Modifier.padding(horizontal = 16.dp),
@@ -209,7 +209,7 @@ fun GrowthScreen(repo: Repository, baby: Baby, modifier: Modifier = Modifier) {
                         Box(
                             Modifier.size(42.dp).clip(CircleShape).background(BebekColors.WakeBg),
                             contentAlignment = Alignment.Center
-                        ) { Icon(Icons.Filled.MonitorWeight, contentDescription = null, tint = BebekColors.FeedFg) }
+                        ) { Icon(LineIcons.Ruler, contentDescription = null, tint = BebekColors.FeedFg) }
                         Spacer(Modifier.size(12.dp))
                         Column(Modifier.weight(1f)) {
                             Text(
@@ -242,7 +242,7 @@ fun GrowthScreen(repo: Repository, baby: Baby, modifier: Modifier = Modifier) {
                         }
                         IconButton(onClick = { scope.launch { repo.deleteGrowth(g.id) } }) {
                             Icon(
-                                Icons.Outlined.Delete,
+                                LineIcons.Trash,
                                 contentDescription = "Sil",
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -269,7 +269,7 @@ fun GrowthScreen(repo: Repository, baby: Baby, modifier: Modifier = Modifier) {
             containerColor = MaterialTheme.colorScheme.primary,
             contentColor = Color.White
         ) {
-            Icon(Icons.Filled.Add, contentDescription = "Ölçüm ekle")
+            Icon(LineIcons.Plus, contentDescription = "Ölçüm ekle")
         }
     }
 

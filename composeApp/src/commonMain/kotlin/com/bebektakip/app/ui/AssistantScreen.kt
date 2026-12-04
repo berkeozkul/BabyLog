@@ -259,7 +259,7 @@ fun AssistantScreen(repo: Repository, baby: Baby, modifier: Modifier = Modifier)
                                 Box(
                                     Modifier.size(34.dp).clip(CircleShape).background(BebekColors.SleepBg),
                                     contentAlignment = Alignment.Center
-                                ) { Icon(Icons.Filled.AutoAwesome, contentDescription = null, tint = BebekColors.SleepFg, modifier = Modifier.size(18.dp)) }
+                                ) { Icon(LineIcons.Assistant, contentDescription = null, tint = BebekColors.SleepFg, modifier = Modifier.size(18.dp)) }
                                 Spacer(Modifier.size(10.dp))
                                 Text(
                                     "Asistanın yorumu",

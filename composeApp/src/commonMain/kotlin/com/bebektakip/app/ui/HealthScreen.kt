@@ -1,5 +1,6 @@
 package com.bebektakip.app.ui
 
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -96,13 +97,13 @@ fun HealthScreen(repo: Repository, baby: Baby, backupIo: BackupIo, modifier: Mod
     var tab by remember { mutableStateOf(HealthTab.GENERAL) }
 
     Column(modifier.fillMaxSize()) {
-        Box(Modifier.fillMaxWidth().background(BebekLightColors.background)) {
+        Box(Modifier.fillMaxWidth().background(LocalBebekColors.current.background)) {
             Column(Modifier.padding(top = 20.dp)) {
                 Text(
                     "${baby.name} · ${healthAgeText(baby.birthDate)}",
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Medium,
-                    color = BebekLightColors.textMuted,
+                    color = LocalBebekColors.current.textMuted,
                     modifier = Modifier.padding(horizontal = 20.dp),
                 )
                 Text(
@@ -110,7 +111,7 @@ fun HealthScreen(repo: Repository, baby: Baby, backupIo: BackupIo, modifier: Mod
                     fontSize = 28.sp,
                     lineHeight = 34.sp,
                     fontWeight = FontWeight.SemiBold,
-                    color = BebekLightColors.textStrong,
+                    color = LocalBebekColors.current.textStrong,
                     modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
                 )
                 Spacer(Modifier.height(12.dp))
@@ -124,9 +125,9 @@ fun HealthScreen(repo: Repository, baby: Baby, backupIo: BackupIo, modifier: Mod
                             Modifier
                                 .clip(RoundedCornerShape(20.dp))
                                 .background(
-                                    if (selected) BebekLightColors.actionContainer else Color.Transparent
+                                    if (selected) LocalBebekColors.current.actionContainer else Color.Transparent
                                 )
-                                .border(1.dp, if (selected) BebekLightColors.action else BebekLightColors.border, RoundedCornerShape(20.dp))
+                                .border(1.dp, if (selected) LocalBebekColors.current.action else LocalBebekColors.current.border, RoundedCornerShape(20.dp))
                                 .clickable { tab = t }
                                 .padding(horizontal = 14.dp, vertical = 10.dp)
                         ) {
@@ -134,7 +135,7 @@ fun HealthScreen(repo: Repository, baby: Baby, backupIo: BackupIo, modifier: Mod
                                 t.title,
                                 fontSize = 14.sp,
                                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                color = if (selected) BebekPrimitives.Teal700 else BebekLightColors.textMuted,
+                                color = if (selected) LocalBebekColors.current.textStrong else LocalBebekColors.current.textMuted,
                             )
                         }
                     }
@@ -156,16 +157,26 @@ fun HealthScreen(repo: Repository, baby: Baby, backupIo: BackupIo, modifier: Mod
     }
 }
 
-private val HealthPageBackground = BebekLightColors.background
-private val HealthSurface = BebekLightColors.surface
-private val HealthSubtle = BebekLightColors.surfaceSubtle
-private val HealthOutline = BebekLightColors.border
-private val HealthInk = BebekLightColors.textStrong
-private val HealthMuted = BebekLightColors.textMuted
-private val HealthTeal = BebekLightColors.action
-private val HealthDanger = BebekLightColors.error
-private val HealthWarning = BebekLightColors.warning
-private val HealthSuccess = BebekLightColors.success
+private val HealthPageBackground: Color
+    @Composable @ReadOnlyComposable get() = LocalBebekColors.current.background
+private val HealthSurface: Color
+    @Composable @ReadOnlyComposable get() = LocalBebekColors.current.surface
+private val HealthSubtle: Color
+    @Composable @ReadOnlyComposable get() = LocalBebekColors.current.surfaceSubtle
+private val HealthOutline: Color
+    @Composable @ReadOnlyComposable get() = LocalBebekColors.current.border
+private val HealthInk: Color
+    @Composable @ReadOnlyComposable get() = LocalBebekColors.current.textStrong
+private val HealthMuted: Color
+    @Composable @ReadOnlyComposable get() = LocalBebekColors.current.textMuted
+private val HealthTeal: Color
+    @Composable @ReadOnlyComposable get() = LocalBebekColors.current.action
+private val HealthDanger: Color
+    @Composable @ReadOnlyComposable get() = LocalBebekColors.current.error
+private val HealthWarning: Color
+    @Composable @ReadOnlyComposable get() = LocalBebekColors.current.warning
+private val HealthSuccess: Color
+    @Composable @ReadOnlyComposable get() = LocalBebekColors.current.success
 
 private fun healthAgeText(birthDate: String): String {
     val birth = runCatching { LocalDate.parse(birthDate) }.getOrNull() ?: return ""
@@ -206,6 +217,7 @@ private fun HealthOverview(repo: Repository, baby: Baby, onNavigate: (HealthTab)
                 HealthTemperatureAlert(
                     detail = latestTemp.detail ?: "Ateş kaydı",
                     time = hhmmOf(latestTemp.at),
+                    olderThan3Months = birth == null || birth.plus(DatePeriod(months = 3)) <= today,
                     onDoctor = { onNavigate(HealthTab.DOCTOR) },
                     onMeasure = { onNavigate(HealthTab.ILLNESS) },
                 )
@@ -227,6 +239,8 @@ private fun HealthOverview(repo: Repository, baby: Baby, onNavigate: (HealthTab)
                     subtitle = "Planlanan tarih $due · ${due.daysUntil(today)} gün geçti",
                     action = "Yapıldı olarak işaretle",
                     onAction = { scope.launch { repo.setVaccineDone(vaccine.key, true) } },
+                    secondaryAction = "Randevu ekle",
+                    onSecondaryAction = { onNavigate(HealthTab.DOCTOR) },
                 )
             }
         }
@@ -243,16 +257,16 @@ private fun HealthOverview(repo: Repository, baby: Baby, onNavigate: (HealthTab)
         item { Text("Günlük rutin", fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = HealthInk, modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp)) }
         items(routineItems, key = { it.key }) { routine ->
             val checked = care.any { it.itemKey == routine.key && it.date == today.toString() }
-            HealthRoutineRow(routine.name, checked) { scope.launch { repo.setCare(routine.key, today.toString(), !checked) } }
+            HealthRoutineRow(routine.name, routine.time, checked) { scope.launch { repo.setCare(routine.key, today.toString(), !checked) } }
         }
 
         item { Text("Kayıtlar ve doktor", fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = HealthInk, modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp)) }
-        item { HealthEntryRow(Icons.Filled.Thermostat, "Ateş, belirti ve ilaç", if (temps.isEmpty()) "" else "Bugün ${temps.size}") { onNavigate(HealthTab.ILLNESS) } }
-        item { HealthEntryRow(Icons.Filled.CalendarMonth, "Doktor randevuları", doctorItems.firstOrNull { it.kind == "APPT" }?.date.orEmpty()) { onNavigate(HealthTab.DOCTOR) } }
-        item { HealthEntryRow(Icons.Filled.HelpOutline, "Doktora sorularım", "${doctorItems.count { it.kind == "QUESTION" }} soru") { onNavigate(HealthTab.DOCTOR) } }
-        item { HealthEntryRow(Icons.Filled.MonitorHeart, "Diş takibi", if (teeth.isEmpty()) "Henüz diş yok" else "${teeth.size} diş") { onNavigate(HealthTab.TEETH) } }
-        item { HealthEntryRow(Icons.Filled.Stairs, "Gelişim adımları", "${devDone.size} / ${DEV_ITEMS.size}") { onNavigate(HealthTab.DEV) } }
-        item { HealthEntryRow(Icons.Filled.Description, "Doktor raporu oluştur", "PDF") { onNavigate(HealthTab.REPORT) } }
+        item { HealthEntryRow(LineIcons.Thermometer, "Ateş, belirti ve ilaç", if (temps.isEmpty()) "" else "Bugün ${temps.size}") { onNavigate(HealthTab.ILLNESS) } }
+        item { HealthEntryRow(LineIcons.Calendar, "Doktor randevuları", doctorItems.firstOrNull { it.kind == "APPT" }?.date.orEmpty()) { onNavigate(HealthTab.DOCTOR) } }
+        item { HealthEntryRow(LineIcons.Question, "Doktora sorularım", "${doctorItems.count { it.kind == "QUESTION" }} soru") { onNavigate(HealthTab.DOCTOR) } }
+        item { HealthEntryRow(LineIcons.Tooth, "Diş takibi", if (teeth.isEmpty()) "Henüz diş yok" else "${teeth.size} diş") { onNavigate(HealthTab.TEETH) } }
+        item { HealthEntryRow(LineIcons.Steps, "Gelişim adımları", "${devDone.size} / ${DEV_ITEMS.size}") { onNavigate(HealthTab.DEV) } }
+        item { HealthEntryRow(LineIcons.Report, "Doktor raporu oluştur", "PDF") { onNavigate(HealthTab.REPORT) } }
         item {
             Text(
                 "BebekTakip kayıt tutmanıza yardımcı olur; tıbbi tanı veya tedavi önermez ve doktor muayenesinin yerini tutmaz. Acil durumda 112'yi arayın.",
@@ -265,17 +279,18 @@ private fun HealthOverview(repo: Repository, baby: Baby, onNavigate: (HealthTab)
     }
 }
 
+@Composable
 private fun Modifier.border(top: androidx.compose.ui.unit.Dp = 0.dp, color: Color): Modifier =
     background(color).padding(top = top).background(HealthPageBackground)
 
 @Composable
-private fun HealthTemperatureAlert(detail: String, time: String, onDoctor: () -> Unit, onMeasure: () -> Unit) {
+private fun HealthTemperatureAlert(detail: String, time: String, olderThan3Months: Boolean, onDoctor: () -> Unit, onMeasure: () -> Unit) {
     Column(
-        Modifier.padding(horizontal = 20.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(HealthSurface)
+        Modifier.padding(start = 20.dp, end = 20.dp, top = 4.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(HealthSurface)
             .border(1.5.dp, HealthDanger, RoundedCornerShape(14.dp)),
     ) {
         Row(Modifier.padding(16.dp), verticalAlignment = Alignment.Top) {
-            Icon(Icons.Filled.WarningAmber, contentDescription = null, tint = HealthDanger, modifier = Modifier.size(22.dp))
+            Icon(LineIcons.Warning, contentDescription = null, tint = HealthDanger, modifier = Modifier.size(22.dp))
             Spacer(Modifier.size(12.dp))
             Column {
                 Text("$detail ateş kaydedildi", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = HealthInk)
@@ -285,7 +300,8 @@ private fun HealthTemperatureAlert(detail: String, time: String, onDoctor: () ->
         Column(Modifier.fillMaxWidth().background(HealthSubtle).border(0.5.dp, HealthOutline).padding(16.dp)) {
             Text("GENEL BİLGİ", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = HealthMuted)
             Text(
-                "Bebeğiniz beslenmeyi reddediyor, alışılmadık derecede uykulu veya nefes almakta zorlanıyorsa doktorunuzu arayın. Çok halsizse 112'yi arayın.",
+                if (olderThan3Months) "3 aydan büyük bebeklerde ateş tek başına acil olmayabilir. Beslenmeyi reddediyor, alışılmadık derecede uykulu ya da nefes almakta zorlanıyorsa doktorunuzu arayın; çok halsizse 112'yi arayın."
+                else "3 aydan küçük bebeklerde 38 °C ve üzeri ateş doktor değerlendirmesi gerektirir. Doktorunuzu hemen arayın; çok halsizse 112'yi arayın.",
                 fontSize = 15.sp,
                 lineHeight = 21.sp,
                 color = HealthInk,
@@ -296,14 +312,14 @@ private fun HealthTemperatureAlert(detail: String, time: String, onDoctor: () ->
                     onClick = onDoctor,
                     modifier = Modifier.weight(1f).height(48.dp),
                     shape = RoundedCornerShape(10.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = HealthTeal, contentColor = Color.White),
-                ) { Text("Doktoru ara", fontWeight = FontWeight.SemiBold) }
+                    colors = ButtonDefaults.buttonColors(containerColor = HealthTeal, contentColor = LocalBebekColors.current.actionContent),
+                ) { Text("Doktoru ara", fontSize = 15.sp, fontWeight = FontWeight.SemiBold) }
                 Button(
                     onClick = onMeasure,
                     modifier = Modifier.weight(1f).height(48.dp).border(1.dp, HealthOutline, RoundedCornerShape(10.dp)),
                     shape = RoundedCornerShape(10.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = HealthSurface, contentColor = HealthInk),
-                ) { Text("Ölçüm ekle") }
+                ) { Text("Ölçüm ekle", fontSize = 15.sp) }
             }
         }
     }
@@ -317,6 +333,8 @@ private fun HealthVaccineRow(
     subtitle: String,
     action: String? = null,
     onAction: () -> Unit = {},
+    secondaryAction: String? = null,
+    onSecondaryAction: () -> Unit = {},
 ) {
     Row(
         Modifier.fillMaxWidth().background(HealthSurface).border(0.5.dp, HealthOutline).padding(horizontal = 20.dp, vertical = 14.dp),
@@ -324,12 +342,12 @@ private fun HealthVaccineRow(
     ) {
         Row(
             Modifier.clip(RoundedCornerShape(6.dp)).then(
-                if (status == "GECİKTİ") Modifier.border(1.dp, statusColor, RoundedCornerShape(6.dp)) else Modifier.background(if (status == "YAPILDI") Color(0xFFE3EEE7) else HealthSubtle)
+                if (status == "GECİKTİ") Modifier.border(1.dp, statusColor, RoundedCornerShape(6.dp)) else Modifier.background(if (status == "YAPILDI") LocalBebekColors.current.successContainer else HealthSubtle)
             ).padding(horizontal = 8.dp, vertical = 3.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (status == "YAPILDI") {
-                Icon(Icons.Filled.Check, contentDescription = null, tint = statusColor, modifier = Modifier.size(12.dp))
+                Icon(LineIcons.Check, contentDescription = null, tint = statusColor, modifier = Modifier.size(12.dp))
                 Spacer(Modifier.width(4.dp))
             }
             Text(status, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = statusColor)
@@ -339,28 +357,33 @@ private fun HealthVaccineRow(
             Text(title, fontSize = 16.sp, fontWeight = FontWeight.Medium, color = HealthInk)
             Text(subtitle, fontSize = 14.sp, lineHeight = 20.sp, color = HealthMuted)
             if (action != null) {
-                Text(action, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = HealthTeal, modifier = Modifier.clickable(onClick = onAction).padding(top = 8.dp, bottom = 4.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    Text(action, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = HealthTeal, modifier = Modifier.clickable(onClick = onAction).padding(top = 12.dp, bottom = 10.dp))
+                    if (secondaryAction != null) {
+                        Text(secondaryAction, fontSize = 15.sp, color = HealthTeal, modifier = Modifier.clickable(onClick = onSecondaryAction).padding(top = 12.dp, bottom = 10.dp))
+                    }
+                }
             }
         }
     }
 }
 
 @Composable
-private fun HealthRoutineRow(title: String, checked: Boolean, onClick: () -> Unit) {
+private fun HealthRoutineRow(title: String, time: String, checked: Boolean, onClick: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().border(0.5.dp, HealthOutline).clickable(onClick = onClick).padding(horizontal = 20.dp, vertical = 12.dp),
+        Modifier.fillMaxWidth().border(0.5.dp, HealthOutline).clickable(onClick = onClick).height(56.dp).padding(horizontal = 20.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
             Modifier.size(22.dp).clip(RoundedCornerShape(6.dp)).background(if (checked) HealthTeal else Color.Transparent)
-                .border(if (checked) 0.dp else 1.5.dp, HealthMuted, RoundedCornerShape(6.dp)),
+                .border(if (checked) 0.dp else 1.5.dp, HealthInk, RoundedCornerShape(6.dp)),
             contentAlignment = Alignment.Center,
         ) {
-            if (checked) Icon(Icons.Filled.Check, contentDescription = null, tint = Color.White, modifier = Modifier.size(14.dp))
+            if (checked) Icon(LineIcons.Check, contentDescription = null, tint = LocalBebekColors.current.actionContent, modifier = Modifier.size(14.dp))
         }
         Spacer(Modifier.width(12.dp))
         Text(title, fontSize = 16.sp, color = HealthInk, modifier = Modifier.weight(1f))
-        Text(if (checked) "Bugün tamamlandı" else "Bekliyor", fontSize = 14.sp, color = HealthMuted)
+        Text(time.ifEmpty { if (checked) "Tamamlandı" else "Bekliyor" }, fontSize = 14.sp, color = HealthMuted, style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum"))
     }
 }
 
@@ -377,7 +400,7 @@ private fun HealthEntryRow(icon: androidx.compose.ui.graphics.vector.ImageVector
         Text(title, fontSize = 16.sp, color = HealthInk, modifier = Modifier.weight(1f))
         if (meta.isNotBlank()) Text(meta, fontSize = 14.sp, color = HealthMuted)
         Spacer(Modifier.width(8.dp))
-        Icon(Icons.Filled.ChevronRight, contentDescription = null, tint = HealthMuted, modifier = Modifier.size(16.dp))
+        Icon(LineIcons.ChevronRight, contentDescription = null, tint = HealthMuted, modifier = Modifier.size(16.dp))
     }
 }
 
@@ -934,7 +957,7 @@ private fun TeethSection(repo: Repository) {
                 Modifier.padding(horizontal = 24.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(Icons.Filled.Medication, contentDescription = null, modifier = Modifier.size(16.dp))
+                Icon(LineIcons.Pill, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.size(8.dp))
                 Text(
                     "${tooth.name} — ${t.date}",
@@ -1152,7 +1175,7 @@ private fun DoctorSection(repo: Repository) {
                             scope.launch { repo.deleteDoctorItem(q.id) }
                         }) {
                             androidx.compose.material3.Icon(
-                                androidx.compose.material.icons.Icons.Outlined.Delete,
+                                LineIcons.Trash,
                                 contentDescription = "Sil",
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -1227,7 +1250,7 @@ private fun DoctorRow(title: String, subtitle: String, subtitleColor: Color, onD
         }
         androidx.compose.material3.IconButton(onClick = onDelete) {
             androidx.compose.material3.Icon(
-                androidx.compose.material.icons.Icons.Outlined.Delete,
+                LineIcons.Trash,
                 contentDescription = "Sil",
                 tint = MaterialTheme.colorScheme.onSurfaceVariant
             )

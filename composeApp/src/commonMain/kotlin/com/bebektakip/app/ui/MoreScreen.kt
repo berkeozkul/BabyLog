@@ -90,31 +90,31 @@ fun MoreScreen(
         item { MoreStatusCard(colors, onFamilySync, onDataAndBackup) }
         item {
             MoreSection("AİLE", colors, listOf(
-                MoreItem(Icons.Filled.ChildCare, "Bebek profilleri", "Defne, Ada", onBabyProfiles),
-                MoreItem(Icons.Filled.Group, "Aile ve bakıcılar", "2 kişi", onFamilySync),
+                MoreItem(LineIcons.Baby, "Bebek profilleri", "Defne, Ada", onBabyProfiles),
+                MoreItem(LineIcons.Family, "Aile ve bakıcılar", "2 kişi", onFamilySync),
             ))
         }
         item {
             MoreSection("ARAÇLAR", colors, listOf(
-                MoreItem(Icons.Filled.PhotoLibrary, "Anılar", "38", onMemories),
-                MoreItem(Icons.Filled.GraphicEq, "Uyku sesleri", "", onSounds),
-                MoreItem(Icons.Filled.AutoAwesome, "Asistan", "", onAssistant),
+                MoreItem(LineIcons.Image, "Anılar", "38", onMemories),
+                MoreItem(LineIcons.Sound, "Uyku sesleri", "", onSounds),
+                MoreItem(LineIcons.Assistant, "Asistan", "", onAssistant),
             ))
         }
         item {
             MoreAppearanceSection(colors, listOf(
-                MoreItem(Icons.Filled.Notifications, "Bildirimler", "4 açık", onNotifications),
-                MoreItem(Icons.Filled.GridView, "Ana ekran ve widget", "", onHomeSettings),
+                MoreItem(LineIcons.Bell, "Bildirimler", "4 açık", onNotifications),
+                MoreItem(LineIcons.Grid, "Ana ekran ve widget", "", onHomeSettings),
             ), darkMode, onDarkModeChange)
         }
         item {
             MoreSection("VERİ VE GİZLİLİK", colors, listOf(
-                MoreItem(Icons.Filled.Backup, "Yedekleme ve geri yükleme", "", onDataAndBackup),
-                MoreItem(Icons.Filled.Lock, "Gizlilik ve kilit", "Bu cihazda", onPrivacy),
-                MoreItem(Icons.Filled.Description, "Verileri dışa aktar", "", onDataAndBackup),
+                MoreItem(LineIcons.Cloud, "Yedekleme ve geri yükleme", "", onDataAndBackup),
+                MoreItem(LineIcons.Lock, "Gizlilik ve kilit", "Bu cihazda", onPrivacy),
+                MoreItem(LineIcons.Report, "Verileri dışa aktar", "", onDataAndBackup),
             ))
         }
-        item { MoreSection("YARDIM", colors, listOf(MoreItem(Icons.Filled.HelpOutline, "Yardım ve geri bildirim", "", onHelp))) }
+        item { MoreSection("YARDIM", colors, listOf(MoreItem(LineIcons.Help, "Yardım ve geri bildirim", "", onHelp))) }
         item { Text("BebekTakip 4.0.2 · Tema: kullanıcı seçimi", fontSize = 13.sp, color = colors.muted, modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp)) }
     }
 }
@@ -131,7 +131,7 @@ private fun MoreStatusCard(colors: MorePalette, onSync: () -> Unit, onBackup: ()
             Modifier.fillMaxWidth().clickable(onClick = onSync).padding(horizontal = 16.dp, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(Icons.Filled.Check, null, tint = colors.success, modifier = Modifier.size(20.dp))
+            Icon(LineIcons.Check, null, tint = colors.success, modifier = Modifier.size(20.dp))
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text("Aile eşitlemesi açık", fontSize = 16.sp, fontWeight = FontWeight.Medium, color = colors.text)
@@ -140,7 +140,7 @@ private fun MoreStatusCard(colors: MorePalette, onSync: () -> Unit, onBackup: ()
         }
         Box(Modifier.fillMaxWidth().height(1.dp).background(colors.border))
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Filled.WarningAmber, null, tint = colors.warning, modifier = Modifier.size(20.dp))
+            Icon(LineIcons.Warning, null, tint = colors.warning, modifier = Modifier.size(20.dp))
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text("Son yedek 9 gün önce", fontSize = 16.sp, fontWeight = FontWeight.Medium, color = colors.text)
@@ -182,7 +182,7 @@ private fun MoreAppearanceSection(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Icon(Icons.Filled.DarkMode, null, tint = colors.muted, modifier = Modifier.size(20.dp))
+            Icon(LineIcons.Moon, null, tint = colors.muted, modifier = Modifier.size(20.dp))
             Text("Koyu görünüm", fontSize = 16.sp, color = colors.text, modifier = Modifier.weight(1f))
             Text(if (darkMode) "Açık" else "Kapalı", fontSize = 14.sp, color = colors.muted)
             Switch(
@@ -210,7 +210,7 @@ private fun MoreRow(item: MoreItem, colors: MorePalette) {
         Icon(item.icon, null, tint = colors.muted, modifier = Modifier.size(20.dp))
         Text(item.label, fontSize = 16.sp, color = colors.text, modifier = Modifier.weight(1f), maxLines = 1)
         if (item.value.isNotEmpty()) Text(item.value, fontSize = 14.sp, color = colors.muted, maxLines = 1)
-        Icon(Icons.Filled.ChevronRight, null, tint = colors.muted, modifier = Modifier.size(16.dp))
+        Icon(LineIcons.ChevronRight, null, tint = colors.muted, modifier = Modifier.size(16.dp))
     }
     Box(Modifier.fillMaxWidth().height(1.dp).background(colors.border))
 }

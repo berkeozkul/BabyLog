@@ -57,6 +57,16 @@ data class BebekSemanticColors(
     val error: Color,
     val warning: Color,
     val success: Color,
+    val sleep: Color = BebekPrimitives.Sleep,
+    val nurse: Color = BebekPrimitives.Nurse,
+    val feed: Color = BebekPrimitives.Feed,
+    val diaper: Color = BebekPrimitives.Diaper,
+    val health: Color = BebekPrimitives.Health,
+    val chartBandOuter: Color = Color(0xFFEDF1EE),
+    val chartBandInner: Color = Color(0xFFDDE8E3),
+    val chartMedian: Color = Color(0xFF7E928B),
+    val warningContainer: Color = Color(0xFFFBEBD7),
+    val successContainer: Color = Color(0xFFE3EEE7),
 )
 
 val BebekLightColors = BebekSemanticColors(
@@ -89,6 +99,16 @@ val BebekDarkColors = BebekSemanticColors(
     error = BebekPrimitives.NightError,
     warning = BebekPrimitives.NightWarning,
     success = BebekPrimitives.NightSuccess,
+    sleep = Color(0xFF9FAEDC),
+    nurse = Color(0xFFD0A0C4),
+    feed = Color(0xFFD9B06A),
+    diaper = Color(0xFFB7BC84),
+    health = Color(0xFFE59A8B),
+    chartBandOuter = Color(0xFF172021),
+    chartBandInner = Color(0xFF1F2E2C),
+    chartMedian = Color(0xFF7F8C86),
+    warningContainer = Color(0xFF2E2418),
+    successContainer = Color(0xFF1B2B22),
 )
 
 val LocalBebekColors = staticCompositionLocalOf { BebekLightColors }

@@ -74,7 +74,7 @@ fun ProfileScreen(
             Modifier.size(96.dp).clip(CircleShape).background(HeaderGradient),
             contentAlignment = Alignment.Center
         ) {
-            Icon(Icons.Filled.ChildCare, contentDescription = null, tint = Color.White, modifier = Modifier.size(48.dp))
+            Icon(LineIcons.Baby, contentDescription = null, tint = Color.White, modifier = Modifier.size(48.dp))
         }
 
         Text(

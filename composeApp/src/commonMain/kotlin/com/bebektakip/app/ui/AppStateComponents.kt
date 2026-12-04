@@ -85,7 +85,7 @@ fun OfflineStatusBanner(onRetry: () -> Unit, modifier: Modifier = Modifier) {
             .clickable(onClick = onRetry).padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(Icons.Filled.CloudOff, contentDescription = null, tint = StateMuted, modifier = Modifier.size(17.dp))
+        Icon(LineIcons.Offline, contentDescription = null, tint = StateMuted, modifier = Modifier.size(17.dp))
         Text("Eşitleme bekliyor · kayıtlar bu cihazda tutuluyor", fontSize = 13.sp, color = StateInk, modifier = Modifier.weight(1f).padding(horizontal = 8.dp))
         Text("Tekrar dene", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = StateTeal)
     }
@@ -94,7 +94,7 @@ fun OfflineStatusBanner(onRetry: () -> Unit, modifier: Modifier = Modifier) {
 @Composable
 fun StartupErrorState(message: String, onRetry: () -> Unit, modifier: Modifier = Modifier) {
     Column(modifier.fillMaxSize().background(StateBg).padding(24.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-        Icon(Icons.Filled.ErrorOutline, contentDescription = null, tint = StateError, modifier = Modifier.size(32.dp))
+        Icon(LineIcons.Info, contentDescription = null, tint = StateError, modifier = Modifier.size(32.dp))
         Text("Uygulama başlatılamadı", fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = StateInk, modifier = Modifier.padding(top = 12.dp))
         Text(message, fontSize = 14.sp, lineHeight = 20.sp, color = StateMuted, modifier = Modifier.padding(top = 6.dp))
         Button(
@@ -108,7 +108,7 @@ fun StartupErrorState(message: String, onRetry: () -> Unit, modifier: Modifier =
 fun SaveFailureMessage(message: String, onRetry: () -> Unit, onDismiss: () -> Unit, modifier: Modifier = Modifier) {
     Column(modifier.fillMaxWidth().background(StateSurface, RoundedCornerShape(10.dp)).border(1.dp, StateError, RoundedCornerShape(10.dp)).padding(12.dp)) {
         Row(verticalAlignment = Alignment.Top) {
-            Icon(Icons.Filled.ErrorOutline, contentDescription = null, tint = StateError, modifier = Modifier.size(20.dp))
+            Icon(LineIcons.Info, contentDescription = null, tint = StateError, modifier = Modifier.size(20.dp))
             Text("Kaydedilemedi. Girdiğiniz değerler korunuyor. $message", fontSize = 14.sp, lineHeight = 20.sp, color = StateInk, modifier = Modifier.padding(start = 9.dp))
         }
         Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {

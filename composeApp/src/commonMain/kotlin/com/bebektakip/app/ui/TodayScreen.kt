@@ -284,7 +284,7 @@ fun TodayScreen(
                             .background(MaterialTheme.colorScheme.surfaceVariant)
                             .clickable(onClick = onOpenAssistant),
                         contentAlignment = Alignment.Center
-                    ) { Icon(Icons.Filled.AutoAwesome, contentDescription = "Asistan", tint = MaterialTheme.colorScheme.primary) }
+                    ) { Icon(LineIcons.Assistant, contentDescription = "Asistan", tint = MaterialTheme.colorScheme.primary) }
                     Spacer(Modifier.size(8.dp))
                     Box(
                         Modifier
@@ -293,7 +293,7 @@ fun TodayScreen(
                             .background(MaterialTheme.colorScheme.surfaceVariant)
                             .clickable(onClick = onOpenProfile),
                         contentAlignment = Alignment.Center
-                    ) { Icon(Icons.Filled.AccountCircle, contentDescription = "Profil", tint = MaterialTheme.colorScheme.primary) }
+                    ) { Icon(LineIcons.Baby, contentDescription = "Profil", tint = MaterialTheme.colorScheme.primary) }
                 }
             }
         }
@@ -349,10 +349,10 @@ fun TodayScreen(
                     Modifier.padding(horizontal = 16.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    SummaryChip(Icons.Filled.Bedtime, if (sleepMin > 0) formatMinutes(sleepMin) else "—",
+                    SummaryChip(LineIcons.Sleep, if (sleepMin > 0) formatMinutes(sleepMin) else "—",
                         BebekColors.SleepBg, BebekColors.SleepFg, Modifier.weight(1f))
-                    SummaryChip(Icons.Filled.LocalDrink, "$feedCount", BebekColors.FeedBg, BebekColors.FeedFg, Modifier.weight(1f))
-                    SummaryChip(Icons.Filled.BabyChangingStation, "$diaperCount", BebekColors.DiaperBg, BebekColors.DiaperFg, Modifier.weight(1f))
+                    SummaryChip(LineIcons.Formula, "$feedCount", BebekColors.FeedBg, BebekColors.FeedFg, Modifier.weight(1f))
+                    SummaryChip(LineIcons.Diaper, "$diaperCount", BebekColors.DiaperBg, BebekColors.DiaperFg, Modifier.weight(1f))
                 }
             }
 
@@ -379,7 +379,7 @@ fun TodayScreen(
                     val elapsed = start?.let { minutesBetween(it, nowTick).coerceAtLeast(0) } ?: 0
                     Box(Modifier.padding(horizontal = 16.dp)) {
                         LiveCard(
-                            icon = Icons.Filled.Bedtime,
+                            icon = LineIcons.Sleep,
                             title = "${baby.name} uyuyor",
                             subtitle = "${start?.let { hhmm(it) } ?: ""} · ${formatMinutes(elapsed)} oldu",
                             buttonText = "Uyandı",
@@ -397,7 +397,7 @@ fun TodayScreen(
                     val elapsed = minutesBetween(start, nowTick).coerceAtLeast(0)
                     Box(Modifier.padding(horizontal = 16.dp)) {
                         LiveCard(
-                            icon = Icons.Filled.Favorite,
+                            icon = LineIcons.Nurse,
                             title = "Emziriyor ($side)",
                             subtitle = "${hhmm(start)} · ${formatMinutes(elapsed)} oldu",
                             buttonText = "Bitir",
@@ -475,7 +475,7 @@ fun TodayScreen(
                 if (events.isEmpty()) {
                     item {
                         EmptyState(
-                            icon = Icons.Filled.ChildCare,
+                            icon = LineIcons.Baby,
                             title = "Bugün henüz kayıt yok",
                             message = "Yukarıdaki hızlı işlemlerden uyku, beslenme veya bez kaydı ekleyebilirsiniz.",
                             modifier = Modifier.padding(horizontal = 16.dp),
@@ -530,7 +530,7 @@ fun TodayScreen(
                         }
                         IconButton(onClick = { scope.launch { repo.deleteEvent(event.id) } }) {
                             Icon(
-                                Icons.Outlined.Delete,
+                                LineIcons.Trash,
                                 contentDescription = "Sil",
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -743,7 +743,7 @@ private fun PoopCard(lastPoopAt: String?, now: LocalDateTime) {
             verticalAlignment = Alignment.CenterVertically
         ) {
             Icon(
-                Icons.Filled.BabyChangingStation,
+                LineIcons.Diaper,
                 contentDescription = null,
                 tint = fg,
                 modifier = Modifier.size(24.dp)

@@ -32,7 +32,7 @@ fun MedicalSafetyBanner(
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.Top,
     ) {
-        Icon(Icons.Filled.WarningAmber, contentDescription = null, tint = foreground)
+        Icon(LineIcons.Warning, contentDescription = null, tint = foreground)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Text(title, style = MaterialTheme.typography.titleSmall, color = foreground)
             Text(message, style = MaterialTheme.typography.bodySmall, color = foreground)

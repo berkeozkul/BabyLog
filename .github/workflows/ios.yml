@@ -1,0 +1,43 @@
+name: iOS build
+
+on:
+  push:
+    branches: ['**']
+  workflow_dispatch:
+
+jobs:
+  ios:
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Build for simulator
+        run: |
+          xcodebuild -project iosApp/iosApp.xcodeproj -scheme iosApp \
+            -configuration Debug -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath build/dd CODE_SIGNING_ALLOWED=NO build
+      - name: Run on simulator and take screenshots
+        run: |
+          DEV=$(xcrun simctl list devices available | grep -m1 -oE 'iPhone 1[0-9][^(]*\(([0-9A-F-]+)\)' | grep -oE '[0-9A-F-]{36}')
+          xcrun simctl boot "$DEV"
+          APP=$(find build/dd/Build/Products -maxdepth 3 -name '*.app' | grep -v Widget | head -1)
+          xcrun simctl install "$DEV" "$APP"
+          mkdir -p shots
+          xcrun simctl ui "$DEV" appearance light
+          xcrun simctl launch "$DEV" com.berkeozkul.babylog
+          sleep 8; xcrun simctl io "$DEV" screenshot shots/light.png
+          xcrun simctl terminate "$DEV" com.berkeozkul.babylog
+          xcrun simctl ui "$DEV" appearance dark
+          xcrun simctl launch "$DEV" com.berkeozkul.babylog
+          sleep 8; xcrun simctl io "$DEV" screenshot shots/dark.png
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ios-screenshots
+          path: shots/

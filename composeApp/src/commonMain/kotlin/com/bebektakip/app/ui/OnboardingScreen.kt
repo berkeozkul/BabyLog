@@ -1,5 +1,15 @@
 package com.bebektakip.app.ui
 
+import kotlinx.datetime.toLocalDateTime
+import kotlinx.datetime.atStartOfDayIn
+import kotlinx.datetime.Instant
+import kotlinx.datetime.TimeZone
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.rememberDatePickerState
+import androidx.compose.material3.SelectableDates
+import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -137,10 +147,7 @@ private fun OnboardingTimeline() {
 
 @Composable
 private fun OnboardingBullet(text: String) {
-    Row(verticalAlignment = Alignment.Top) {
-        Box(Modifier.padding(top = 7.dp).size(6.dp).background(OnboardingTeal, CircleShape))
-        Text(text, fontSize = 16.sp, lineHeight = 23.sp, color = OnboardingInk, modifier = Modifier.padding(start = 12.dp))
-    }
+    Text(text, fontSize = 16.sp, lineHeight = 23.sp, color = OnboardingInk)
 }
 
 @Composable
@@ -157,7 +164,7 @@ private fun OnboardingProfile(
         FieldLabel("Adı")
         OnboardingField(name, onName, "Defne")
         FieldLabel("Doğum tarihi")
-        OnboardingField(birthDate, onBirthDate, "2026-08-01")
+        BirthDateField(birthDate, onBirthDate)
         val parsed = runCatching { LocalDate.parse(birthDate) }.getOrNull()
         if (parsed != null && parsed <= Repository.today()) {
             val days = parsed.daysUntil(Repository.today())
@@ -192,13 +199,14 @@ private fun OnboardingPreferences(
             FeedingButton("Anne sütü ve formül", feeding == "MIXED") { onFeeding("MIXED") }
             FeedingButton("Yalnızca formül", feeding == "FORMULA") { onFeeding("FORMULA") }
         }
-        Row(Modifier.padding(top = 24.dp).fillMaxWidth().border(1.dp, OnboardingOutline).padding(vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f).padding(start = 12.dp)) {
+        Box(Modifier.padding(top = 24.dp).fillMaxWidth().height(1.dp).background(OnboardingOutline))
+        Row(Modifier.fillMaxWidth().padding(vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
                 Text("Koyu görünüm", fontSize = 16.sp, fontWeight = FontWeight.Medium, color = OnboardingInk)
                 Text("Daha sonra ayarlardan değiştirebilirsiniz", fontSize = 14.sp, color = OnboardingMuted)
             }
             Switch(
-                checked = darkAppearance, onCheckedChange = onDarkAppearance, modifier = Modifier.padding(end = 10.dp),
+                checked = darkAppearance, onCheckedChange = onDarkAppearance,
                 colors = SwitchDefaults.colors(checkedTrackColor = OnboardingTeal, checkedThumbColor = Color.White),
             )
         }
@@ -211,7 +219,7 @@ private fun OnboardingPreferences(
 @Composable
 private fun OnboardingStepHeader(step: String, onBack: () -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(48.dp).clickable(onClick = onBack), contentAlignment = Alignment.Center) { Icon(Icons.Filled.ArrowBack, "Geri", tint = OnboardingInk) }
+        Box(Modifier.size(48.dp).clickable(onClick = onBack), contentAlignment = Alignment.Center) { Icon(LineIcons.ChevronLeft, "Geri", tint = OnboardingInk) }
         Text(step, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = OnboardingMuted)
     }
 }
@@ -225,7 +233,58 @@ private fun OnboardingField(value: String, onValue: (String) -> Unit, placeholde
         value = value, onValueChange = onValue, modifier = Modifier.fillMaxWidth().height(56.dp), singleLine = true,
         placeholder = { Text(placeholder, color = OnboardingMuted) }, keyboardOptions = KeyboardOptions(keyboardType = keyboard),
         shape = RoundedCornerShape(10.dp),
+        colors = OutlinedTextFieldDefaults.colors(
+            focusedContainerColor = OnboardingSurface,
+            unfocusedContainerColor = OnboardingSurface,
+            focusedBorderColor = OnboardingTeal,
+            unfocusedBorderColor = OnboardingOutline,
+            focusedTextColor = OnboardingInk,
+            unfocusedTextColor = OnboardingInk,
+            cursorColor = OnboardingTeal,
+        ),
     )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun BirthDateField(value: String, onValue: (String) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    val parsed = runCatching { LocalDate.parse(value) }.getOrNull()
+    Row(
+        Modifier.fillMaxWidth().height(56.dp).background(OnboardingSurface, RoundedCornerShape(10.dp))
+            .border(1.dp, OnboardingOutline, RoundedCornerShape(10.dp)).clickable { open = true }.padding(horizontal = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            parsed?.let { "${trLongDate(it)} ${it.year}" } ?: "Tarih seçin",
+            fontSize = 16.sp,
+            color = if (parsed == null) OnboardingMuted else OnboardingInk,
+            modifier = Modifier.weight(1f),
+        )
+        Icon(LineIcons.Calendar, contentDescription = null, tint = OnboardingMuted, modifier = Modifier.size(20.dp))
+    }
+    if (open) {
+        val today = Repository.today()
+        val state = rememberDatePickerState(
+            initialSelectedDateMillis = (parsed ?: today).atStartOfDayIn(TimeZone.UTC).toEpochMilliseconds(),
+            selectableDates = object : SelectableDates {
+                override fun isSelectableDate(utcTimeMillis: Long) =
+                    utcTimeMillis <= today.atStartOfDayIn(TimeZone.UTC).toEpochMilliseconds()
+            },
+        )
+        DatePickerDialog(
+            onDismissRequest = { open = false },
+            confirmButton = {
+                TextButton(onClick = {
+                    state.selectedDateMillis?.let {
+                        onValue(Instant.fromEpochMilliseconds(it).toLocalDateTime(TimeZone.UTC).date.toString())
+                    }
+                    open = false
+                }) { Text("Tamam", color = OnboardingTeal, fontWeight = FontWeight.SemiBold) }
+            },
+            dismissButton = { TextButton(onClick = { open = false }) { Text("Vazgeç", color = OnboardingMuted) } },
+        ) { DatePicker(state = state) }
+    }
 }
 
 @Composable
@@ -245,7 +304,7 @@ private fun FeedingButton(text: String, selected: Boolean, onClick: () -> Unit) 
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(text, fontSize = 16.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal, color = OnboardingInk, modifier = Modifier.weight(1f))
-        if (selected) Icon(Icons.Filled.Check, null, tint = OnboardingTeal, modifier = Modifier.size(20.dp))
+        if (selected) Icon(LineIcons.Check, null, tint = OnboardingTeal, modifier = Modifier.size(20.dp))
     }
 }
 

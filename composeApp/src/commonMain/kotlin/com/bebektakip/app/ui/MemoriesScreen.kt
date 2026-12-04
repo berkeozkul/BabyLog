@@ -119,7 +119,7 @@ fun MemoriesScreen(repo: Repository, picker: PhotoPicker, modifier: Modifier = M
             if (milestones.isEmpty()) {
                 item {
                     EmptyState(
-                        icon = Icons.Filled.Add,
+                        icon = LineIcons.Plus,
                         title = "İlk anınızı saklayın",
                         message = "İlk gülümseme, diş veya adım… Sağ alttaki + düğmesiyle fotoğraflı bir anı ekleyin.",
                         modifier = Modifier.padding(horizontal = 16.dp),
@@ -167,7 +167,7 @@ fun MemoriesScreen(repo: Repository, picker: PhotoPicker, modifier: Modifier = M
                             }
                             IconButton(onClick = { scope.launch { repo.deleteMilestone(m.id) } }) {
                                 Icon(
-                                    Icons.Outlined.Delete,
+                                    LineIcons.Trash,
                                     contentDescription = "Sil",
                                     tint = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -184,7 +184,7 @@ fun MemoriesScreen(repo: Repository, picker: PhotoPicker, modifier: Modifier = M
             containerColor = MaterialTheme.colorScheme.primary,
             contentColor = Color.White
         ) {
-            Icon(Icons.Filled.Add, contentDescription = "Anı ekle")
+            Icon(LineIcons.Plus, contentDescription = "Anı ekle")
         }
     }
 
@@ -207,7 +207,7 @@ fun MemoriesScreen(repo: Repository, picker: PhotoPicker, modifier: Modifier = M
                     Box(
                         Modifier.size(52.dp).clip(CircleShape).background(BebekColors.FeedBg),
                         contentAlignment = Alignment.Center
-                    ) { Icon(Icons.Filled.Add, contentDescription = null, tint = BebekColors.FeedFg) }
+                    ) { Icon(LineIcons.Plus, contentDescription = null, tint = BebekColors.FeedFg) }
                     Spacer(Modifier.size(12.dp))
                     Text(
                         "Yeni anı",

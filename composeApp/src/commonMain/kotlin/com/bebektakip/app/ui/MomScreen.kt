@@ -217,7 +217,7 @@ fun MomScreen(repo: Repository, modifier: Modifier = Modifier) {
                     Modifier.padding(16.dp).fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(Icons.Filled.Psychology, contentDescription = null, tint = BebekColors.SleepFg)
+                    Icon(LineIcons.Heart, contentDescription = null, tint = BebekColors.SleepFg)
                     Spacer(Modifier.size(12.dp))
                     Column(Modifier.weight(1f)) {
                         Text("Ruh hali testi (EPDS)", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
@@ -331,7 +331,7 @@ fun MomScreen(repo: Repository, modifier: Modifier = Modifier) {
                     Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(Icons.Filled.Medication, contentDescription = null, tint = BebekColors.FeedFg)
+                    Icon(LineIcons.Pill, contentDescription = null, tint = BebekColors.FeedFg)
                     Spacer(Modifier.size(12.dp))
                     Text(
                         "Bugünkü vitamin/demir takviyeni aldın mı?",
@@ -487,7 +487,7 @@ private fun MilkStockCard(repo: Repository) {
 
         if (bags.isEmpty()) {
             EmptyState(
-                icon = Icons.Filled.LocalDrink,
+                icon = LineIcons.Formula,
                 title = "Süt stoğu boş",
                 message = "Sağdığınız sütü eklediğinizde en eski poşeti ve tahmini kullanım süresini burada göreceksiniz.",
             )

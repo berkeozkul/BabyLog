@@ -51,7 +51,7 @@ private data class SoundDef(
 
 private val SOUNDS = listOf(
     SoundDef(
-        NoiseType.WHITE, Icons.Filled.Air, "Beyaz Gürültü",
+        NoiseType.WHITE, LineIcons.Pump, "Beyaz Gürültü",
         "Klasik, sabit uğultu — anne karnını andırır",
         BebekColors.SleepBg, BebekColors.SleepFg
     ),
@@ -61,22 +61,22 @@ private val SOUNDS = listOf(
         BebekColors.FeedBg, BebekColors.FeedFg
     ),
     SoundDef(
-        NoiseType.PINK, Icons.Filled.Waves, "Pembe Gürültü",
+        NoiseType.PINK, LineIcons.Wave, "Pembe Gürültü",
         "Daha yumuşak, dalga sesine yakın",
         BebekColors.DiaperBg, BebekColors.DiaperFg
     ),
     SoundDef(
-        NoiseType.VACUUM, Icons.Filled.Air, "Vantilatör",
+        NoiseType.VACUUM, LineIcons.Pump, "Vantilatör",
         "Dengeli ve sürekli hava sesi",
         BebekColors.SleepBg, BebekColors.SleepFg
     ),
     SoundDef(
-        NoiseType.PINK, Icons.Filled.Waves, "Yağmur",
+        NoiseType.PINK, LineIcons.Wave, "Yağmur",
         "Yumuşak ve düzenli yağmur hissi",
         BebekColors.FeedBg, BebekColors.FeedFg
     ),
     SoundDef(
-        NoiseType.WHITE, Icons.Filled.Waves, "Okyanus",
+        NoiseType.WHITE, LineIcons.Wave, "Okyanus",
         "Kesintisiz, sakin dalga uğultusu",
         BebekColors.DiaperBg, BebekColors.DiaperFg
     ),
@@ -217,7 +217,7 @@ fun SoundsScreen(player: NoisePlayer, modifier: Modifier = Modifier) {
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
-                                if (isPlaying) Icons.Filled.Stop else Icons.Filled.PlayArrow,
+                                if (isPlaying) LineIcons.Stop else LineIcons.Play,
                                 contentDescription = if (isPlaying) "Durdur" else "Çal",
                                 tint = Color.White
                             )

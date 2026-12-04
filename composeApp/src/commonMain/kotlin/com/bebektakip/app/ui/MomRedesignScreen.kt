@@ -1,5 +1,12 @@
 package com.bebektakip.app.ui
 
+import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.withStyle
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -65,17 +72,28 @@ import kotlinx.datetime.plus
 import kotlinx.datetime.toLocalDateTime
 import kotlinx.datetime.TimeZone
 
-private val MomBackground = BebekLightColors.background
-private val MomSurface = BebekLightColors.surface
-private val MomSubtle = BebekLightColors.surfaceSubtle
-private val MomOutline = BebekLightColors.border
-private val MomInk = BebekLightColors.textStrong
-private val MomMuted = BebekLightColors.textMuted
-private val MomTeal = BebekLightColors.action
-private val MomTealSoft = BebekLightColors.actionContainer
-private val MomSuccess = BebekLightColors.success
-private val MomNurse = BebekPrimitives.Nurse
-private val MomWarning = BebekLightColors.warning
+private val MomBackground: Color
+    @Composable @ReadOnlyComposable get() = LocalBebekColors.current.background
+private val MomSurface: Color
+    @Composable @ReadOnlyComposable get() = LocalBebekColors.current.surface
+private val MomSubtle: Color
+    @Composable @ReadOnlyComposable get() = LocalBebekColors.current.surfaceSubtle
+private val MomOutline: Color
+    @Composable @ReadOnlyComposable get() = LocalBebekColors.current.border
+private val MomInk: Color
+    @Composable @ReadOnlyComposable get() = LocalBebekColors.current.textStrong
+private val MomMuted: Color
+    @Composable @ReadOnlyComposable get() = LocalBebekColors.current.textMuted
+private val MomTeal: Color
+    @Composable @ReadOnlyComposable get() = LocalBebekColors.current.action
+private val MomTealSoft: Color
+    @Composable @ReadOnlyComposable get() = LocalBebekColors.current.actionContainer
+private val MomSuccess: Color
+    @Composable @ReadOnlyComposable get() = LocalBebekColors.current.success
+private val MomNurse: Color
+    @Composable @ReadOnlyComposable get() = LocalBebekColors.current.nurse
+private val MomWarning: Color
+    @Composable @ReadOnlyComposable get() = LocalBebekColors.current.warning
 private const val MOM_VITAMIN_KEY = "mom_vit"
 private const val MOM_FRIDGE = "FRIDGE"
 private const val MOM_FREEZER = "FREEZER"
@@ -143,7 +161,7 @@ fun MomRedesignScreen(repo: Repository, baby: Baby, modifier: Modifier = Modifie
         }
         item {
             Text(
-                "Saklama süreleri genel rehberliktir; saklama koşullarınızı ve sağlık profesyonelinizin önerisini esas alın.",
+                "Saklama süreleri genel rehberliktir; buzdolabının arka rafında 4 güne, dondurucuda 6 aya kadar.",
                 fontSize = 13.sp,
                 lineHeight = 19.sp,
                 color = MomMuted,
@@ -171,7 +189,7 @@ private fun MomHeader(baby: Baby) {
             Text("Sizin için", fontSize = 28.sp, lineHeight = 34.sp, fontWeight = FontWeight.SemiBold, color = MomInk, modifier = Modifier.padding(top = 4.dp))
         }
         Row(Modifier.padding(bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Filled.Lock, contentDescription = null, tint = MomMuted, modifier = Modifier.size(14.dp))
+            Icon(LineIcons.Lock, contentDescription = null, tint = MomMuted, modifier = Modifier.size(14.dp))
             Spacer(Modifier.width(4.dp))
             Text("Yalnızca sizde", fontSize = 12.sp, fontWeight = FontWeight.Medium, color = MomMuted)
         }
@@ -192,8 +210,9 @@ private fun MomMoodSection(current: String?, weekMoods: List<Event>, onSelect: (
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center,
                 ) {
-                    MoodFace(mood.curve, Modifier.size(27.dp))
-                    Text(mood.label, fontSize = 11.sp, lineHeight = 15.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium, color = MomInk, maxLines = 1)
+                    BebekIcon(BebekIcons.Moods[MOM_MOODS.indexOf(mood)], size = 22.dp, tint = MomInk)
+                    Spacer(Modifier.height(2.dp))
+                    Text(mood.label, fontSize = 14.sp, lineHeight = 17.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium, color = MomInk, maxLines = 1)
                 }
             }
         }
@@ -210,57 +229,75 @@ private fun MomMoodSection(current: String?, weekMoods: List<Event>, onSelect: (
 
 @Composable
 private fun MoodFace(curve: Int, modifier: Modifier = Modifier) {
+    val dMomInk = MomInk
     Canvas(modifier) {
         val stroke = Stroke(width = 1.7.dp.toPx())
-        drawCircle(MomInk, radius = size.minDimension / 2 - 1.dp.toPx(), style = stroke)
-        drawCircle(MomInk, radius = 1.2.dp.toPx(), center = Offset(size.width * 0.37f, size.height * 0.42f))
-        drawCircle(MomInk, radius = 1.2.dp.toPx(), center = Offset(size.width * 0.63f, size.height * 0.42f))
+        drawCircle(dMomInk, radius = size.minDimension / 2 - 1.dp.toPx(), style = stroke)
+        drawCircle(dMomInk, radius = 1.2.dp.toPx(), center = Offset(size.width * 0.37f, size.height * 0.42f))
+        drawCircle(dMomInk, radius = 1.2.dp.toPx(), center = Offset(size.width * 0.63f, size.height * 0.42f))
         val y = size.height * 0.66f
         when {
-            curve < 0 -> drawArc(MomInk, 205f, 130f, false, Offset(size.width * 0.30f, y), Size(size.width * 0.40f, size.height * 0.22f), style = stroke)
-            curve == 0 -> drawLine(MomInk, Offset(size.width * 0.34f, y), Offset(size.width * 0.66f, y), strokeWidth = 1.7.dp.toPx())
-            else -> drawArc(MomInk, 25f, 130f, false, Offset(size.width * 0.30f, y - size.height * 0.15f), Size(size.width * 0.40f, size.height * 0.22f), style = stroke)
+            curve < 0 -> drawArc(dMomInk, 205f, 130f, false, Offset(size.width * 0.30f, y), Size(size.width * 0.40f, size.height * 0.22f), style = stroke)
+            curve == 0 -> drawLine(dMomInk, Offset(size.width * 0.34f, y), Offset(size.width * 0.66f, y), strokeWidth = 1.7.dp.toPx())
+            else -> drawArc(dMomInk, 25f, 130f, false, Offset(size.width * 0.30f, y - size.height * 0.15f), Size(size.width * 0.40f, size.height * 0.22f), style = stroke)
         }
     }
 }
 
 @Composable
 private fun MomCareMetrics(waterMl: Int, sleep: String, vitaminDone: Boolean, onWater: () -> Unit, onVitamin: () -> Unit) {
-    Row(Modifier.padding(horizontal = 20.dp, vertical = 24.dp).fillMaxWidth().border(1.dp, MomOutline)) {
-        MomMetric("SU", "${waterMl / 1000},${(waterMl % 1000) / 100} L", "+ 250 ml", Icons.Filled.WaterDrop, Modifier.weight(1f), onWater)
-        MomMetric("UYKU", sleep, "bugün", Icons.Outlined.Bedtime, Modifier.weight(1f).momHorizontalDividers(1.dp, MomOutline))
-        MomMetric("VİTAMİN", if (vitaminDone) "Alındı" else "Bekliyor", "Takviye", Icons.Filled.Medication, Modifier.weight(1f), onVitamin, vitaminDone)
+    val dMomOutline = MomOutline
+    Row(
+        Modifier.padding(horizontal = 20.dp, vertical = 24.dp).fillMaxWidth().height(IntrinsicSize.Min)
+            .drawBehind {
+                drawLine(dMomOutline, Offset(0f, 0.5f), Offset(size.width, 0.5f), 1.dp.toPx())
+                drawLine(dMomOutline, Offset(0f, size.height - 0.5f), Offset(size.width, size.height - 0.5f), 1.dp.toPx())
+            },
+    ) {
+        val liters = "${waterMl / 1000},${(waterMl % 1000) / 100}"
+        MomMetric("SU", LineIcons.Water, Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.Bottom) {
+                Text(liters, fontSize = 22.sp, lineHeight = 28.sp, fontWeight = FontWeight.SemiBold, color = MomInk)
+                Text(" / 2,5 L", fontSize = 14.sp, lineHeight = 22.sp, color = MomMuted)
+            }
+            Box(
+                Modifier.padding(top = 8.dp).height(40.dp).clip(RoundedCornerShape(10.dp)).background(MomSurface)
+                    .border(1.dp, MomOutline, RoundedCornerShape(10.dp)).clickable(onClick = onWater).padding(horizontal = 16.dp),
+                contentAlignment = Alignment.Center,
+            ) { Text("+ 250 ml", fontSize = 14.sp, fontWeight = FontWeight.Medium, color = MomInk) }
+        }
+        MomDivider()
+        MomMetric("UYKU", LineIcons.Sleep, Modifier.weight(1f)) {
+            Text(sleep, fontSize = 22.sp, lineHeight = 28.sp, fontWeight = FontWeight.SemiBold, color = MomInk, maxLines = 1)
+            Text("bugün", fontSize = 13.sp, color = MomMuted, modifier = Modifier.padding(top = 4.dp))
+        }
+        MomDivider()
+        MomMetric("VİTAMİN", LineIcons.Pill, Modifier.weight(1f).clickable(onClick = onVitamin)) {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 2.dp)) {
+                if (vitaminDone) {
+                    Icon(LineIcons.Check, contentDescription = null, tint = MomSuccess, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(4.dp))
+                }
+                Text(if (vitaminDone) "Alındı" else "Bekliyor", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = MomInk)
+            }
+            Text("Emzirme vitamini", fontSize = 13.sp, color = MomMuted, modifier = Modifier.padding(top = 6.dp))
+        }
     }
 }
 
-private fun Modifier.momHorizontalDividers(horizontal: androidx.compose.ui.unit.Dp, color: Color): Modifier =
-    background(color).padding(horizontal = horizontal).background(MomBackground)
+@Composable
+private fun MomDivider() = Box(Modifier.width(1.dp).fillMaxHeight().background(MomOutline))
 
 @Composable
-private fun MomMetric(
-    label: String,
-    value: String,
-    meta: String,
-    icon: ImageVector,
-    modifier: Modifier,
-    onClick: (() -> Unit)? = null,
-    checked: Boolean = false,
-) {
-    Column(modifier.padding(8.dp)) {
+private fun MomMetric(label: String, icon: ImageVector, modifier: Modifier, content: @Composable () -> Unit) {
+    Column(modifier.padding(horizontal = 8.dp, vertical = 12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(icon, contentDescription = null, tint = MomMuted, modifier = Modifier.size(16.dp))
-            Spacer(Modifier.width(5.dp))
-            Text(label, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = MomMuted)
+            Spacer(Modifier.width(6.dp))
+            Text(label, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = MomMuted)
         }
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)) {
-            if (checked) Icon(Icons.Filled.Check, contentDescription = null, tint = MomSuccess, modifier = Modifier.size(16.dp))
-            Text(value, fontSize = if (value.length > 7) 15.sp else 20.sp, fontWeight = FontWeight.SemiBold, color = MomInk, maxLines = 1)
-        }
-        Box(
-            Modifier.padding(top = 6.dp).fillMaxWidth().height(40.dp).clip(RoundedCornerShape(6.dp))
-                .then(if (onClick != null) Modifier.border(1.dp, MomOutline, RoundedCornerShape(6.dp)).clickable(onClick = onClick) else Modifier),
-            contentAlignment = Alignment.Center,
-        ) { Text(meta, fontSize = 12.sp, fontWeight = FontWeight.Medium, color = MomMuted, maxLines = 1) }
+        Spacer(Modifier.height(4.dp))
+        content()
     }
 }
 
@@ -275,17 +312,19 @@ private fun MomEpdsCard(last: Event?, onRepeat: () -> Unit) {
             Text("EPDS · 10 soru", fontSize = 13.sp, color = MomMuted)
         }
         Text(
-            "Sonuçlar yalnızca sizin cihazınızda tutulur; aile eşitlemesine dahil edilmemelidir.",
+            (last?.let { "Son tarama ${runCatching { trLongDate(LocalDate.parse(it.at.take(10))) }.getOrDefault(it.at.take(10))}'da yapıldı. " } ?: "") +
+                "Sonuçlar yalnızca sizin cihazınızda tutulur; aile eşitlemesine dahil edilmez.",
             fontSize = 15.sp,
             lineHeight = 21.sp,
             color = MomInk,
             modifier = Modifier.padding(top = 8.dp),
         )
         Column(Modifier.padding(top = 12.dp).momTopDivider(1.dp, MomOutline).padding(top = 12.dp)) {
-            Text(last?.let { "${it.at.take(10)} sonucu" } ?: "Henüz tarama yapılmadı", fontSize = 14.sp, color = MomMuted)
+            Text(last?.let { "${runCatching { trLongDate(LocalDate.parse(it.at.take(10))) }.getOrDefault(it.at.take(10))} sonucu" } ?: "Henüz tarama yapılmadı", fontSize = 14.sp, color = MomMuted)
             Text(
                 if (last == null) "Bu kısa tarama doğum sonrası duygu durumunuzu fark etmenize yardımcı olabilir."
-                else "Sonuç bir tanı değildir. Sonuç sizi düşündürüyorsa bir sağlık profesyoneliyle konuşmak faydalı olabilir.",
+                else if ((last.detail?.toIntOrNull() ?: 0) >= 10) "Puanınız, bir sağlık profesyoneliyle konuşmanın faydalı olabileceği aralıkta. Bu bir tanı değildir; birçok anne bu dönemde benzer şeyler yaşar."
+                else "Puanınız düşük aralıkta. Bu bir tanı değildir; nasıl hissettiğiniz değişirse taramayı tekrarlayabilirsiniz.",
                 fontSize = 15.sp,
                 lineHeight = 21.sp,
                 color = MomInk,
@@ -297,11 +336,12 @@ private fun MomEpdsCard(last: Event?, onRepeat: () -> Unit) {
                 onClick = onRepeat,
                 modifier = Modifier.weight(1f).height(48.dp),
                 shape = RoundedCornerShape(10.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = MomTeal, contentColor = Color.White),
+                colors = ButtonDefaults.buttonColors(containerColor = MomTeal, contentColor = LocalBebekColors.current.actionContent),
+                contentPadding = PaddingValues(horizontal = 8.dp),
             ) {
                 Text(
                     if (last == null) "Taramayı başlat" else "Taramayı tekrarla",
-                    fontSize = 12.sp,
+                    fontSize = 16.sp,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
                 )
@@ -309,10 +349,14 @@ private fun MomEpdsCard(last: Event?, onRepeat: () -> Unit) {
             Box(
                 Modifier.weight(1f).height(48.dp).clip(RoundedCornerShape(10.dp)).border(1.dp, MomOutline, RoundedCornerShape(10.dp)),
                 contentAlignment = Alignment.Center,
-            ) { Text("Destek kaynakları", fontSize = 14.sp, color = MomInk) }
+            ) { Text("Destek kaynakları", fontSize = 16.sp, color = MomInk) }
         }
         Text(
-            "Kendinize zarar verme düşünceleriniz varsa şimdi 112’yi arayın.",
+            buildAnnotatedString {
+                append("Kendinize zarar verme düşünceleriniz varsa şimdi ")
+                withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) { append("112") }
+                append("'yi arayın. Bu bağlantı her zaman burada.")
+            },
             fontSize = 14.sp,
             lineHeight = 20.sp,
             color = MomInk,
@@ -321,6 +365,7 @@ private fun MomEpdsCard(last: Event?, onRepeat: () -> Unit) {
     }
 }
 
+@Composable
 private fun Modifier.momTopDivider(top: androidx.compose.ui.unit.Dp, color: Color): Modifier =
     background(color).padding(top = top).background(MomSurface)
 
@@ -374,14 +419,14 @@ private fun MomMilkRow(bag: MilkBag, today: LocalDate, onRemove: () -> Unit) {
         else -> MomMuted
     }
     Row(
-        Modifier.fillMaxWidth().border(0.5.dp, MomOutline).clickable(onClick = onRemove).padding(horizontal = 20.dp, vertical = 10.dp),
+        Modifier.fillMaxWidth().border(0.5.dp, MomOutline).clickable(onClick = onRemove).height(52.dp).padding(horizontal = 20.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(if (bag.location == MOM_FREEZER) Icons.Filled.SevereCold else Icons.Filled.Opacity, contentDescription = null, tint = MomMuted, modifier = Modifier.size(20.dp))
+        Icon(if (bag.location == MOM_FREEZER) LineIcons.Freezer else BebekIcons.line(BebekIcons.Fridge), contentDescription = null, tint = MomMuted, modifier = Modifier.size(20.dp))
         Spacer(Modifier.width(12.dp))
         Text(if (bag.location == MOM_FREEZER) "Dondurucu" else "Buzdolabı", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = MomMuted, modifier = Modifier.width(72.dp))
-        Text("${bag.ml} ml · ${bag.storedAt.take(10)}", fontSize = 15.sp, color = MomInk, modifier = Modifier.weight(1f))
-        Text(status, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = statusColor, modifier = Modifier.border(1.dp, statusColor, RoundedCornerShape(6.dp)).padding(horizontal = 7.dp, vertical = 3.dp))
+        Text("${bag.ml} ml · ${trShortDateTime(bag.storedAt)}", fontSize = 15.sp, color = MomInk, modifier = Modifier.weight(1f), style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum"))
+        Text(status, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = statusColor, modifier = Modifier.border(1.dp, statusColor, RoundedCornerShape(6.dp)).padding(horizontal = 7.dp, vertical = 3.dp))
     }
 }
 
@@ -390,7 +435,7 @@ private fun MomRecoverySection(lastPeriod: Event?, onPeriod: (String) -> Unit) {
     Column(Modifier.padding(top = 24.dp)) {
         Text("İyileşme ve döngü", fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = MomInk, modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
         MomRecoveryRow("Doğum sonrası iyileşme notları", "Not ekle") {}
-        MomRecoveryRow("Adet döngüsü", lastPeriod?.let { "Son: ${it.at.take(10)}" } ?: "Henüz kayıt yok") { onPeriod("Regl başladı") }
+        MomRecoveryRow("Adet döngüsü", lastPeriod?.let { "Son: ${trShortDateTime(it.at.take(10))}" } ?: "Henüz kayıt yok") { onPeriod("Regl başladı") }
     }
 }
 
@@ -402,8 +447,6 @@ private fun MomRecoveryRow(title: String, meta: String, onClick: () -> Unit) {
     ) {
         Text(title, fontSize = 16.sp, color = MomInk, modifier = Modifier.weight(1f))
         Text(meta, fontSize = 14.sp, color = MomMuted)
-        Spacer(Modifier.width(6.dp))
-        Icon(Icons.Filled.ChevronRight, contentDescription = null, tint = MomMuted, modifier = Modifier.size(16.dp))
     }
 }
 

@@ -8,11 +8,12 @@ data class CareItem(
     val forMom: Boolean = false,
     val monthFrom: Int = 0,
     val monthTo: Int = 999,
+    val time: String = "",
 )
 
 val CARE_ITEMS = listOf(
-    CareItem("dvit", "💧", "D vitamini damlası", monthTo = 12),
-    CareItem("demir", "🩸", "Demir damlası", monthFrom = 4, monthTo = 24),
+    CareItem("dvit", "💧", "D vitamini · 400 IU", monthTo = 12, time = "09:00"),
+    CareItem("demir", "🩸", "Demir damla · 1 ml", monthFrom = 4, monthTo = 24, time = "17:00"),
     CareItem("mom_vit", "💊", "Anne vitamini", forMom = true),
 )
 

@@ -348,7 +348,7 @@ fun GrowthBottomSheet(
                 Box(
                     Modifier.size(52.dp).clip(CircleShape).background(BebekColors.WakeBg),
                     contentAlignment = Alignment.Center
-                ) { Icon(Icons.Filled.MonitorWeight, contentDescription = null, tint = BebekColors.FeedFg) }
+                ) { Icon(LineIcons.Ruler, contentDescription = null, tint = BebekColors.FeedFg) }
                 Spacer(Modifier.size(12.dp))
                 Column {
                     Text(

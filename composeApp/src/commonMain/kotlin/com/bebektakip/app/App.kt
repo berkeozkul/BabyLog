@@ -57,6 +57,7 @@ import com.bebektakip.app.notify.notificationPreferences
 import com.bebektakip.app.photo.PhotoPicker
 import com.bebektakip.app.sound.NoisePlayer
 import com.bebektakip.app.ui.AssistantScreen
+import com.bebektakip.app.ui.LineIcons
 import com.bebektakip.app.ui.AppLoadingState
 import com.bebektakip.app.ui.BabyProfilesScreen
 import com.bebektakip.app.ui.BrandSplashScreen
@@ -112,8 +113,10 @@ fun App(
     noisePlayer: NoisePlayer,
     photoPicker: PhotoPicker,
     backupIo: BackupIo,
+    initialTab: Tab = Tab.TODAY,
+    showSplash: Boolean = true,
 ) {
-    var showsBrandSplash by remember { mutableStateOf(true) }
+    var showsBrandSplash by remember { mutableStateOf(showSplash) }
     var startupError by remember { mutableStateOf<String?>(null) }
     val baby by remember(repo) {
         repo.baby().catch { throwable ->
@@ -121,7 +124,7 @@ fun App(
             emit(null)
         }
     }.collectAsState(initial = null)
-    var tab by remember { mutableStateOf(Tab.TODAY) }
+    var tab by remember { mutableStateOf(initialTab) }
     var overlay by remember { mutableStateOf(Overlay.NONE) }
     var notificationRevision by remember { mutableStateOf(0) }
     var onboardingDone by remember { mutableStateOf<Boolean?>(null) }
@@ -131,6 +134,7 @@ fun App(
     val appScope = rememberCoroutineScope()
 
     LaunchedEffect(Unit) {
+        if (!showsBrandSplash) return@LaunchedEffect
         delay(3_200)
         showsBrandSplash = false
     }
@@ -370,30 +374,24 @@ private fun OverlayPage(
 
 @Composable
 private fun BabyLogBottomNavigation(selected: Tab?, onSelect: (Tab) -> Unit) {
-    Surface(
-        color = MaterialTheme.colorScheme.background,
-        tonalElevation = 0.dp,
-        shadowElevation = 0.dp,
-    ) {
-        Column(Modifier.fillMaxWidth().height(84.dp)) {
-            Spacer(Modifier.fillMaxWidth().height(1.dp).background(MaterialTheme.colorScheme.outline))
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .weight(1f)
-                    .background(MaterialTheme.colorScheme.background)
-                    .navigationBarsPadding(),
-            ) {
+    val colors = com.bebektakip.app.ui.LocalBebekColors.current
+    val dark = colors == com.bebektakip.app.ui.BebekDarkColors
+    Column(Modifier.fillMaxWidth().background(colors.background).navigationBarsPadding()) {
+        Spacer(Modifier.fillMaxWidth().height(1.dp).background(colors.border))
+        Row(Modifier.fillMaxWidth().height(58.dp).padding(horizontal = 4.dp)) {
             Tab.entries.forEach { item ->
                 val isSelected = selected == item
-                val color = if (isSelected) MaterialTheme.colorScheme.primary
-                else MaterialTheme.colorScheme.onSurfaceVariant
-                val icon: ImageVector = when (item) {
-                    Tab.TODAY -> Icons.Outlined.WbSunny
-                    Tab.HEALTH -> Icons.Outlined.HealthAndSafety
-                    Tab.MOM -> Icons.Outlined.FavoriteBorder
-                    Tab.GROWTH -> Icons.AutoMirrored.Outlined.ShowChart
-                    Tab.MORE -> Icons.Outlined.GridView
+                val color = when {
+                    !isSelected -> colors.textMuted
+                    dark -> colors.textStrong
+                    else -> com.bebektakip.app.ui.BebekPrimitives.Teal700
+                }
+                val icon = when (item) {
+                    Tab.TODAY -> com.bebektakip.app.ui.BebekIcons.Today
+                    Tab.HEALTH -> com.bebektakip.app.ui.BebekIcons.Health
+                    Tab.MOM -> com.bebektakip.app.ui.BebekIcons.Mom
+                    Tab.GROWTH -> com.bebektakip.app.ui.BebekIcons.Growth
+                    Tab.MORE -> com.bebektakip.app.ui.BebekIcons.More
                 }
                 Box(
                     Modifier
@@ -410,11 +408,17 @@ private fun BabyLogBottomNavigation(selected: Tab?, onSelect: (Tab) -> Unit) {
                                 .width(32.dp)
                                 .height(3.dp)
                                 .clip(RoundedCornerShape(bottomStart = 3.dp, bottomEnd = 3.dp))
-                                .background(MaterialTheme.colorScheme.primary)
+                                .background(colors.action)
                         )
                     }
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Icon(icon, contentDescription = null, tint = color, modifier = Modifier.size(24.dp))
+                        com.bebektakip.app.ui.BebekIcon(
+                            icon,
+                            size = 24.dp,
+                            tint = color,
+                            strokeWidth = if (isSelected) 2.25f else 1.5f,
+                        )
+                        Spacer(Modifier.height(2.dp))
                         Text(
                             item.title,
                             color = color,
@@ -426,7 +430,6 @@ private fun BabyLogBottomNavigation(selected: Tab?, onSelect: (Tab) -> Unit) {
                         )
                     }
                 }
-            }
             }
         }
     }
