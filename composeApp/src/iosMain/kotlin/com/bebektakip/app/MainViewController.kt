@@ -47,6 +47,14 @@ fun MainViewController() = ComposeUIViewController {
             }
         }
     } else {
-        App(repo, Notifier(), NoisePlayer(), PhotoPicker(), BackupIo())
+        val demoTab = remember {
+            DemoArgs.seed?.let { seedDemo(repo, it == "dark") }
+            DemoArgs.tab
+        }
+        App(
+            repo, Notifier(), NoisePlayer(), PhotoPicker(), BackupIo(),
+            initialTab = demoTab ?: Tab.TODAY,
+            showSplash = demoTab == null,
+        )
     }
 }

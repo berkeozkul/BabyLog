@@ -8,8 +8,10 @@ struct iOSApp: App {
 
     var body: some Scene {
         WindowGroup {
-            ComposeRootView()
-                .ignoresSafeArea()
+            ZStack {
+                Color(red: 0x3A / 255, green: 0x59 / 255, blue: 0x4A / 255).ignoresSafeArea()
+                ComposeRootView().ignoresSafeArea(.all)
+            }
                 .onOpenURL { store.handleDeepLink($0) }
         }
     }
@@ -18,7 +20,9 @@ struct iOSApp: App {
 /// Hosts the shared Compose UI so iOS and Android show identical screens.
 struct ComposeRootView: UIViewControllerRepresentable {
     func makeUIViewController(context: Context) -> UIViewController {
-        MainViewControllerKt.MainViewController()
+        let vc = MainViewControllerKt.MainViewController()
+        vc.view.backgroundColor = UIColor(red: 0x3A / 255, green: 0x59 / 255, blue: 0x4A / 255, alpha: 1)
+        return vc
     }
 
     func updateUIViewController(_ uiViewController: UIViewController, context: Context) {}

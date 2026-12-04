@@ -5,6 +5,9 @@ on:
     branches: ['**']
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   ios:
     runs-on: macos-15
@@ -24,18 +27,36 @@ jobs:
             -derivedDataPath build/dd CODE_SIGNING_ALLOWED=NO build
       - name: Run on simulator and take screenshots
         run: |
+          set -x
+          ID=com.berkeozkul.babylog
           DEV=$(xcrun simctl list devices available | grep -m1 -oE 'iPhone 1[0-9][^(]*\(([0-9A-F-]+)\)' | grep -oE '[0-9A-F-]{36}')
           xcrun simctl boot "$DEV"
+          xcrun simctl bootstatus "$DEV"
           APP=$(find build/dd/Build/Products -maxdepth 3 -name '*.app' | grep -v Widget | head -1)
-          xcrun simctl install "$DEV" "$APP"
           mkdir -p shots
-          xcrun simctl ui "$DEV" appearance light
-          xcrun simctl launch "$DEV" com.berkeozkul.babylog
-          sleep 8; xcrun simctl io "$DEV" screenshot shots/light.png
-          xcrun simctl terminate "$DEV" com.berkeozkul.babylog
-          xcrun simctl ui "$DEV" appearance dark
-          xcrun simctl launch "$DEV" com.berkeozkul.babylog
-          sleep 8; xcrun simctl io "$DEV" screenshot shots/dark.png
+          shot() { xcrun simctl launch "$DEV" $ID "$@"; sleep 7; }
+          # Onboarding on a fresh install
+          xcrun simctl install "$DEV" "$APP"
+          xcrun simctl launch "$DEV" $ID; sleep 10
+          xcrun simctl io "$DEV" screenshot shots/00-onboarding.png
+          for theme in light dark; do
+            xcrun simctl terminate "$DEV" $ID || true
+            xcrun simctl uninstall "$DEV" $ID
+            xcrun simctl install "$DEV" "$APP"
+            for tab in TODAY HEALTH MOM GROWTH MORE; do
+              xcrun simctl terminate "$DEV" $ID || true
+              shot -demoSeed $theme -demoTab $tab
+              xcrun simctl io "$DEV" screenshot "shots/$theme-$tab.png"
+            done
+          done
+      - name: Publish screenshots to ci-shots branch
+        if: always()
+        run: |
+          cd shots
+          git init -q -b ci-shots
+          git add .
+          git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "iOS screenshots for ${GITHUB_SHA}"
+          git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${GITHUB_REPOSITORY}.git" ci-shots
       - uses: actions/upload-artifact@v4
         if: always()
         with:

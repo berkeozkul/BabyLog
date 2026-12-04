@@ -104,6 +104,8 @@ enum class Tab(val title: String) {
     MORE("Diğer"),
 }
 
+private val SplashBackground = androidx.compose.ui.graphics.Color(0xFF3A594A)
+
 private enum class Overlay { NONE, PROFILE, ASSISTANT, MEMORIES, SOUNDS, FAMILY_SYNC, NOTIFICATIONS, HOME_SETTINGS, BABY_PROFILES, DATA_AND_BACKUP, PRIVACY, HELP }
 
 @Composable
@@ -194,6 +196,8 @@ fun App(
     }
 
     BebekTheme(darkOverride = darkMode) {
+      // Paint the whole window, including the areas under the status and home bars.
+      Box(Modifier.fillMaxSize().background(if (showsBrandSplash) SplashBackground else MaterialTheme.colorScheme.background)) {
         if (showsBrandSplash) {
             BrandSplashScreen()
             return@BebekTheme
@@ -356,7 +360,8 @@ fun App(
             }
         }
     }
-}
+  }
+    }
 
 @Composable
 private fun OverlayPage(
