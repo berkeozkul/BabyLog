@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Hilal (uyuyan bebek teması) -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M60,32
+            A22,22 0 1,0 60,76
+            A17,17 0 1,1 60,32 Z" />
+    <!-- Büyük yıldız -->
+    <path
+        android:fillColor="#FFFFF3D6"
+        android:pathData="M72,38 l2.6,6.4 6.4,2.6 -6.4,2.6 -2.6,6.4 -2.6,-6.4 -6.4,-2.6 6.4,-2.6 Z" />
+    <!-- Küçük yıldız -->
+    <path
+        android:fillColor="#FFFFF3D6"
+        android:pathData="M70,60 l1.6,3.9 3.9,1.6 -3.9,1.6 -1.6,3.9 -1.6,-3.9 -3.9,-1.6 3.9,-1.6 Z" />
+</vector>

@@ -1,0 +1,266 @@
+CREATE TABLE baby (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  name TEXT NOT NULL,
+  birthDate TEXT NOT NULL,
+  gender TEXT
+);
+
+CREATE TABLE event (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  babyId INTEGER NOT NULL,
+  type TEXT NOT NULL,
+  at TEXT NOT NULL,
+  detail TEXT
+);
+
+CREATE TABLE growth (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  babyId INTEGER NOT NULL,
+  date TEXT NOT NULL,
+  heightCm REAL,
+  weightKg REAL
+);
+
+CREATE TABLE vaccineDone (
+  vaccineKey TEXT NOT NULL,
+  doneDate TEXT NOT NULL,
+  babyId INTEGER NOT NULL,
+  PRIMARY KEY(vaccineKey, babyId)
+);
+
+CREATE TABLE setting (
+  key TEXT NOT NULL PRIMARY KEY,
+  value TEXT NOT NULL
+);
+
+CREATE TABLE milestone (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  babyId INTEGER NOT NULL,
+  title TEXT NOT NULL,
+  date TEXT NOT NULL,
+  note TEXT,
+  photoPath TEXT
+);
+
+CREATE TABLE careDone (
+  itemKey TEXT NOT NULL,
+  date TEXT NOT NULL,
+  babyId INTEGER NOT NULL,
+  PRIMARY KEY(itemKey, date, babyId)
+);
+
+CREATE TABLE toothDone (
+  toothKey TEXT NOT NULL,
+  date TEXT NOT NULL,
+  babyId INTEGER NOT NULL,
+  PRIMARY KEY(toothKey, babyId)
+);
+
+CREATE TABLE devDone (
+  itemKey TEXT NOT NULL,
+  date TEXT NOT NULL,
+  babyId INTEGER NOT NULL,
+  PRIMARY KEY(itemKey, babyId)
+);
+
+CREATE TABLE milkBag (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  ml INTEGER NOT NULL,
+  storedAt TEXT NOT NULL,
+  location TEXT NOT NULL
+);
+
+CREATE TABLE doctorItem (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  babyId INTEGER NOT NULL,
+  kind TEXT NOT NULL,
+  text TEXT NOT NULL,
+  date TEXT NOT NULL,
+  done INTEGER NOT NULL DEFAULT 0
+);
+
+selectBaby:
+SELECT * FROM baby ORDER BY id LIMIT 1;
+
+allBabies:
+SELECT * FROM baby ORDER BY id;
+
+selectBabyById:
+SELECT * FROM baby WHERE id = ?;
+
+insertBaby:
+INSERT INTO baby(name, birthDate, gender) VALUES (?, ?, ?);
+
+deleteBaby:
+DELETE FROM baby WHERE id = ?;
+
+updateBaby:
+UPDATE baby SET name = ?, birthDate = ?, gender = ? WHERE id = ?;
+
+eventsForDay:
+SELECT * FROM event WHERE babyId = ? AND at LIKE ? ORDER BY at DESC;
+
+eventsSince:
+SELECT * FROM event WHERE babyId = ? AND at >= ? ORDER BY at ASC;
+
+insertEvent:
+INSERT INTO event(babyId, type, at, detail) VALUES (?, ?, ?, ?);
+
+deleteEvent:
+DELETE FROM event WHERE id = ?;
+
+updateEventDetail:
+UPDATE event SET detail = ? WHERE id = ?;
+
+updateEvent:
+UPDATE event SET at = ?, detail = ? WHERE id = ?;
+
+lastEventOfType:
+SELECT * FROM event WHERE babyId = ? AND type = ? ORDER BY at DESC LIMIT 1;
+
+allGrowth:
+SELECT * FROM growth WHERE babyId = ? ORDER BY date ASC;
+
+insertGrowth:
+INSERT INTO growth(babyId, date, heightCm, weightKg) VALUES (?, ?, ?, ?);
+
+deleteGrowth:
+DELETE FROM growth WHERE id = ?;
+
+allVaccinesDone:
+SELECT * FROM vaccineDone WHERE babyId = ?;
+
+markVaccine:
+INSERT OR REPLACE INTO vaccineDone(vaccineKey, doneDate, babyId) VALUES (?, ?, ?);
+
+unmarkVaccine:
+DELETE FROM vaccineDone WHERE vaccineKey = ? AND babyId = ?;
+
+getSetting:
+SELECT value FROM setting WHERE key = ?;
+
+setSetting:
+INSERT OR REPLACE INTO setting(key, value) VALUES (?, ?);
+
+allMilestones:
+SELECT * FROM milestone WHERE babyId = ? ORDER BY date DESC, id DESC;
+
+insertMilestone:
+INSERT INTO milestone(babyId, title, date, note, photoPath) VALUES (?, ?, ?, ?, ?);
+
+deleteMilestone:
+DELETE FROM milestone WHERE id = ?;
+
+careSince:
+SELECT * FROM careDone WHERE babyId = ? AND date >= ?;
+
+setCare:
+INSERT OR REPLACE INTO careDone(itemKey, date, babyId) VALUES (?, ?, ?);
+
+unsetCare:
+DELETE FROM careDone WHERE itemKey = ? AND date = ? AND babyId = ?;
+
+allTeeth:
+SELECT * FROM toothDone WHERE babyId = ?;
+
+markTooth:
+INSERT OR REPLACE INTO toothDone(toothKey, date, babyId) VALUES (?, ?, ?);
+
+unmarkTooth:
+DELETE FROM toothDone WHERE toothKey = ? AND babyId = ?;
+
+allDev:
+SELECT * FROM devDone WHERE babyId = ?;
+
+markDev:
+INSERT OR REPLACE INTO devDone(itemKey, date, babyId) VALUES (?, ?, ?);
+
+unmarkDev:
+DELETE FROM devDone WHERE itemKey = ? AND babyId = ?;
+
+eventsOfType:
+SELECT * FROM event WHERE babyId = ? AND type = ? ORDER BY at DESC LIMIT ?;
+
+allMilkBags:
+SELECT * FROM milkBag ORDER BY storedAt ASC;
+
+insertMilkBag:
+INSERT INTO milkBag(ml, storedAt, location) VALUES (?, ?, ?);
+
+deleteMilkBag:
+DELETE FROM milkBag WHERE id = ?;
+
+allDoctorItems:
+SELECT * FROM doctorItem WHERE babyId = ? ORDER BY date DESC, id DESC;
+
+insertDoctorItem:
+INSERT INTO doctorItem(babyId, kind, text, date, done) VALUES (?, ?, ?, ?, 0);
+
+setDoctorDone:
+UPDATE doctorItem SET done = ? WHERE id = ?;
+
+deleteDoctorItem:
+DELETE FROM doctorItem WHERE id = ?;
+
+-- ---- Yedekleme: tüm tabloları oku ----
+allEventsRaw:
+SELECT * FROM event;
+
+allBabiesRaw:
+SELECT * FROM baby;
+
+allSettingsRaw:
+SELECT * FROM setting;
+
+allCareRaw:
+SELECT * FROM careDone;
+
+allGrowthRaw:
+SELECT * FROM growth;
+
+allVaccinesRaw:
+SELECT * FROM vaccineDone;
+
+allMilestonesRaw:
+SELECT * FROM milestone;
+
+allTeethRaw:
+SELECT * FROM toothDone;
+
+allDevRaw:
+SELECT * FROM devDone;
+
+allDoctorRaw:
+SELECT * FROM doctorItem;
+
+-- ---- Geri yükleme: tabloları temizle ----
+wipeBaby: DELETE FROM baby;
+wipeEvent: DELETE FROM event;
+wipeGrowth: DELETE FROM growth;
+wipeVaccine: DELETE FROM vaccineDone;
+wipeSetting: DELETE FROM setting;
+wipeMilestone: DELETE FROM milestone;
+wipeCare: DELETE FROM careDone;
+wipeTooth: DELETE FROM toothDone;
+wipeDev: DELETE FROM devDone;
+wipeMilk: DELETE FROM milkBag;
+wipeDoctor: DELETE FROM doctorItem;
+
+-- ---- Geri yükleme: kimliğiyle birlikte ekle ----
+insertBabyWithId:
+INSERT OR IGNORE INTO baby(id, name, birthDate, gender) VALUES (?, ?, ?, ?);
+
+insertEventWithId:
+INSERT OR IGNORE INTO event(id, babyId, type, at, detail) VALUES (?, ?, ?, ?, ?);
+
+insertGrowthWithId:
+INSERT OR IGNORE INTO growth(id, babyId, date, heightCm, weightKg) VALUES (?, ?, ?, ?, ?);
+
+insertMilestoneWithId:
+INSERT OR IGNORE INTO milestone(id, babyId, title, date, note, photoPath) VALUES (?, ?, ?, ?, ?, ?);
+
+insertMilkBagWithId:
+INSERT OR IGNORE INTO milkBag(id, ml, storedAt, location) VALUES (?, ?, ?, ?);
+
+insertDoctorItemWithId:
+INSERT OR IGNORE INTO doctorItem(id, babyId, kind, text, date, done) VALUES (?, ?, ?, ?, ?, ?);

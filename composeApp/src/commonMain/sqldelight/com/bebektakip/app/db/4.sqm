@@ -1,0 +1,15 @@
+CREATE TABLE careDone (
+  itemKey TEXT NOT NULL,
+  date TEXT NOT NULL,
+  PRIMARY KEY(itemKey, date)
+);
+
+CREATE TABLE toothDone (
+  toothKey TEXT NOT NULL PRIMARY KEY,
+  date TEXT NOT NULL
+);
+
+CREATE TABLE devDone (
+  itemKey TEXT NOT NULL PRIMARY KEY,
+  date TEXT NOT NULL
+);

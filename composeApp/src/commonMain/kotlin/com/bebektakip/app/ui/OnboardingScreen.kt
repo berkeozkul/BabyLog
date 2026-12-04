@@ -1,0 +1,258 @@
+package com.bebektakip.app.ui
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.bebektakip.app.data.Repository
+import kotlinx.coroutines.launch
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.daysUntil
+
+private val OnboardingBg = BebekLightColors.background
+private val OnboardingSurface = BebekLightColors.surface
+private val OnboardingOutline = BebekLightColors.border
+private val OnboardingInk = BebekLightColors.textStrong
+private val OnboardingMuted = BebekLightColors.textMuted
+private val OnboardingTeal = BebekLightColors.action
+private val OnboardingTealSoft = BebekLightColors.actionContainer
+
+@Composable
+fun OnboardingScreen(repo: Repository, onComplete: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    var page by remember { mutableIntStateOf(0) }
+    var name by remember { mutableStateOf("") }
+    var birthDate by remember { mutableStateOf("") }
+    var gender by remember { mutableStateOf<String?>(null) }
+    var birthWeight by remember { mutableStateOf("") }
+    var feeding by remember { mutableStateOf("MIXED") }
+    var darkAppearance by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var saving by remember { mutableStateOf(false) }
+
+    Box(Modifier.fillMaxSize().background(OnboardingBg)) {
+        when (page) {
+            0 -> OnboardingValue(onNext = { page = 1 }, onInvite = { page = 1 })
+            1 -> OnboardingProfile(
+                name = name, onName = { name = it; error = null },
+                birthDate = birthDate, onBirthDate = { birthDate = it; error = null },
+                gender = gender, onGender = { gender = it },
+                birthWeight = birthWeight, onBirthWeight = { birthWeight = it },
+                error = error, onBack = { page = 0 },
+                onNext = {
+                    val date = runCatching { LocalDate.parse(birthDate.trim()) }.getOrNull()
+                    when {
+                        name.isBlank() -> error = "Bebeğinizin adını yazın."
+                        date == null -> error = "Tarihi YYYY-AA-GG biçiminde yazın."
+                        date > Repository.today() -> error = "Doğum tarihi gelecekte olamaz."
+                        else -> { error = null; page = 2 }
+                    }
+                },
+            )
+            else -> OnboardingPreferences(
+                name = name.trim(), feeding = feeding, onFeeding = { feeding = it },
+                darkAppearance = darkAppearance, onDarkAppearance = { darkAppearance = it },
+                saving = saving, onBack = { page = 1 },
+                onFinish = {
+                    if (!saving) scope.launch {
+                        saving = true
+                        repo.addBaby(name.trim(), birthDate.trim(), gender)
+                        birthWeight.replace(',', '.').toDoubleOrNull()?.takeIf { it in 1.0..8.0 }?.let { repo.addGrowth(null, it) }
+                        repo.setSetting("feeding_preference", feeding)
+                        repo.setSetting("appearance_dark", darkAppearance.toString())
+                        repo.setSetting("onboarding_completed", "true")
+                        onComplete()
+                    }
+                },
+            )
+        }
+    }
+}
+
+@Composable
+private fun OnboardingValue(onNext: () -> Unit, onInvite: () -> Unit) {
+    Column(Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 28.dp)) {
+        Text("1 / 3", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = OnboardingMuted)
+        Text("Bebeğinizin gününü tek elle, birkaç saniyede kaydedin.", fontSize = 31.sp, lineHeight = 38.sp, fontWeight = FontWeight.SemiBold, color = OnboardingInk, modifier = Modifier.padding(top = 16.dp))
+        OnboardingTimeline()
+        Column(Modifier.padding(top = 36.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
+            OnboardingBullet("Uyku, beslenme ve bez tek bir gün şeridinde")
+            OnboardingBullet("Aşılar, ateş ve ilaçlar doktora hazır bir raporda")
+            OnboardingBullet("Annenin kendi sağlığı için ayrı, gizli bir alan")
+        }
+        Spacer(Modifier.weight(1f))
+        PrimaryOnboardingButton("Başlayalım", onNext)
+        TextButton(onClick = onInvite, modifier = Modifier.fillMaxWidth().height(48.dp)) { Text("Davet kodum var", color = OnboardingTeal, fontWeight = FontWeight.Medium) }
+    }
+}
+
+@Composable
+private fun OnboardingTimeline() {
+    Canvas(Modifier.fillMaxWidth().height(70.dp).padding(top = 36.dp)) {
+        drawLine(OnboardingOutline, Offset(0f, size.height - 1f), Offset(size.width, size.height - 1f), 1.dp.toPx())
+        drawLine(Color(0xFF4A5A8C), Offset(0f, 4.dp.toPx()), Offset(size.width * .62f, 4.dp.toPx()), 12.dp.toPx())
+        listOf(.30f, .52f, .74f).forEachIndexed { index, x -> drawCircle(if (index == 1) Color(0xFF9A6A1E) else Color(0xFF7D4A6E), 4.dp.toPx(), Offset(size.width * x, 24.dp.toPx())) }
+    }
+}
+
+@Composable
+private fun OnboardingBullet(text: String) {
+    Row(verticalAlignment = Alignment.Top) {
+        Box(Modifier.padding(top = 7.dp).size(6.dp).background(OnboardingTeal, CircleShape))
+        Text(text, fontSize = 16.sp, lineHeight = 23.sp, color = OnboardingInk, modifier = Modifier.padding(start = 12.dp))
+    }
+}
+
+@Composable
+private fun OnboardingProfile(
+    name: String, onName: (String) -> Unit,
+    birthDate: String, onBirthDate: (String) -> Unit,
+    gender: String?, onGender: (String?) -> Unit,
+    birthWeight: String, onBirthWeight: (String) -> Unit,
+    error: String?, onBack: () -> Unit, onNext: () -> Unit,
+) {
+    Column(Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 20.dp)) {
+        OnboardingStepHeader("2 / 3", onBack)
+        Text("Bebeğiniz hakkında", fontSize = 26.sp, fontWeight = FontWeight.SemiBold, color = OnboardingInk, modifier = Modifier.padding(top = 4.dp))
+        FieldLabel("Adı")
+        OnboardingField(name, onName, "Defne")
+        FieldLabel("Doğum tarihi")
+        OnboardingField(birthDate, onBirthDate, "2026-08-01")
+        val parsed = runCatching { LocalDate.parse(birthDate) }.getOrNull()
+        if (parsed != null && parsed <= Repository.today()) {
+            val days = parsed.daysUntil(Repository.today())
+            Text("${days / 30} ay ${days % 30} gün · yaş otomatik hesaplanır", fontSize = 13.sp, color = OnboardingMuted, modifier = Modifier.padding(top = 4.dp))
+        }
+        FieldLabel("Persentil hesabı için cinsiyet")
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf("GIRL" to "Kız", "BOY" to "Erkek", null to "Belirtme").forEach { (value, label) ->
+                SelectButton(label, gender == value, Modifier.weight(1f)) { onGender(value) }
+            }
+        }
+        FieldLabel("Doğum kilosu (isteğe bağlı)")
+        OnboardingField(birthWeight, onBirthWeight, "örn. 3,25", KeyboardType.Decimal)
+        error?.let { Text(it, fontSize = 13.sp, color = Color(0xFFB3261E), modifier = Modifier.padding(top = 8.dp)) }
+        Spacer(Modifier.weight(1f))
+        PrimaryOnboardingButton("Devam", onNext)
+    }
+}
+
+@Composable
+private fun OnboardingPreferences(
+    name: String, feeding: String, onFeeding: (String) -> Unit,
+    darkAppearance: Boolean, onDarkAppearance: (Boolean) -> Unit,
+    saving: Boolean, onBack: () -> Unit, onFinish: () -> Unit,
+) {
+    Column(Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 20.dp)) {
+        OnboardingStepHeader("3 / 3", onBack)
+        Text("Nasıl besleniyor?", fontSize = 26.sp, fontWeight = FontWeight.SemiBold, color = OnboardingInk, modifier = Modifier.padding(top = 4.dp))
+        Text("Hızlı kayıt düğmelerini buna göre sıralarız. Sonra değiştirebilirsiniz.", fontSize = 15.sp, lineHeight = 22.sp, color = OnboardingMuted, modifier = Modifier.padding(top = 8.dp))
+        Column(Modifier.padding(top = 20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            FeedingButton("Yalnızca anne sütü", feeding == "BREAST") { onFeeding("BREAST") }
+            FeedingButton("Anne sütü ve formül", feeding == "MIXED") { onFeeding("MIXED") }
+            FeedingButton("Yalnızca formül", feeding == "FORMULA") { onFeeding("FORMULA") }
+        }
+        Row(Modifier.padding(top = 24.dp).fillMaxWidth().border(1.dp, OnboardingOutline).padding(vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                Text("Koyu görünüm", fontSize = 16.sp, fontWeight = FontWeight.Medium, color = OnboardingInk)
+                Text("Daha sonra ayarlardan değiştirebilirsiniz", fontSize = 14.sp, color = OnboardingMuted)
+            }
+            Switch(
+                checked = darkAppearance, onCheckedChange = onDarkAppearance, modifier = Modifier.padding(end = 10.dp),
+                colors = SwitchDefaults.colors(checkedTrackColor = OnboardingTeal, checkedThumbColor = Color.White),
+            )
+        }
+        Text("Bildirim izni şimdi istenmez; ilk hatırlatıcıyı kurduğunuzda sorarız.", fontSize = 14.sp, lineHeight = 20.sp, color = OnboardingMuted, modifier = Modifier.padding(top = 16.dp))
+        Spacer(Modifier.weight(1f))
+        PrimaryOnboardingButton(if (saving) "Kaydediliyor…" else "${name.ifBlank { "Bebeğiniz" }}'in gününe başla", onFinish, enabled = !saving)
+    }
+}
+
+@Composable
+private fun OnboardingStepHeader(step: String, onBack: () -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(48.dp).clickable(onClick = onBack), contentAlignment = Alignment.Center) { Icon(Icons.Filled.ArrowBack, "Geri", tint = OnboardingInk) }
+        Text(step, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = OnboardingMuted)
+    }
+}
+
+@Composable
+private fun FieldLabel(text: String) { Text(text, fontSize = 13.sp, fontWeight = FontWeight.Medium, color = OnboardingMuted, modifier = Modifier.padding(top = 16.dp, bottom = 4.dp)) }
+
+@Composable
+private fun OnboardingField(value: String, onValue: (String) -> Unit, placeholder: String, keyboard: KeyboardType = KeyboardType.Text) {
+    OutlinedTextField(
+        value = value, onValueChange = onValue, modifier = Modifier.fillMaxWidth().height(56.dp), singleLine = true,
+        placeholder = { Text(placeholder, color = OnboardingMuted) }, keyboardOptions = KeyboardOptions(keyboardType = keyboard),
+        shape = RoundedCornerShape(10.dp),
+    )
+}
+
+@Composable
+private fun SelectButton(text: String, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    Box(
+        modifier.height(48.dp).background(if (selected) OnboardingTealSoft else OnboardingSurface, RoundedCornerShape(10.dp))
+            .border(if (selected) 2.dp else 1.dp, if (selected) OnboardingTeal else OnboardingOutline, RoundedCornerShape(10.dp)).clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) { Text(text, fontSize = 14.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal, color = OnboardingInk) }
+}
+
+@Composable
+private fun FeedingButton(text: String, selected: Boolean, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().height(56.dp).background(if (selected) OnboardingTealSoft else OnboardingSurface, RoundedCornerShape(10.dp))
+            .border(if (selected) 2.dp else 1.dp, if (selected) OnboardingTeal else OnboardingOutline, RoundedCornerShape(10.dp)).clickable(onClick = onClick).padding(horizontal = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(text, fontSize = 16.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal, color = OnboardingInk, modifier = Modifier.weight(1f))
+        if (selected) Icon(Icons.Filled.Check, null, tint = OnboardingTeal, modifier = Modifier.size(20.dp))
+    }
+}
+
+@Composable
+private fun PrimaryOnboardingButton(text: String, onClick: () -> Unit, enabled: Boolean = true) {
+    Button(
+        onClick = onClick, enabled = enabled, modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(10.dp),
+        colors = ButtonDefaults.buttonColors(containerColor = OnboardingTeal, contentColor = Color.White),
+    ) { Text(text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1) }
+}

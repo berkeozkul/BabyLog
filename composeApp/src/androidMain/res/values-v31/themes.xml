@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.BebekTakip" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">#3A594A</item>
+        <item name="android:windowSplashScreenBackground">#3A594A</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/babylog_splash_logo</item>
+        <item name="android:windowSplashScreenIconBackgroundColor">#3A594A</item>
+    </style>
+</resources>

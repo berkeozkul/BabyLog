@@ -1,0 +1,99 @@
+import Foundation
+import SwiftUI
+import WidgetKit
+import ComposeApp
+
+final class BabyLogStore: ObservableObject {
+    @Published var state: IOSAppState?
+    @Published var error: String?
+    @Published var showSplash = true
+    @Published var pendingQuickAction: String?
+    private let controller = IOSAppController()
+
+    init() {
+        controller.observe { [weak self] value in DispatchQueue.main.async { self?.state = value; self?.updateWidget(value) } }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3.2) { [weak self] in
+            withAnimation(.easeOut(duration: 0.25)) { self?.showSplash = false }
+        }
+    }
+
+    deinit { controller.stopObserving() }
+
+    func saveBaby(name: String, birthDate: Date, gender: String? = nil) {
+        controller.saveBaby(name: name, birthDate: birthDate.isoDay, gender: gender) { [weak self] error in Task { @MainActor in self?.error = error } }
+    }
+
+    func selectBaby(_ id: Int64) { controller.selectBaby(id: id) { [weak self] error in Task { @MainActor in self?.error = error } } }
+
+    func addEvent(_ type: String, detail: String? = nil) {
+        controller.addEvent(type: type, detail: detail) { [weak self] error in Task { @MainActor in self?.error = error } }
+    }
+
+    func deleteEvent(_ id: Int64) {
+        controller.deleteEvent(id: id) { [weak self] error in Task { @MainActor in self?.error = error } }
+    }
+
+    func updateEvent(_ id: Int64, detail: String?) {
+        controller.updateEvent(id: id, detail: detail) { [weak self] error in Task { @MainActor in self?.error = error } }
+    }
+
+    func addGrowth(height: Double?, weight: Double?) {
+        controller.addGrowth(heightCm: height.map(KotlinDouble.init(value:)), weightKg: weight.map(KotlinDouble.init(value:))) { [weak self] error in Task { @MainActor in self?.error = error } }
+    }
+    func growthReference(metric: String, gender: String?, ageMonths: Double) -> IOSGrowthReference? {
+        guard let gender else { return nil }
+        return controller.growthReference(metric: metric, gender: gender, ageMonths: ageMonths)
+    }
+    func deleteGrowth(_ id: Int64) { controller.deleteGrowth(id: id) { [weak self] error in Task { @MainActor in self?.error = error } } }
+
+    func setVaccine(_ key: String, done: Bool) {
+        controller.setVaccineDone(key: key, done: done) { [weak self] error in Task { @MainActor in self?.error = error } }
+    }
+
+    func addDoctorItem(kind: String, text: String, date: Date = Date()) {
+        controller.addDoctorItem(kind: kind, text: text, date: date.isoDay) { [weak self] error in Task { @MainActor in self?.error = error } }
+    }
+
+    func setDoctorItem(_ id: Int64, done: Bool) {
+        controller.setDoctorDone(id: id, done: done) { [weak self] error in Task { @MainActor in self?.error = error } }
+    }
+
+    func deleteDoctorItem(_ id: Int64) {
+        controller.deleteDoctorItem(id: id) { [weak self] error in Task { @MainActor in self?.error = error } }
+    }
+
+    func setCare(_ key: String, done: Bool) { controller.setCare(key: key, done: done) { [weak self] error in Task { @MainActor in self?.error = error } } }
+    func setTooth(_ key: String, done: Bool) { controller.setTooth(key: key, done: done) { [weak self] error in Task { @MainActor in self?.error = error } } }
+    func setDevelopment(_ key: String, done: Bool) { controller.setDevelopment(key: key, done: done) { [weak self] error in Task { @MainActor in self?.error = error } } }
+    func addMilkBag(ml: Int64, location: String) { controller.addMilkBag(ml: ml, location: location) { [weak self] error in Task { @MainActor in self?.error = error } } }
+    func deleteMilkBag(_ id: Int64) { controller.deleteMilkBag(id: id) { [weak self] error in Task { @MainActor in self?.error = error } } }
+    func createDoctorReport(from: Date, to: Date, completion: @escaping (IOSDoctorReport?) -> Void) {
+        controller.createDoctorReport(from: from.isoDay, to: to.isoDay) { [weak self] report, error in
+            Task { @MainActor in self?.error = error; completion(report) }
+        }
+    }
+    func exportBackup(completion: @escaping (String?) -> Void) { controller.exportBackup { [weak self] json, error in Task { @MainActor in self?.error = error; completion(json) } } }
+    func importBackup(_ json: String, completion: @escaping (Int?) -> Void) { controller.importBackup(json: json) { [weak self] count, error in Task { @MainActor in self?.error = error; completion(count?.intValue) } } }
+    func familyCode(completion: @escaping (String?) -> Void) { controller.familyCode { [weak self] code, error in Task { @MainActor in self?.error = error; completion(code) } } }
+    func createFamily(url: String, key: String, completion: @escaping (String?) -> Void) { controller.createFamily(url: url, anonKey: key) { [weak self] code, error in Task { @MainActor in self?.error = error; completion(code) } } }
+    func joinFamily(url: String, key: String, code: String, completion: @escaping (String?) -> Void) { controller.joinFamily(url: url, anonKey: key, code: code) { [weak self] familyCode, error in Task { @MainActor in self?.error = error; completion(familyCode) } } }
+    func syncFamily(completion: @escaping (Bool) -> Void) { controller.syncFamily { [weak self] changed, error in Task { @MainActor in self?.error = error; completion(changed.boolValue) } } }
+    func disconnectFamily(completion: @escaping () -> Void) { controller.disconnectFamily { [weak self] error in Task { @MainActor in self?.error = error; completion() } } }
+    func addMilestone(title: String, date: Date, note: String?, photoPath: String?) { controller.addMilestone(title: title, date: date.isoDay, note: note, photoPath: photoPath) { [weak self] error in Task { @MainActor in self?.error = error } } }
+    func deleteMilestone(_ id: Int64) { controller.deleteMilestone(id: id) { [weak self] error in Task { @MainActor in self?.error = error } } }
+    func playNoise(_ type: String, minutes: Int32) { controller.playNoise(type: type, timerMinutes: minutes) }
+    func stopNoise() { controller.stopNoise() }
+    func assistantKey(completion: @escaping (String?) -> Void) { controller.assistantKey { [weak self] key, error in Task { @MainActor in self?.error = error; completion(key) } } }
+    func saveAssistantKey(_ key: String, completion: @escaping () -> Void) { controller.saveAssistantKey(key: key) { [weak self] error in Task { @MainActor in self?.error = error; completion() } } }
+    func askAssistant(_ question: String?, completion: @escaping (String?) -> Void) { controller.askAssistant(question: question) { [weak self] answer, error in Task { @MainActor in self?.error = error; completion(answer) } } }
+    func handleDeepLink(_ url: URL) { guard url.scheme == "babylog", url.host == "add", let action = url.pathComponents.last else { return }; pendingQuickAction = action }
+    private func updateWidget(_ value: IOSAppState) {
+        let defaults = UserDefaults.standard
+        defaults.set(value.baby?.name ?? "Bebeğiniz", forKey: "widget_baby_name")
+        if let event = value.events.last { defaults.set(widgetTitle(event.type), forKey: "widget_last_record"); defaults.set(event.at.timeOnly, forKey: "widget_last_time") }
+        else { defaults.set("Henüz kayıt yok", forKey: "widget_last_record"); defaults.set("", forKey: "widget_last_time") }
+        WidgetCenter.shared.reloadTimelines(ofKind: "BabyLogWidget")
+    }
+    private func widgetTitle(_ type: String) -> String { if type.contains("SLEEP") { return "Uyku" }; if type == "NURSE" { return "Emzirme" }; if type == "FEED" { return "Mama" }; if type == "DIAPER" { return "Bez" }; if type == "FOOD" { return "Ek gıda" }; if type == "WAKE" { return "Uyandı" }; return "Bakım kaydı" }
+}
+

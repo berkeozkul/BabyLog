@@ -1,0 +1,32 @@
+ALTER TABLE event ADD COLUMN babyId INTEGER;
+ALTER TABLE growth ADD COLUMN babyId INTEGER;
+ALTER TABLE milestone ADD COLUMN babyId INTEGER;
+ALTER TABLE doctorItem ADD COLUMN babyId INTEGER;
+
+UPDATE event SET babyId = (SELECT id FROM baby ORDER BY id LIMIT 1);
+UPDATE growth SET babyId = (SELECT id FROM baby ORDER BY id LIMIT 1);
+UPDATE milestone SET babyId = (SELECT id FROM baby ORDER BY id LIMIT 1);
+UPDATE doctorItem SET babyId = (SELECT id FROM baby ORDER BY id LIMIT 1);
+
+ALTER TABLE vaccineDone RENAME TO vaccineDone_old;
+CREATE TABLE vaccineDone (vaccineKey TEXT NOT NULL, doneDate TEXT NOT NULL, babyId INTEGER NOT NULL, PRIMARY KEY(vaccineKey, babyId));
+INSERT INTO vaccineDone SELECT vaccineKey, doneDate, (SELECT id FROM baby ORDER BY id LIMIT 1) FROM vaccineDone_old;
+DROP TABLE vaccineDone_old;
+
+ALTER TABLE careDone RENAME TO careDone_old;
+CREATE TABLE careDone (itemKey TEXT NOT NULL, date TEXT NOT NULL, babyId INTEGER NOT NULL, PRIMARY KEY(itemKey, date, babyId));
+INSERT INTO careDone SELECT itemKey, date, (SELECT id FROM baby ORDER BY id LIMIT 1) FROM careDone_old;
+DROP TABLE careDone_old;
+
+ALTER TABLE toothDone RENAME TO toothDone_old;
+CREATE TABLE toothDone (toothKey TEXT NOT NULL, date TEXT NOT NULL, babyId INTEGER NOT NULL, PRIMARY KEY(toothKey, babyId));
+INSERT INTO toothDone SELECT toothKey, date, (SELECT id FROM baby ORDER BY id LIMIT 1) FROM toothDone_old;
+DROP TABLE toothDone_old;
+
+ALTER TABLE devDone RENAME TO devDone_old;
+CREATE TABLE devDone (itemKey TEXT NOT NULL, date TEXT NOT NULL, babyId INTEGER NOT NULL, PRIMARY KEY(itemKey, babyId));
+INSERT INTO devDone SELECT itemKey, date, (SELECT id FROM baby ORDER BY id LIMIT 1) FROM devDone_old;
+DROP TABLE devDone_old;
+
+INSERT OR IGNORE INTO setting(key, value)
+SELECT 'active_baby_id', CAST(id AS TEXT) FROM baby ORDER BY id LIMIT 1;
