@@ -6,7 +6,7 @@ package com.bebektakip.app.sync
  * (row-level security on the server protects the data).
  */
 object SyncConfig {
-    const val SUPABASE_URL = ""
-    const val SUPABASE_ANON_KEY = ""
+    const val SUPABASE_URL = "https://phyxesxeouqtbyusovwk.supabase.co"
+    const val SUPABASE_ANON_KEY = "sb_publishable_XJA5ojKmPuMJsdQi04gYuw_G-RxI7Hc"
     val isConfigured: Boolean get() = SUPABASE_URL.isNotBlank() && SUPABASE_ANON_KEY.isNotBlank()
 }
