@@ -74,6 +74,10 @@ import com.bebektakip.app.data.Repository
 import com.bebektakip.app.db.Baby
 import com.bebektakip.app.db.Event
 import com.bebektakip.app.model.wakeWindowForAge
+import com.bebektakip.app.model.WakeWindowKeys
+import com.bebektakip.app.model.WakeWindowResult
+import com.bebektakip.app.model.computeWakeWindow
+import com.bebektakip.app.model.minutesBetween
 import com.bebektakip.app.notify.Notifier
 import com.bebektakip.app.notify.NotifyIds
 import com.bebektakip.app.notify.NotificationPreferences
@@ -167,6 +171,7 @@ fun TodayDayScreen(
     onOpenProfile: () -> Unit = {},
     onOpenAssistant: () -> Unit = {},
     onOpenMemories: () -> Unit = {},
+    onOpenSounds: () -> Unit = {},
 ) {
     val scope = rememberCoroutineScope()
     val today = Repository.today()
@@ -187,6 +192,25 @@ fun TodayDayScreen(
     val lastSleepOrWake = events.firstOrNull { it.type == "SLEEP" || it.type == "WAKE" }
     val sleepingEvent = lastSleepOrWake?.takeIf { it.type == "SLEEP" && it.detail == null }
     var now by remember { mutableStateOf(Repository.now()) }
+    val wakeEvent = lastSleepOrWake?.takeIf { it.type == "WAKE" }
+    var wakeResult by remember { mutableStateOf<WakeWindowResult?>(null) }
+    var wakeOffset by remember { mutableStateOf(0) }
+    var explainWake by remember { mutableStateOf(false) }
+    val ageMonths = runCatching { LocalDate.parse(baby.birthDate).monthsUntil(today) }.getOrDefault(0)
+
+    suspend fun loadWakeWindow(): WakeWindowResult? {
+        val wakeAt = wakeEvent?.let { runCatching { LocalDateTime.parse(it.at) }.getOrNull() } ?: return null
+        wakeOffset = repo.wakeOffsetToday()
+        return computeWakeWindow(
+            wakeAt, ageMonths, repo.eventsSince(today.minus(DatePeriod(days = 7)).toString()),
+            repo.getSetting(WakeWindowKeys.MODE) ?: "personal",
+            repo.getSetting(WakeWindowKeys.CUSTOM)?.toIntOrNull() ?: 105, wakeOffset,
+        )
+    }
+    LaunchedEffect(wakeEvent?.id, wakeEvent?.at) {
+        wakeResult = loadWakeWindow()
+        while (wakeResult != null) { now = Repository.now(); delay(30_000) }
+    }
 
     LaunchedEffect(Unit) {
         notificationPrefs = repo.notificationPreferences()
@@ -214,20 +238,11 @@ fun TodayDayScreen(
     }
 
     fun scheduleSleepReminder() {
-        if (!notificationPrefs.sleepEnabled) return notifier.cancel(NotifyIds.SLEEP_WINDOW)
-        val birth = runCatching { LocalDate.parse(baby.birthDate) }.getOrNull() ?: return
-        val window = wakeWindowForAge(birth.monthsUntil(today))
-        val target = Clock.System.now().plus((window.minMinutes - notificationPrefs.sleepLeadMinutes).coerceAtLeast(1).minutes)
-            .toLocalDateTime(TimeZone.currentSystemDefault())
-        val adjusted = if (notificationPrefs.quietEnabled) {
-            adjustForQuietHours(target, notificationPrefs.quietStartHour, notificationPrefs.quietEndHour)
-        } else target
-        notifier.schedule(
-            NotifyIds.SLEEP_WINDOW,
-            "Uyku saati yaklaşıyor",
-            "${baby.name} için uyku sinyallerini izlemeye başla.",
-            adjusted.toInstant(TimeZone.currentSystemDefault()).toEpochMilliseconds(),
-        )
+        scope.launch {
+            val r = loadWakeWindow() ?: return@launch
+            wakeResult = r
+            scheduleWakeWindowReminder(repo, notifier, baby.name, r)
+        }
     }
 
     fun endSleep() {
@@ -326,7 +341,17 @@ fun TodayDayScreen(
                             onEdit = { editEvent = sleepingEvent },
                         )
                     }
-                } else nursing?.let { active ->
+                } else if (nursing == null && wakeResult != null && minutesBetween(wakeResult!!.wakeAt, now) < 8 * 60) {
+                    item {
+                        WakeWindowCard(
+                            wakeResult!!, now,
+                            onSlept = { scope.launch { repo.addEvent("SLEEP", null); notifier.cancel(NotifyIds.SLEEP_WINDOW) } },
+                            onExplain = { explainWake = true },
+                            onSound = onOpenSounds,
+                        )
+                    }
+                }
+                if (sleepingEvent == null) nursing?.let { active ->
                     item {
                         DayActiveTimer(
                             label = "EMZİRME",
@@ -401,6 +426,14 @@ fun TodayDayScreen(
                 },
                 modifier = Modifier.align(Alignment.BottomCenter),
             )
+        }
+        if (explainWake) wakeResult?.let { r ->
+            WakeWindowExplainSheet(r, baby.name, ageMonths, wakeOffset, onOffset = { off ->
+                scope.launch {
+                    repo.setSetting(WakeWindowKeys.OFFSET, "$today|$off")
+                    loadWakeWindow()?.let { wakeResult = it; scheduleWakeWindowReminder(repo, notifier, baby.name, it) }
+                }
+            }, onDismiss = { explainWake = false })
         }
         deletedEvent?.let { deleted ->
             Row(

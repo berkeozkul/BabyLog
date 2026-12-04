@@ -67,6 +67,7 @@ import com.bebektakip.app.ui.HealthScreen
 import com.bebektakip.app.ui.FamilySyncScreen
 import com.bebektakip.app.ui.DataAndBackupScreen
 import com.bebektakip.app.ui.HelpScreen
+import com.bebektakip.app.ui.WakeWindowSettingsScreen
 import com.bebektakip.app.ui.HomeSettingsScreen
 import com.bebektakip.app.ui.MemoriesScreen
 import com.bebektakip.app.ui.MomScreen
@@ -106,7 +107,7 @@ enum class Tab(val title: String) {
 
 private val SplashBackground = androidx.compose.ui.graphics.Color(0xFF3A594A)
 
-private enum class Overlay { NONE, PROFILE, ASSISTANT, MEMORIES, SOUNDS, FAMILY_SYNC, NOTIFICATIONS, HOME_SETTINGS, BABY_PROFILES, DATA_AND_BACKUP, PRIVACY, HELP }
+private enum class Overlay { NONE, PROFILE, ASSISTANT, MEMORIES, SOUNDS, FAMILY_SYNC, NOTIFICATIONS, HOME_SETTINGS, BABY_PROFILES, DATA_AND_BACKUP, PRIVACY, HELP, WAKE_WINDOW }
 
 @Composable
 fun App(
@@ -258,7 +259,7 @@ fun App(
 
                 Overlay.FAMILY_SYNC -> FamilySyncScreen(repo, backupIo, mod, onBack = { overlay = Overlay.NONE })
 
-                Overlay.NOTIFICATIONS -> NotificationSettingsScreen(repo, notifier, mod, onBack = { notificationRevision++; overlay = Overlay.NONE })
+                Overlay.NOTIFICATIONS -> NotificationSettingsScreen(repo, notifier, mod, onBack = { notificationRevision++; overlay = Overlay.NONE }, onWakeWindow = { overlay = Overlay.WAKE_WINDOW })
 
                 Overlay.HOME_SETTINGS -> HomeSettingsScreen(repo, mod, onBack = { overlay = Overlay.NONE }, themeMode = themeMode, onThemeChange = { mode ->
                     themeMode = mode
@@ -272,6 +273,7 @@ fun App(
                 Overlay.PRIVACY -> PrivacyInfoScreen(repo, mod, onBack = { overlay = Overlay.NONE }, onExport = { overlay = Overlay.DATA_AND_BACKUP })
 
                 Overlay.HELP -> HelpScreen(mod, onBack = { overlay = Overlay.NONE })
+                Overlay.WAKE_WINDOW -> WakeWindowSettingsScreen(repo, notifier, mod, onBack = { overlay = Overlay.NOTIFICATIONS })
 
                 Overlay.NONE -> when (tab) {
                     Tab.TODAY -> TodayAdaptiveScreen(
@@ -280,6 +282,7 @@ fun App(
                         onOpenProfile = { overlay = Overlay.PROFILE },
                         onOpenAssistant = { overlay = Overlay.ASSISTANT },
                         onOpenMemories = { overlay = Overlay.MEMORIES },
+                        onOpenSounds = { overlay = Overlay.SOUNDS },
                     )
                     Tab.HEALTH -> HealthScreen(repo, baby!!, backupIo, mod)
                     Tab.MOM -> MomRedesignScreen(repo, baby!!, mod)

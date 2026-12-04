@@ -129,7 +129,7 @@ private fun BabyEditForm(
 // ---------------------------------------------------------------------------
 
 @Composable
-fun NotificationSettingsScreen(repo: Repository, notifier: Notifier, modifier: Modifier = Modifier, onBack: () -> Unit = {}) {
+fun NotificationSettingsScreen(repo: Repository, notifier: Notifier, modifier: Modifier = Modifier, onBack: () -> Unit = {}, onWakeWindow: () -> Unit = {}) {
     val scope = rememberCoroutineScope()
     var prefs by remember { mutableStateOf(NotificationPreferences()) }
     var family by remember { mutableStateOf(true) }
@@ -152,9 +152,7 @@ fun NotificationSettingsScreen(repo: Repository, notifier: Notifier, modifier: M
         SwitchRow("Aşı ve randevu", "${if (prefs.vaccineLeadDays == 0) "Aynı gün" else "${prefs.vaccineLeadDays} gün önce"}, 09:00", prefs.vaccineEnabled) {
             prefs = prefs.copy(vaccineEnabled = it); save(NotificationSettingKeys.VACCINE, "$it")
         }
-        SwitchRow("Uyku penceresi", "Tahmini uyku saati yaklaşınca", prefs.sleepEnabled) {
-            prefs = prefs.copy(sleepEnabled = it); save(NotificationSettingKeys.SLEEP, "$it")
-        }
+        ListRow("Uyku penceresi", if (prefs.sleepEnabled) "Açık · hesaplama ve bildirim" else "Kapalı", onClick = onWakeWindow)
         SwitchRow("Beslenme aralığı", "Son beslenmeden 3 sa sonra", feed) { feed = it; save("notification_feed", "$it") }
         SwitchRow("Süt stoğu", "Son kullanma günü", milk) { milk = it; save("notification_milk", "$it") }
         SectionCaps("Aile")
