@@ -1,30 +1,22 @@
 package com.bebektakip.app.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Air
-import androidx.compose.material.icons.filled.CleaningServices
-import androidx.compose.material.icons.filled.Waves
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Stop
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -32,204 +24,85 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.bebektakip.app.sound.NoisePlayer
 import com.bebektakip.app.sound.NoiseType
 
-private data class SoundDef(
-    val type: NoiseType,
-    val icon: ImageVector,
-    val name: String,
-    val desc: String,
-    val bg: Color,
-    val fg: Color,
-)
+private data class SoundDef(val type: NoiseType, val icon: String, val name: String)
 
 private val SOUNDS = listOf(
-    SoundDef(
-        NoiseType.WHITE, LineIcons.Pump, "Beyaz Gürültü",
-        "Klasik, sabit uğultu — anne karnını andırır",
-        BebekColors.SleepBg, BebekColors.SleepFg
-    ),
-    SoundDef(
-        NoiseType.VACUUM, Icons.Filled.CleaningServices, "Süpürge Sesi",
-        "Derin motor uğultusu — birçok bebeğin favorisi",
-        BebekColors.FeedBg, BebekColors.FeedFg
-    ),
-    SoundDef(
-        NoiseType.PINK, LineIcons.Wave, "Pembe Gürültü",
-        "Daha yumuşak, dalga sesine yakın",
-        BebekColors.DiaperBg, BebekColors.DiaperFg
-    ),
-    SoundDef(
-        NoiseType.VACUUM, LineIcons.Pump, "Vantilatör",
-        "Dengeli ve sürekli hava sesi",
-        BebekColors.SleepBg, BebekColors.SleepFg
-    ),
-    SoundDef(
-        NoiseType.PINK, LineIcons.Wave, "Yağmur",
-        "Yumuşak ve düzenli yağmur hissi",
-        BebekColors.FeedBg, BebekColors.FeedFg
-    ),
-    SoundDef(
-        NoiseType.WHITE, LineIcons.Wave, "Okyanus",
-        "Kesintisiz, sakin dalga uğultusu",
-        BebekColors.DiaperBg, BebekColors.DiaperFg
-    ),
+    SoundDef(NoiseType.WHITE, BebekIcons.Wave, "Beyaz gürültü"),
+    SoundDef(NoiseType.VACUUM, "M12 12m-2 0a2 2 0 1 0 4 0a2 2 0 1 0 -4 0M12 10C11 6 7 5 6 8s4 4 6 4M14 12c4 -1 5 3 2 4s-4 -4 -4 -4M10 12c-4 1 -5 -3 -2 -4", "Vantilatör"),
+    SoundDef(NoiseType.PINK, BebekIcons.Nurse, "Yağmur"),
+    SoundDef(NoiseType.PINK, BebekIcons.Heart, "Kalp atışı"),
+    SoundDef(NoiseType.WHITE, "M4 12h1M7 9v6M10 6v12M13 9v6M16 7v10M19 11v2", "Ninni (enstrümantal)"),
+    SoundDef(NoiseType.VACUUM, BebekIcons.Wave, "Okyanus"),
 )
 
 @Composable
-fun SoundsScreen(player: NoisePlayer, modifier: Modifier = Modifier) {
+fun SoundsScreen(player: NoisePlayer, modifier: Modifier = Modifier, onBack: () -> Unit = {}) {
+    val c = LocalBebekColors.current
     var playing by remember { mutableStateOf<SoundDef?>(null) }
-    var timerMinutes by remember { mutableStateOf(0) }
+    var paused by remember { mutableStateOf(false) }
+    var timer by remember { mutableStateOf(30) }
 
-    DisposableEffect(Unit) {
-        onDispose { }
-    }
+    fun start(s: SoundDef) { player.play(s.type, timer); playing = s; paused = false }
 
-    Column(modifier.fillMaxSize()) {
-        // Degrade başlık
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .background(HeaderGradient)
-        ) {
-            Column(Modifier.padding(horizontal = 20.dp, vertical = 24.dp)) {
-                Text(
-                    "Uyku Sesleri",
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = Color.White
-                )
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    "Ekran kapalıyken de çalar. Kısık sesle, bebekten uzakta kullan.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = Color.White.copy(alpha = 0.85f)
-                )
-            }
-        }
-
-        Column(
-            Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            playing?.let { active ->
-                Text("ÇALIYOR", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-                Text(active.name, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-            }
-            // Zamanlayıcı seçimi
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+    DetailPage("Uyku sesleri", onBack, modifier) {
+        playing?.let { s ->
+            Column(
+                Modifier.padding(20.dp).fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(c.surface)
+                    .border(1.dp, c.border, RoundedCornerShape(12.dp)).padding(16.dp),
             ) {
-                Text(
-                    "Kapanma:",
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                listOf(0 to "Süresiz", 15 to "15 dk", 30 to "30 dk", 60 to "60 dk").forEach { (min, label) ->
-                    val selected = timerMinutes == min
+                Text(if (paused) "DURAKLATILDI" else "ÇALIYOR", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.6.sp, color = c.textMuted)
+                Text(s.name, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong, modifier = Modifier.padding(top = 4.dp))
+                Text(if (timer == 0) "Sürekli çalar" else "$timer dk zamanlayıcı", fontSize = 13.sp, color = c.textMuted)
+                Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                     Box(
-                        Modifier
-                            .clip(RoundedCornerShape(50))
-                            .background(
-                                if (selected) MaterialTheme.colorScheme.primary
-                                else MaterialTheme.colorScheme.surfaceVariant
-                            )
-                            .clickable {
-                                timerMinutes = min
-                                // Çalarken değiştirilirse yeni süreyle yeniden başlat
-                                playing?.let { player.play(it.type, min) }
-                            }
-                            .padding(horizontal = 12.dp, vertical = 8.dp)
+                        Modifier.size(48.dp).clip(CircleShape).background(c.action).clickable {
+                            if (paused) start(s) else { player.stop(); paused = true }
+                        },
+                        contentAlignment = Alignment.Center,
                     ) {
-                        Text(
-                            label,
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                            color = if (selected) Color.White
-                            else MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                        BebekIcon(if (paused) "M7 4l13 8 -13 8z" else BebekIcons.Pause, if (paused) "Sürdür" else "Duraklat", size = 20.dp, tint = c.actionContent)
                     }
+                    Spacer(Modifier.width(12.dp))
+                    Text("Kapat", fontSize = 15.sp, color = c.action, fontWeight = FontWeight.Medium,
+                        modifier = Modifier.clickable { player.stop(); playing = null })
                 }
             }
-            SOUNDS.forEach { sound ->
-                val isPlaying = playing == sound
-                val cardBg =
-                    if (isPlaying) Brush.linearGradient(listOf(sound.bg, sound.bg.copy(alpha = 0.55f)))
-                    else Brush.linearGradient(
-                        listOf(MaterialTheme.colorScheme.surface, MaterialTheme.colorScheme.surface)
-                    )
-                Box(
-                    Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(22.dp))
-                        .background(cardBg)
-                        .clickable {
-                            if (isPlaying) {
-                                player.stop()
-                                playing = null
-                            } else {
-                                player.play(sound.type, timerMinutes)
-                                playing = sound
-                            }
-                        }
-                        .padding(16.dp)
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(
-                            Modifier.size(52.dp).clip(CircleShape).background(sound.bg),
-                            contentAlignment = Alignment.Center
+        } ?: Spacer(Modifier.height(20.dp))
+
+        Column(Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            SOUNDS.chunked(2).forEach { row ->
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    row.forEach { s ->
+                        val sel = playing == s
+                        Column(
+                            Modifier.weight(1f).height(72.dp).clip(RoundedCornerShape(10.dp))
+                                .background(if (sel) c.actionContainer else c.surface)
+                                .border(if (sel) 1.5.dp else 1.dp, if (sel) c.action else c.border, RoundedCornerShape(10.dp))
+                                .clickable { start(s) },
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center,
                         ) {
-                            Icon(
-                                sound.icon,
-                                contentDescription = null,
-                                tint = sound.fg,
-                                modifier = Modifier.size(26.dp)
-                            )
-                        }
-                        Spacer(Modifier.size(14.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text(
-                                sound.name,
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = if (isPlaying) sound.fg else MaterialTheme.colorScheme.onSurface
-                            )
-                            Text(
-                                if (isPlaying) {
-                                    if (timerMinutes > 0) "Çalıyor · $timerMinutes dk sonra durur"
-                                    else "Çalıyor · dokununca durur"
-                                } else sound.desc,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = if (isPlaying) sound.fg.copy(alpha = 0.8f)
-                                else MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        Box(
-                            Modifier.size(44.dp).clip(CircleShape).background(sound.fg),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                if (isPlaying) LineIcons.Stop else LineIcons.Play,
-                                contentDescription = if (isPlaying) "Durdur" else "Çal",
-                                tint = Color.White
-                            )
+                            BebekIcon(s.icon, null, size = 20.dp, tint = c.textStrong)
+                            Text(s.name, fontSize = 13.sp, fontWeight = FontWeight.Medium, color = c.textStrong, modifier = Modifier.padding(top = 6.dp))
                         }
                     }
                 }
             }
-            Text(
-                "Güvenli kullanım: Ses düzeyini düşük tutun ve telefonu beşikten en az 2 metre uzakta konumlandırın.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
         }
+        Row(Modifier.padding(horizontal = 20.dp)) { FieldLabel("Zamanlayıcı", top = 20) }
+        Row(Modifier.padding(horizontal = 20.dp)) {
+            val opts = listOf(15 to "15 dk", 30 to "30 dk", 60 to "1 sa", 0 to "Sürekli")
+            ChoiceRow(opts.map { it.second }, opts.first { it.first == timer }.second, height = 44) { label ->
+                timer = opts.first { it.second == label }.first
+                playing?.takeIf { !paused }?.let { start(it) }
+            }
+        }
+        FootNote("Cihazı bebeğin yatağından uzağa koyun ve sesi düşük tutun.")
     }
 }

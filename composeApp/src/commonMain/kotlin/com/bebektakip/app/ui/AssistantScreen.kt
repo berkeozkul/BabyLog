@@ -1,39 +1,27 @@
 package com.bebektakip.app.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.Icon
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -41,7 +29,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -56,246 +45,125 @@ import kotlinx.datetime.minus
 private const val KEY_GEMINI = "gemini_api_key"
 
 private val PRESETS = listOf(
-    "😴 Uyku düzeni nasıl gidiyor?",
-    "🍼 Beslenmesi yeterli mi?",
-    "📈 Bu yaşta neler beklemeliyim?",
+    "Son bir haftada gece kaç kez uyandı?",
+    "Beslenmesi yeterli mi?",
+    "Bu yaşta neler beklemeliyim?",
 )
 
-@OptIn(ExperimentalLayoutApi::class)
+private data class ChatMessage(val fromUser: Boolean, val text: String, val source: String? = null)
+
 @Composable
-fun AssistantScreen(repo: Repository, baby: Baby, modifier: Modifier = Modifier) {
+fun AssistantScreen(repo: Repository, baby: Baby, modifier: Modifier = Modifier, onBack: () -> Unit = {}) {
+    val c = LocalBebekColors.current
     val scope = rememberCoroutineScope()
     var apiKey by remember { mutableStateOf<String?>(null) }
     var keyLoaded by remember { mutableStateOf(false) }
     var keyInput by remember { mutableStateOf("") }
     var question by remember { mutableStateOf("") }
-    var answer by remember { mutableStateOf<String?>(null) }
-    var error by remember { mutableStateOf<String?>(null) }
     var loading by remember { mutableStateOf(false) }
+    val messages = remember { mutableStateListOf<ChatMessage>() }
 
     LaunchedEffect(Unit) {
         apiKey = repo.getSetting(KEY_GEMINI)?.ifBlank { null }
         keyLoaded = true
     }
 
-    fun ask(q: String?) {
+    fun ask(q: String) {
         val key = apiKey ?: return
+        if (q.isBlank() || loading) return
+        messages += ChatMessage(true, q)
+        question = ""
         loading = true
-        error = null
-        answer = null
         scope.launch {
+            val today = Repository.today()
+            val since = today.minus(7, DateTimeUnit.DAY)
             runCatching {
-                val today = Repository.today()
-                val since = today.minus(7, DateTimeUnit.DAY).toString()
-                val events = repo.eventsSince(since)
+                val events = repo.eventsSince(since.toString())
                 val growth = repo.latestGrowth()
-                val prompt = buildAdvicePrompt(baby, today, events, growth, q)
-                GeminiClient(key).generate(prompt)
-            }.onSuccess { answer = it }
-                .onFailure { error = it.message ?: "Bir şeyler ters gitti." }
+                GeminiClient(key).generate(buildAdvicePrompt(baby, today, events, growth, q))
+            }.onSuccess { messages += ChatMessage(false, it, "Kaynak: ${trShortDate(since)} – ${trShortDate(today)} kayıtları") }
+                .onFailure { messages += ChatMessage(false, it.message ?: "Bir şeyler ters gitti.") }
             loading = false
         }
     }
 
-    Column(
-        modifier.fillMaxSize().verticalScroll(rememberScrollState()),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .background(HeaderGradient)
-        ) {
-            Column(Modifier.padding(horizontal = 20.dp, vertical = 24.dp)) {
-                Text(
-                    "Asistan",
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = Color.White
-                )
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    "Son 7 günün kayıtlarına bakarak ${baby.name} için kişisel öneriler verir. Doktor tavsiyesinin yerini tutmaz.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = Color.White.copy(alpha = 0.85f)
-                )
-            }
-        }
-
-        MedicalSafetyBanner(
-            title = "AI sağlık uzmanı değildir",
-            message = "Yanıtları tanı, ilaç veya acil durum kararı için kullanma. Ciddi ya da hızla kötüleşen belirtilerde 112'yi ara veya sağlık kuruluşuna başvur.",
-            critical = true,
-            modifier = Modifier.padding(horizontal = 16.dp),
-        )
-
-        if (!keyLoaded) {
-            Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator()
-            }
-        } else if (apiKey == null) {
-            // ---- Kurulum: ücretsiz Gemini anahtarı ----
-            Card(
-                Modifier.padding(horizontal = 16.dp).fillMaxWidth(),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
-            ) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(
-                        "🔑 Tek seferlik kurulum",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer
+    DetailPage(
+        "Asistan", onBack, modifier.imePadding(),
+        subtitle = "${baby.name}'in kayıtlarını kullanır",
+        bottom = if (apiKey != null) ({
+            Text("Asistan tıbbi tavsiye vermez. Acil durumda 112.", fontSize = 12.sp, color = c.textMuted, modifier = Modifier.padding(bottom = 8.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    Modifier.weight(1f).height(48.dp).clip(RoundedCornerShape(10.dp)).background(c.surface)
+                        .border(1.dp, c.border, RoundedCornerShape(10.dp)).padding(horizontal = 14.dp),
+                    contentAlignment = Alignment.CenterStart,
+                ) {
+                    if (question.isEmpty()) Text("Bir şey sorun…", fontSize = 15.sp, color = c.textMuted)
+                    BasicTextField(
+                        question, { question = it }, singleLine = true,
+                        textStyle = TextStyle(fontSize = 15.sp, color = c.textStrong), cursorBrush = SolidColor(c.action),
+                        modifier = Modifier.fillMaxWidth(),
                     )
-                    Text(
-                        "Asistan, Google Gemini'nin ücretsiz katmanını kullanır:\n\n" +
-                            "1. aistudio.google.com adresine gir\n" +
-                            "2. Google hesabınla giriş yap\n" +
-                            "3. \"Get API key\" → \"Create API key\" de\n" +
-                            "4. Anahtarı buraya yapıştır\n\n" +
-                            "Anahtar sadece bu cihazda saklanır.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer
-                    )
-                    OutlinedTextField(
-                        value = keyInput,
-                        onValueChange = { keyInput = it },
-                        label = { Text("API anahtarı (AIza...)") },
-                        singleLine = true,
-                        shape = MaterialTheme.shapes.medium,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    Button(
-                        onClick = {
-                            val k = keyInput.trim()
-                            if (k.isNotBlank()) {
-                                scope.launch {
-                                    repo.setSetting(KEY_GEMINI, k)
-                                    apiKey = k
-                                }
-                            }
-                        },
-                        modifier = Modifier.fillMaxWidth().height(48.dp),
-                        shape = MaterialTheme.shapes.large
-                    ) { Text("Kaydet ve başla", fontWeight = FontWeight.Bold) }
                 }
+                Spacer(Modifier.size(8.dp))
+                Box(
+                    Modifier.size(48.dp).clip(RoundedCornerShape(10.dp)).background(c.action).clickable { ask(question) },
+                    contentAlignment = Alignment.Center,
+                ) { BebekIcon(BebekIcons.Send, "Gönder", size = 20.dp, tint = c.actionContent) }
+            }
+        }) else null,
+    ) {
+        if (!keyLoaded) {
+            Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = c.action) }
+        } else if (apiKey == null) {
+            Column(Modifier.padding(20.dp)) {
+                Text("Tek seferlik kurulum", fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong)
+                Text(
+                    "Asistan, Google Gemini'nin ücretsiz katmanını kullanır.\n\n" +
+                        "1. aistudio.google.com adresine girin\n2. Google hesabınızla giriş yapın\n" +
+                        "3. \"Get API key\" → \"Create API key\" deyin\n4. Anahtarı buraya yapıştırın",
+                    fontSize = 14.sp, lineHeight = 21.sp, color = c.textMuted, modifier = Modifier.padding(top = 8.dp),
+                )
+                FieldLabel("API anahtarı")
+                DesignInput(keyInput, { keyInput = it }, "AIza…", focused = true)
+                Text("Anahtar yalnızca bu cihazda saklanır.", fontSize = 13.sp, color = c.textMuted, modifier = Modifier.padding(top = 6.dp))
+                PrimaryAction("Kaydet ve başla", enabled = keyInput.isNotBlank()) {
+                    val k = keyInput.trim()
+                    scope.launch { repo.setSetting(KEY_GEMINI, k); apiKey = k }
+                }
+                NoteBox("Asistan bir sağlık uzmanı değildir. Yanıtları tanı, ilaç veya acil durum kararı için kullanmayın.", warning = true)
             }
         } else {
-            // ---- Soru sorma ----
-            Column(
-                Modifier.padding(horizontal = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    PRESETS.forEach { preset ->
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                if (messages.isEmpty()) {
+                    Text("Örnek sorular", fontSize = 13.sp, color = c.textMuted)
+                    PRESETS.forEach { p ->
                         Box(
-                            Modifier
-                                .clip(RoundedCornerShape(50))
-                                .background(BebekColors.SleepBg)
-                                .clickable(enabled = !loading) { ask(preset) }
-                                .padding(horizontal = 14.dp, vertical = 10.dp)
-                        ) {
+                            Modifier.clip(RoundedCornerShape(10.dp)).border(1.dp, c.border, RoundedCornerShape(10.dp))
+                                .clickable { ask(p) }.padding(horizontal = 14.dp, vertical = 10.dp),
+                        ) { Text(p, fontSize = 14.sp, color = c.textStrong) }
+                    }
+                }
+                messages.forEach { m ->
+                    if (m.fromUser) {
+                        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
                             Text(
-                                preset,
-                                style = MaterialTheme.typography.labelLarge,
-                                color = BebekColors.SleepFg,
-                                fontWeight = FontWeight.Medium
+                                m.text, fontSize = 14.sp, color = c.actionContent,
+                                modifier = Modifier.widthIn(max = 280.dp).clip(RoundedCornerShape(12.dp)).background(c.action).padding(horizontal = 14.dp, vertical = 10.dp),
                             )
+                        }
+                    } else {
+                        Column {
+                            Text(
+                                m.text, fontSize = 14.sp, lineHeight = 20.sp, color = c.textStrong,
+                                modifier = Modifier.widthIn(max = 300.dp).clip(RoundedCornerShape(12.dp)).background(c.surface)
+                                    .border(1.dp, c.border, RoundedCornerShape(12.dp)).padding(14.dp),
+                            )
+                            m.source?.let { Text(it, fontSize = 11.sp, color = c.textMuted, modifier = Modifier.padding(top = 4.dp)) }
                         }
                     }
                 }
-
-                OutlinedTextField(
-                    value = question,
-                    onValueChange = { question = it },
-                    label = { Text("Ya da kendi sorunu yaz...") },
-                    shape = MaterialTheme.shapes.medium,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Button(
-                    onClick = { ask(question) },
-                    enabled = !loading,
-                    modifier = Modifier.fillMaxWidth().height(52.dp),
-                    shape = MaterialTheme.shapes.large,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.primary,
-                        contentColor = Color.White
-                    )
-                ) {
-                    Text(
-                        if (loading) "Düşünüyor..." else "✨ Analiz et",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-
-                if (loading) {
-                    Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator()
-                    }
-                }
-
-                error?.let {
-                    Card(colors = CardDefaults.cardColors(containerColor = Color(0xFFFDE3E3))) {
-                        Text(
-                            "⚠️ $it",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = BebekColors.Danger,
-                            modifier = Modifier.padding(12.dp)
-                        )
-                    }
-                }
-
-                answer?.let { text ->
-                    Card(
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
-                        shape = RoundedCornerShape(20.dp)
-                    ) {
-                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Box(
-                                    Modifier.size(34.dp).clip(CircleShape).background(BebekColors.SleepBg),
-                                    contentAlignment = Alignment.Center
-                                ) { Icon(LineIcons.Assistant, contentDescription = null, tint = BebekColors.SleepFg, modifier = Modifier.size(18.dp)) }
-                                Spacer(Modifier.size(10.dp))
-                                Text(
-                                    "Asistanın yorumu",
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            }
-                            Text(text, style = MaterialTheme.typography.bodyMedium)
-                            Text(
-                                "Kaynak: Son 7 günün bakım, uyku, beslenme ve büyüme kayıtları",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            Text(
-                                "Bu içerik bilgilendirme amaçlıdır; tıbbi tavsiye değildir.",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            OutlinedButton(
-                                onClick = { scope.launch { repo.addDoctorItem("QUESTION", question.ifBlank { "Asistan yanıtını doktorla değerlendirin: $text" }, Repository.today().toString()) } },
-                                modifier = Modifier.fillMaxWidth(),
-                            ) { Text("Doktor sorularına ekle") }
-                        }
-                    }
-                }
-
-                TextButton(onClick = {
-                    scope.launch {
-                        repo.setSetting(KEY_GEMINI, "")
-                        apiKey = null
-                        keyInput = ""
-                    }
-                }) {
-                    Text("API anahtarını değiştir", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                Spacer(Modifier.height(12.dp))
+                if (loading) CircularProgressIndicator(color = c.action, modifier = Modifier.size(24.dp))
             }
         }
     }

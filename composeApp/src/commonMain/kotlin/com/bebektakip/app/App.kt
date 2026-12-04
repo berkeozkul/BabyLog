@@ -248,41 +248,13 @@ fun App(
             if (syncError) OfflineStatusBanner(onRetry = { syncError = false })
             val mod = Modifier.weight(1f)
             when (overlay) {
-                Overlay.PROFILE -> Column(mod) {
-                    Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
-                        TextButton(onClick = { overlay = Overlay.NONE }) {
-                            Text("← Geri", fontWeight = FontWeight.Bold)
-                        }
-                    }
-                    ProfileScreen(repo, baby, backupIo = backupIo)
-                }
+                Overlay.PROFILE -> BabyProfilesScreen(repo, mod, onBack = { overlay = Overlay.NONE })
 
-                Overlay.ASSISTANT -> Column(mod) {
-                    Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
-                        TextButton(onClick = { overlay = Overlay.NONE }) {
-                            Text("← Geri", fontWeight = FontWeight.Bold)
-                        }
-                    }
-                    AssistantScreen(repo, baby!!)
-                }
+                Overlay.ASSISTANT -> AssistantScreen(repo, baby!!, mod, onBack = { overlay = Overlay.NONE })
 
-                Overlay.MEMORIES -> Column(mod) {
-                    Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
-                        TextButton(onClick = { overlay = Overlay.NONE }) {
-                            Text("← Geri", fontWeight = FontWeight.Bold)
-                        }
-                    }
-                    MemoriesScreen(repo, photoPicker)
-                }
+                Overlay.MEMORIES -> MemoriesScreen(repo, photoPicker, mod, onBack = { overlay = Overlay.NONE }, birthDate = baby?.birthDate)
 
-                Overlay.SOUNDS -> Column(mod) {
-                    Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
-                        TextButton(onClick = { overlay = Overlay.NONE }) {
-                            Text("← Geri", fontWeight = FontWeight.Bold)
-                        }
-                    }
-                    SoundsScreen(noisePlayer)
-                }
+                Overlay.SOUNDS -> SoundsScreen(noisePlayer, mod, onBack = { overlay = Overlay.NONE })
 
                 Overlay.FAMILY_SYNC -> FamilySyncScreen(repo, mod, onBack = { overlay = Overlay.NONE })
 

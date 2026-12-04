@@ -5,36 +5,17 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.outlined.Delete
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FloatingActionButton
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -48,293 +29,150 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import com.bebektakip.app.data.Repository
+import com.bebektakip.app.db.Milestone
 import com.bebektakip.app.photo.PhotoPicker
 import com.bebektakip.app.photo.PhotoSource
 import kotlinx.coroutines.launch
 import kotlinx.datetime.LocalDate
 
-private val PRESET_MILESTONES = listOf(
-    "😊 İlk gülümseme",
-    "🔄 İlk dönme",
-    "🪑 İlk oturma",
-    "🦷 İlk diş",
-    "🥣 İlk ek gıda",
-    "🐾 İlk adım",
-    "🗣 İlk kelime",
-    "🎂 İlk yaş günü",
-)
+private val TILE_TINTS = listOf(Color(0xFFD9D2C3), Color(0xFFC9D6CE), Color(0xFFD7CCD6), Color(0xFFC5D0DB), Color(0xFFD5D1C2))
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+private fun memoryKind(m: Milestone): String = when {
+    m.note?.startsWith("[Aylık]") == true -> "Aylık"
+    m.note?.startsWith("[Gündelik]") == true -> "Gündelik"
+    else -> "İlk kez"
+}
+
+private fun memoryNote(m: Milestone): String? = m.note?.removePrefix("[Aylık]")?.removePrefix("[Gündelik]")?.trim()?.ifBlank { null }
+
 @Composable
-fun MemoriesScreen(repo: Repository, picker: PhotoPicker, modifier: Modifier = Modifier) {
+fun MemoriesScreen(
+    repo: Repository,
+    picker: PhotoPicker,
+    modifier: Modifier = Modifier,
+    onBack: () -> Unit = {},
+    birthDate: String? = null,
+) {
+    val c = LocalBebekColors.current
     val scope = rememberCoroutineScope()
-    val milestones by repo.milestones().collectAsState(initial = emptyList())
-    var showSheet by remember { mutableStateOf(false) }
+    val all by repo.milestones().collectAsState(initial = emptyList())
     var filter by remember { mutableStateOf("Tümü") }
-    val visibleMilestones = if (filter == "İlkler") milestones.filter { it.title.contains("ilk", ignoreCase = true) } else milestones
-
-    Box(modifier.fillMaxSize()) {
-        LazyColumn(
-            Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(bottom = 88.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            item {
-                Box(
-                    Modifier
-                        .fillMaxWidth()
-                        .background(HeaderGradient)
-                ) {
-                    Column(Modifier.padding(horizontal = 20.dp, vertical = 24.dp)) {
-                        Text(
-                            "Anı Defteri",
-                            style = MaterialTheme.typography.headlineSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = Color.White
-                        )
-                        Spacer(Modifier.height(4.dp))
-                        Text(
-                            "İlk gülümseme, ilk diş, ilk adım... Hepsi burada birikir.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = Color.White.copy(alpha = 0.85f)
-                        )
-                    }
-                }
-            }
-
-            item {
-                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf("Tümü", "İlkler", "Aylık").forEach { option ->
-                        OutlinedButton(onClick = { filter = option }, modifier = Modifier.weight(1f)) {
-                            Text(option, fontWeight = if (filter == option) FontWeight.Bold else FontWeight.Normal)
-                        }
-                    }
-                }
-            }
-
-            if (milestones.isEmpty()) {
-                item {
-                    EmptyState(
-                        icon = LineIcons.Plus,
-                        title = "İlk anınızı saklayın",
-                        message = "İlk gülümseme, diş veya adım… Sağ alttaki + düğmesiyle fotoğraflı bir anı ekleyin.",
-                        modifier = Modifier.padding(horizontal = 16.dp),
-                    )
-                }
-            }
-
-            items(visibleMilestones, key = { it.id }) { m ->
-                Card(
-                    Modifier.padding(horizontal = 16.dp).fillMaxWidth(),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
-                    shape = RoundedCornerShape(20.dp)
-                ) {
-                    Column {
-                        m.photoPath?.let { path ->
-                            AsyncImage(
-                                model = "file://$path",
-                                contentDescription = m.title,
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(190.dp)
-                                    .clip(
-                                        RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)
-                                    )
-                            )
-                        }
-                        Row(
-                            Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column(Modifier.weight(1f)) {
-                                Text(
-                                    m.title,
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Bold
-                                )
-                                val note = m.note
-                                Text(
-                                    if (note.isNullOrBlank()) m.date else "${m.date} · $note",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                            IconButton(onClick = { scope.launch { repo.deleteMilestone(m.id) } }) {
-                                Icon(
-                                    LineIcons.Trash,
-                                    contentDescription = "Sil",
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        FloatingActionButton(
-            onClick = { showSheet = true },
-            modifier = Modifier.align(Alignment.BottomEnd).padding(20.dp),
-            containerColor = MaterialTheme.colorScheme.primary,
-            contentColor = Color.White
-        ) {
-            Icon(LineIcons.Plus, contentDescription = "Anı ekle")
-        }
+    var adding by remember { mutableStateOf(false) }
+    var deleting by remember { mutableStateOf<Milestone?>(null) }
+    val birth = birthDate?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+    val shown = when (filter) {
+        "İlkler" -> all.filter { memoryKind(it) == "İlk kez" }
+        "Aylık" -> all.filter { memoryKind(it) == "Aylık" }
+        else -> all
     }
 
-    if (showSheet) {
-        var title by remember { mutableStateOf("") }
-        var date by remember { mutableStateOf(Repository.today().toString()) }
-        var note by remember { mutableStateOf("") }
-        var photoPath by remember { mutableStateOf<String?>(null) }
-
-        ModalBottomSheet(
-            onDismissRequest = { showSheet = false },
-            containerColor = MaterialTheme.colorScheme.surface,
-            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
-        ) {
-            Column(
-                Modifier.fillMaxWidth().padding(horizontal = 20.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(
-                        Modifier.size(52.dp).clip(CircleShape).background(BebekColors.FeedBg),
-                        contentAlignment = Alignment.Center
-                    ) { Icon(LineIcons.Plus, contentDescription = null, tint = BebekColors.FeedFg) }
-                    Spacer(Modifier.size(12.dp))
-                    Text(
-                        "Yeni anı",
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    PRESET_MILESTONES.forEach { preset ->
-                        val selected = title == preset
-                        Box(
-                            Modifier
-                                .clip(RoundedCornerShape(50))
-                                .background(if (selected) BebekColors.FeedFg else BebekColors.FeedBg)
-                                .clickable { title = preset }
-                                .padding(horizontal = 12.dp, vertical = 8.dp)
-                        ) {
-                            Text(
-                                preset,
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                color = if (selected) Color.White else BebekColors.FeedFg
-                            )
-                        }
-                    }
-                }
-
-                OutlinedTextField(
-                    value = title,
-                    onValueChange = { title = it },
-                    label = { Text("Başlık") },
-                    singleLine = true,
-                    shape = MaterialTheme.shapes.medium,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    OutlinedTextField(
-                        value = date,
-                        onValueChange = { date = it },
-                        label = { Text("Tarih") },
-                        singleLine = true,
-                        shape = MaterialTheme.shapes.medium,
-                        modifier = Modifier.weight(1f)
-                    )
-                    OutlinedTextField(
-                        value = note,
-                        onValueChange = { note = it },
-                        label = { Text("Not") },
-                        singleLine = true,
-                        shape = MaterialTheme.shapes.medium,
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-
-                photoPath?.let { path ->
-                    AsyncImage(
-                        model = "file://$path",
-                        contentDescription = "Seçilen fotoğraf",
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(140.dp)
-                            .clip(RoundedCornerShape(16.dp))
-                    )
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    OutlinedButton(
-                        onClick = {
-                            picker.pick(PhotoSource.CAMERA) { path ->
-                                if (path != null) photoPath = path
-                            }
-                        },
-                        modifier = Modifier.weight(1f),
-                        shape = MaterialTheme.shapes.medium
-                    ) { Text("Kamera") }
-                    OutlinedButton(
-                        onClick = {
-                            picker.pick(PhotoSource.GALLERY) { path ->
-                                if (path != null) photoPath = path
-                            }
-                        },
-                        modifier = Modifier.weight(1f),
-                        shape = MaterialTheme.shapes.medium
-                    ) { Text("Galeri") }
-                }
-                if (photoPath != null) {
-                    Text(
-                        "Fotoğraf eklendi ✓ · değiştirmek için tekrar seç",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = BebekColors.Success
-                    )
-                }
-
-                Button(
-                    onClick = {
-                        val d = runCatching { LocalDate.parse(date.trim()) }.getOrNull()
-                        if (title.isNotBlank() && d != null) {
-                            scope.launch {
-                                repo.addMilestone(
-                                    title.trim(),
-                                    d.toString(),
-                                    note.ifBlank { null },
-                                    photoPath
-                                )
-                                showSheet = false
-                            }
-                        }
-                    },
-                    modifier = Modifier.fillMaxWidth().height(52.dp),
-                    shape = MaterialTheme.shapes.large,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.primary,
-                        contentColor = Color.White
-                    )
-                ) {
-                    Text(
-                        "💖 Kaydet",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-                Spacer(Modifier.height(20.dp))
+    DetailPage("Anılar", onBack, modifier, subtitle = "${all.size} anı", action = "Ekle", onAction = { adding = true }) {
+        Row(Modifier.padding(20.dp)) { ChoiceRow(listOf("Tümü", "İlkler", "Aylık"), filter, height = 40) { filter = it } }
+        if (all.isEmpty()) {
+            Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                BebekIcon(BebekIcons.Image, null, size = 28.dp, tint = c.textMuted)
+                Text("İlk anınızı saklayın", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong, modifier = Modifier.padding(top = 12.dp))
+                Text("İlk gülümseme, diş veya adım… Ekle'ye dokunarak fotoğraflı bir anı ekleyin.", fontSize = 14.sp, color = c.textMuted, modifier = Modifier.padding(top = 4.dp))
             }
         }
+        // Group by baby's age in months
+        val groups = shown.groupBy { m ->
+            val d = runCatching { LocalDate.parse(m.date) }.getOrNull()
+            if (birth != null && d != null) {
+                val months = (d.year - birth.year) * 12 + (d.monthNumber - birth.monthNumber) - if (d.dayOfMonth < birth.dayOfMonth) 1 else 0
+                "${months.coerceAtLeast(0)}. ay"
+            } else d?.let { "${it.year}" } ?: ""
+        }
+        groups.forEach { (label, items) ->
+            Text(label, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong, modifier = Modifier.padding(start = 20.dp, bottom = 8.dp))
+            Column(Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                items.chunked(3).forEach { row ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        row.forEach { m ->
+                            Box(
+                                Modifier.weight(1f).aspectRatio(1f).clip(RoundedCornerShape(4.dp))
+                                    .background(TILE_TINTS[(m.id % TILE_TINTS.size).toInt()])
+                                    .clickable { deleting = m },
+                            ) {
+                                m.photoPath?.let { AsyncImage("file://$it", m.title, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
+                                Text(
+                                    m.title, fontSize = 11.sp, color = Color(0xFF202522), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.align(Alignment.BottomStart).padding(6.dp),
+                                )
+                            }
+                        }
+                        repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
+                    }
+                }
+            }
+            Spacer(Modifier.height(16.dp))
+        }
+        val firsts = all.filter { memoryKind(it) == "İlk kez" }
+        if (firsts.isNotEmpty() && filter != "Aylık") {
+            Text("İlkler", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong, modifier = Modifier.padding(start = 20.dp, top = 8.dp, bottom = 4.dp))
+            RowDivider()
+            firsts.forEach { m ->
+                val d = runCatching { LocalDate.parse(m.date) }.getOrNull()
+                ListRow(m.title, memoryNote(m), icon = BebekIcons.Heart, trailing = d?.let { trShortDate(it) }, onClick = { deleting = m })
+            }
+        }
+        FootNote("Fotoğraflar cihazda saklanır; yedeğe dahil etmek isteğe bağlıdır.")
     }
+
+    if (adding) AddMemorySheet(picker, onDismiss = { adding = false }) { title, date, kind, note, photo ->
+        val tagged = when (kind) { "Aylık" -> "[Aylık] $note"; "Gündelik" -> "[Gündelik] $note"; else -> note }.trim().ifBlank { null }
+        scope.launch { repo.addMilestone(title, date.toString(), tagged, photo); adding = false }
+    }
+    deleting?.let { m ->
+        AlertDialog(
+            onDismissRequest = { deleting = null },
+            containerColor = c.surface,
+            title = { Text(m.title, color = c.textStrong) },
+            text = { Text(listOfNotNull(runCatching { LocalDate.parse(m.date) }.getOrNull()?.let { "${trLongDate(it)} ${it.year}" }, memoryNote(m)).joinToString("\n"), color = c.textMuted) },
+            confirmButton = { TextButton(onClick = { deleting = null }) { Text("Kapat", color = c.action) } },
+            dismissButton = { TextButton(onClick = { scope.launch { repo.deleteMilestone(m.id) }; deleting = null }) { Text("Anıyı sil", color = c.error) } },
+        )
+    }
+}
+
+@Composable
+private fun AddMemorySheet(
+    picker: PhotoPicker,
+    onDismiss: () -> Unit,
+    onSave: (String, LocalDate, String, String, String?) -> Unit,
+) {
+    val c = LocalBebekColors.current
+    var title by remember { mutableStateOf("") }
+    var date by remember { mutableStateOf(Repository.today()) }
+    var kind by remember { mutableStateOf("İlk kez") }
+    var note by remember { mutableStateOf("") }
+    var photo by remember { mutableStateOf<String?>(null) }
+    var picking by remember { mutableStateOf(false) }
+    DesignSheet("Anı ekle", onDismiss) {
+        Box(
+            Modifier.padding(top = 16.dp).fillMaxWidth().height(140.dp).clip(RoundedCornerShape(10.dp)).background(Color(0xFFD7CCD6))
+                .clickable { picker.pick(PhotoSource.GALLERY) { if (it != null) photo = it } },
+        ) {
+            photo?.let { AsyncImage("file://$it", null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
+            Text(
+                if (photo == null) "Fotoğraf seç" else "Değiştir", fontSize = 12.sp, color = Color.White,
+                modifier = Modifier.align(Alignment.BottomEnd).padding(8.dp).clip(RoundedCornerShape(4.dp)).background(Color(0x99000000)).padding(horizontal = 8.dp, vertical = 4.dp),
+            )
+        }
+        FieldLabel("Başlık")
+        DesignInput(title, { title = it }, "Örn. İlk kahkaha", focused = true)
+        FieldLabel("Tarih")
+        TimeField(if (date == Repository.today()) "Bugün · ${trShortDate(date)}" else "${trLongDate(date)} ${date.year}") { picking = true }
+        FieldLabel("Tür")
+        ChoiceRow(listOf("İlk kez", "Gündelik", "Aylık"), kind) { kind = it }
+        FieldLabel("Not")
+        DesignInput(note, { note = it }, "Not (isteğe bağlı)")
+        PrimaryAction("Anıyı kaydet", enabled = title.isNotBlank()) { onSave(title.trim(), date, kind, note, photo) }
+    }
+    if (picking) PastDatePicker(date, { picking = false }) { date = it }
 }
