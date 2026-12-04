@@ -56,6 +56,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -196,6 +198,7 @@ fun TodayDayScreen(
     var wakeResult by remember { mutableStateOf<WakeWindowResult?>(null) }
     var wakeOffset by remember { mutableStateOf(0) }
     var explainWake by remember { mutableStateOf(false) }
+    var switchingBaby by remember { mutableStateOf(false) }
     val ageMonths = runCatching { LocalDate.parse(baby.birthDate).monthsUntil(today) }.getOrDefault(0)
 
     suspend fun loadWakeWindow(): WakeWindowResult? {
@@ -302,7 +305,7 @@ fun TodayDayScreen(
             Modifier.fillMaxSize(),
             contentPadding = PaddingValues(bottom = if (selectedAnalysis) 16.dp else 88.dp),
         ) {
-            item { DayTopBar(baby, today, onOpenProfile) }
+            item { DayTopBar(baby, today) { switchingBaby = true } }
             val emptyDay = events.isEmpty() && sleepingEvent == null && nursing == null && !selectedAnalysis
             if (!emptyDay) item { DaySegmented(selectedAnalysis) { selectedAnalysis = it } }
 
@@ -316,7 +319,7 @@ fun TodayDayScreen(
                     )
                 }
             } else if (selectedAnalysis) {
-                item { WeekStatsSection(repo) }
+                item { AnalysisSection(repo) }
             } else {
                 if (sleepingEvent != null) {
                     item {
@@ -375,7 +378,7 @@ fun TodayDayScreen(
 
                 item { DayRecentAndNext(events.firstOrNull { it.id != sleepingEvent?.id }, sleepingEvent != null) }
                 item { DayMetrics(events, sleepingEvent, now) }
-                item { DayActivityRail(events, now) }
+                item { DayActivityRail(events, now) { editEvent = it } }
                 item {
                     Text("Son kayıtlar", fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = DayInk, modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
                 }
@@ -427,6 +430,9 @@ fun TodayDayScreen(
                 modifier = Modifier.align(Alignment.BottomCenter),
             )
         }
+        if (switchingBaby) BabySwitcherSheet(repo, baby, sleepingEvent?.let { e ->
+            runCatching { LocalDateTime.parse(e.at) }.getOrNull()?.let { "uyuyor ${dayTimer(daySecondsBetween(it, now)).substringBeforeLast(':')}" }
+        }, onDismiss = { switchingBaby = false }, onManage = { switchingBaby = false; onOpenProfile() })
         if (explainWake) wakeResult?.let { r ->
             WakeWindowExplainSheet(r, baby.name, ageMonths, wakeOffset, onOffset = { off ->
                 scope.launch {
@@ -756,7 +762,8 @@ private fun Modifier.border(top: androidx.compose.ui.unit.Dp = 0.dp, bottom: and
     this.then(Modifier.background(color).padding(start = start, top = top, end = end, bottom = bottom).background(DayBackground))
 
 @Composable
-private fun DayActivityRail(events: List<Event>, now: LocalDateTime) {
+private fun DayActivityRail(events: List<Event>, now: LocalDateTime, onEdit: (Event) -> Unit = {}) {
+    var picked by remember { mutableStateOf<Event?>(null) }
     val dDayDiaper = DayDiaper
     val dDayFeed = DayFeed
     val dDayHealth = DayHealth
@@ -775,7 +782,19 @@ private fun DayActivityRail(events: List<Event>, now: LocalDateTime) {
                     Box(Modifier.height(28.dp), contentAlignment = Alignment.CenterStart) { Text(label, fontSize = 12.sp, fontWeight = FontWeight.Medium, color = DayMuted) }
                 }
             }
-            Canvas(Modifier.weight(1f).height(112.dp).semantics { contentDescription = "Bugünün uyku, beslenme, bez ve sağlık kayıtlarını gösteren 24 saatlik gün şeridi" }) {
+            Canvas(Modifier.weight(1f).height(112.dp).pointerInput(events) {
+                detectTapGestures { tap ->
+                    val row = (tap.y / 28.dp.toPx()).toInt()
+                    val types = when (row) { 0 -> setOf("SLEEP"); 1 -> setOf("NURSE", "PUMP", "FEED", "FOOD"); 2 -> setOf("DIAPER"); else -> setOf("TEMP", "MED", "SYMPTOM") }
+                    val minute = (tap.x / size.width * 1440).toInt()
+                    picked = events.filter { it.type in types }.mapNotNull { e ->
+                        val st = dayMinute(e.at) ?: return@mapNotNull null
+                        val end = if (e.type == "SLEEP") st + (if (e.detail == null) (daySecondsBetween(LocalDateTime.parse(e.at), now) / 60).toInt() else parseMinutes(e.detail)) else st
+                        val dist = if (minute in st..end) 0 else minOf(kotlin.math.abs(minute - st), kotlin.math.abs(minute - end))
+                        (e to dist).takeIf { dist <= 45 }
+                    }.minByOrNull { it.second }?.first
+                }
+            }.semantics { contentDescription = "Bugünün uyku, beslenme, bez ve sağlık kayıtlarını gösteren 24 saatlik gün şeridi" }) {
                 val rowHeight = 28.dp.toPx()
                 val d = 1.dp.toPx()
                 fun x(minute: Int) = minute.coerceIn(0, 1440) / 1440f * size.width
@@ -820,6 +839,33 @@ private fun DayActivityRail(events: List<Event>, now: LocalDateTime) {
         }
         Row(Modifier.padding(start = 60.dp, top = 4.dp).fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             listOf("00", "06", "12", "18", "24").forEach { Text(it, fontSize = 12.sp, color = DayMuted) }
+        }
+        picked?.let { e ->
+            val st = dayMinute(e.at) ?: 0
+            val dur = if (e.type == "SLEEP") (if (e.detail == null) (daySecondsBetween(LocalDateTime.parse(e.at), now) / 60).toInt() else parseMinutes(e.detail)) else 0
+            fun hm(m: Int) = "${(m / 60 % 24).toString().padStart(2, '0')}:${(m % 60).toString().padStart(2, '0')}"
+            val style = dayEventStyle(e.type)
+            val label = if (e.type == "SLEEP") (if (st >= 20 * 60 || st < 6 * 60) "GECE UYKUSU" else "GÜNDÜZ UYKUSU") else style.label.uppercase()
+            Column(
+                Modifier.padding(top = 10.dp).fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(DaySurface)
+                    .border(1.dp, DayOutline, RoundedCornerShape(12.dp)).padding(16.dp),
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(style.icon, null, tint = style.color, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(label, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.6.sp, color = style.color)
+                }
+                Text(if (dur > 0) "${hm(st)} – ${hm(st + dur)}" else hm(st), fontSize = 22.sp, fontWeight = FontWeight.SemiBold, color = DayInk, modifier = Modifier.padding(top = 6.dp))
+                Text(if (e.type == "SLEEP") (if (e.detail == null) "Sürüyor · ${formatMinutes(dur)}" else formatMinutes(dur)) else e.detail ?: style.label,
+                    fontSize = 14.sp, color = DayMuted, modifier = Modifier.padding(top = 2.dp))
+                Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Düzenle", fontSize = 15.sp, fontWeight = FontWeight.Medium, color = DayInk,
+                        modifier = Modifier.clip(RoundedCornerShape(8.dp)).border(1.dp, DayOutline, RoundedCornerShape(8.dp))
+                            .clickable { picked = null; onEdit(e) }.padding(horizontal = 16.dp, vertical = 10.dp))
+                    Spacer(Modifier.width(16.dp))
+                    Text("Kapat", fontSize = 15.sp, fontWeight = FontWeight.Medium, color = DayTeal, modifier = Modifier.clickable { picked = null }.padding(10.dp))
+                }
+            }
         }
         Text("Dolu çubuk: uyku · çizgili: süren uyku · nokta: emzirme · kare: formül · üçgen: bez. Dikey çizgi şimdiki saat (${dayTimeFromDate(now)}).", fontSize = 13.sp, lineHeight = 19.sp, color = DayMuted, modifier = Modifier.padding(top = 8.dp))
     }

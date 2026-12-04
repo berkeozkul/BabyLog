@@ -586,14 +586,30 @@ fun EditEventSheet(
     val style = eventStyle(event.type)
     val at = runCatching { LocalDateTime.parse(event.at) }.getOrNull()
     val dayLabel = if (at?.date == Repository.today()) "Bugün" else at?.date?.let { trShortDate(it) } ?: ""
+    val isNurse = event.type == "NURSE"
+    val isSleep = event.type == "SLEEP" && event.detail != null
+    val durMin = if (isSleep) parseMinutes(event.detail) else 0
+    fun minOf(re: String) = Regex(re).find(event.detail.orEmpty())?.groupValues?.get(1)?.toIntOrNull() ?: 0
+    var left by remember { mutableStateOf(if (isNurse) minOf("""Sol\s*(\d+)""") else 0) }
+    var right by remember { mutableStateOf(if (isNurse) minOf("""Sağ\s*(\d+)""") else 0) }
+    fun hm(total: Int) = "${(total / 60 % 24).toString().padStart(2, '0')}:${(total % 60).toString().padStart(2, '0')}"
+    val startMin = at?.let { it.hour * 60 + it.minute } ?: 0
     var time by remember { mutableStateOf(at?.let(::sheetTime) ?: "") }
-    var detail by remember { mutableStateOf(event.detail ?: "") }
+    var endTime by remember { mutableStateOf(hm(startMin + if (isNurse) left + right else durMin)) }
+    val nurseNote = if (isNurse) event.detail.orEmpty().split("·").map { it.trim() }
+        .filter { p -> !p.contains("Sol") && !p.contains("Sağ") && !Regex("""^\d+\s*dk$""").matches(p) }.joinToString(" · ") else ""
+    var detail by remember { mutableStateOf(if (isNurse) nurseNote else if (isSleep) "" else event.detail ?: "") }
     var error by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
+    fun parse(t: String): Int? {
+        val m = Regex("""^(\d{1,2}):(\d{2})$""").find(t.trim()) ?: return null
+        val h = m.groupValues[1].toInt(); val mi = m.groupValues[2].toInt()
+        return if (h in 0..23 && mi in 0..59) h * 60 + mi else null
+    }
 
     if (confirmDelete) {
         DeleteConfirmDialog(
-            summary = listOfNotNull(style.label, at?.let(::sheetTime), event.detail).joinToString(" · "),
+            summary = listOfNotNull(style.label, at?.let { if (isNurse || isSleep) "${sheetTime(it)}–$endTime" else sheetTime(it) }, event.detail).joinToString(" · "),
             onCancel = { confirmDelete = false },
             onConfirm = onDelete,
         )
@@ -609,11 +625,27 @@ fun EditEventSheet(
             Spacer(Modifier.width(8.dp))
             Text(style.label, fontSize = 15.sp, color = c.textStrong)
         }
-        FieldLabel("Saat")
-        DesignInput(time, { time = it; error = false }, "SS:DD", focused = true)
+        if (isNurse || isSleep) {
+            FieldLabel("Başlangıç – bitiş")
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Box(Modifier.weight(1f)) { DesignInput(time, { time = it; error = false }, "SS:DD", focused = true) }
+                Box(Modifier.weight(1f)) { DesignInput(endTime, { endTime = it; error = false }, "SS:DD") }
+            }
+        } else {
+            FieldLabel("Saat")
+            DesignInput(time, { time = it; error = false }, "SS:DD", focused = true)
+        }
         if (error) Text("Saati 13:20 biçiminde yazın.", fontSize = 13.sp, color = c.error, modifier = Modifier.padding(top = 4.dp))
-        FieldLabel("Not")
-        DesignInput(detail, { detail = it }, "Detay veya not")
+        if (isNurse) {
+            FieldLabel("Sol")
+            Stepper("$left", "dk", { left = (left - 1).coerceAtLeast(0) }, { left += 1 })
+            FieldLabel("Sağ")
+            Stepper("$right", "dk", { right = (right - 1).coerceAtLeast(0) }, { right += 1 })
+        }
+        if (!isSleep) {
+            FieldLabel("Not")
+            DesignInput(detail, { detail = it }, "Detay veya not")
+        }
         Box(Modifier.fillMaxWidth().padding(top = 20.dp).height(1.dp).background(c.border))
         Row(
             Modifier.padding(top = 8.dp).height(44.dp).clickable { confirmDelete = true },
@@ -624,11 +656,17 @@ fun EditEventSheet(
             Text("Kaydı sil", fontSize = 15.sp, color = c.error, fontWeight = FontWeight.Medium)
         }
         CancelSaveRow("Değişiklikleri kaydet", onDismiss) {
-            val m = Regex("""^(\d{1,2}):(\d{2})$""").find(time.trim())
-            val h = m?.groupValues?.get(1)?.toIntOrNull()
-            val mi = m?.groupValues?.get(2)?.toIntOrNull()
-            if (h == null || mi == null || h !in 0..23 || mi !in 0..59) error = true
-            else onSave(event.at.take(10) + "T${h.toString().padStart(2, '0')}:${mi.toString().padStart(2, '0')}:00", detail.ifBlank { null })
+            val st = parse(time)
+            val en = if (isNurse || isSleep) parse(endTime) else st
+            if (st == null || en == null) { error = true; return@CancelSaveRow }
+            val atIso = event.at.take(10) + "T${hm(st)}:00"
+            val newDetail = when {
+                isSleep -> formatMinutes(((en - st + 1440) % 1440).coerceAtLeast(1))
+                isNurse -> (listOfNotNull(left.takeIf { it > 0 }?.let { "Sol $it dk" }, right.takeIf { it > 0 }?.let { "Sağ $it dk" }) +
+                    listOfNotNull(detail.trim().ifBlank { null })).joinToString(" · ").ifBlank { null }
+                else -> detail.ifBlank { null }
+            }
+            onSave(atIso, newDetail)
         }
     }
 }

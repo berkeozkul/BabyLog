@@ -64,7 +64,7 @@ fun FamilySyncScreen(repo: Repository, backupIo: BackupIo, modifier: Modifier = 
     val c = LocalBebekColors.current
     val controller = remember(repo) { FamilySyncController(repo) }
     val scope = rememberCoroutineScope()
-    val babies by repo.babies().collectAsState(initial = emptyList())
+    val babies by remember(repo) { repo.babies() }.collectAsState(initial = emptyList())
     val babyNames = babies.joinToString(" ve ") { it.name }
     var connectedCode by remember { mutableStateOf<String?>(null) }
     var info by remember { mutableStateOf<FamilyInfo?>(null) }
