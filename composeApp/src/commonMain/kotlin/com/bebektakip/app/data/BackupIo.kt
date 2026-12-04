@@ -4,5 +4,6 @@ package com.bebektakip.app.data
 expect class BackupIo {
     fun shareBackup(fileName: String, content: String)
     fun shareText(fileName: String, content: String, mimeType: String)
+    fun shareMessage(text: String)
     fun pickBackup(onContent: (String?) -> Unit)
 }

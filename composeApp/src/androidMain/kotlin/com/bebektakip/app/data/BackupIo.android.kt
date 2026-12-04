@@ -44,6 +44,13 @@ actual class BackupIo(private val activity: ComponentActivity) {
         }
     }
 
+    actual fun shareMessage(text: String) {
+        runCatching {
+            val intent = Intent(Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(Intent.EXTRA_TEXT, text) }
+            activity.startActivity(Intent.createChooser(intent, "Paylaş"))
+        }
+    }
+
     actual fun pickBackup(onContent: (String?) -> Unit) {
         callback = onContent
         runCatching {

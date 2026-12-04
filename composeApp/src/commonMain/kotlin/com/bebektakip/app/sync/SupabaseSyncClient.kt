@@ -9,6 +9,7 @@ import io.ktor.client.request.post
 import io.ktor.client.request.setBody
 import io.ktor.http.ContentType
 import io.ktor.http.contentType
+import io.ktor.http.isSuccess
 import io.ktor.serialization.kotlinx.json.json
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -51,13 +52,37 @@ class SupabaseSyncClient(
         return session.accessToken
     }
 
-    suspend fun createFamily(): String = rpc("create_family", JsonObject(emptyMap()))
-        .jsonPrimitive.content
-
-    suspend fun joinFamily(code: String): String = rpc(
-        "join_family",
-        buildJsonObject { put("invite_code", JsonPrimitive(normalizeInviteCode(code))) }
+    suspend fun createFamily(displayName: String, babyNames: String): String = rpc(
+        "create_family",
+        buildJsonObject { put("display_name", JsonPrimitive(displayName)); put("baby_names", JsonPrimitive(babyNames)) },
     ).jsonPrimitive.content
+
+    suspend fun previewInvite(code: String): InvitePreview {
+        val o = rpc("preview_invite", buildJsonObject { put("invite_code", JsonPrimitive(normalizeInviteCode(code))) }).jsonObject
+        return InvitePreview(o["inviter"]?.jsonPrimitive?.content.orEmpty(), o["babies"]?.jsonPrimitive?.content.orEmpty())
+    }
+
+    suspend fun joinFamily(code: String, displayName: String = ""): String = rpc(
+        "join_family",
+        buildJsonObject { put("invite_code", JsonPrimitive(normalizeInviteCode(code))); put("display_name", JsonPrimitive(displayName)) },
+    ).jsonPrimitive.content
+
+    suspend fun newInviteCode(): String = rpc("new_invite_code", JsonObject(emptyMap())).jsonPrimitive.content
+
+    suspend fun familyInfo(): FamilyInfo {
+        val o = rpc("get_family_info", JsonObject(emptyMap())).jsonObject
+        val members = (o["members"] as? kotlinx.serialization.json.JsonArray).orEmpty().map { el ->
+            val m = el.jsonObject
+            FamilyMember(
+                m["name"]?.jsonPrimitive?.content.orEmpty(), m["role"]?.jsonPrimitive?.content.orEmpty(),
+                m["joined_at"]?.jsonPrimitive?.content.orEmpty(),
+                m["online"]?.jsonPrimitive?.content == "true", m["me"]?.jsonPrimitive?.content == "true",
+            )
+        }
+        return FamilyInfo(o["code"]?.jsonPrimitive?.content.orEmpty(), o["expires_at"]?.jsonPrimitive?.content.orEmpty(), members)
+    }
+
+    suspend fun leaveFamily() { rpc("leave_family", JsonObject(emptyMap())) }
 
     suspend fun fetchState(): RemoteFamilyState {
         val value = rpc("get_family_state", JsonObject(emptyMap())).jsonObject
@@ -80,5 +105,44 @@ class SupabaseSyncClient(
         header("Authorization", "Bearer ${requireNotNull(accessToken) { "Oturum açılmadı." }}")
         contentType(ContentType.Application.Json)
         setBody(body)
-    }.body<kotlinx.serialization.json.JsonElement>()
+    }.let { resp ->
+        if (!resp.status.isSuccess()) {
+            val msg = runCatching { resp.body<JsonObject>()["message"]?.jsonPrimitive?.content }.getOrNull().orEmpty()
+            throw FamilyException(FamilyError.from(msg, resp.status.value))
+        }
+        resp.body<kotlinx.serialization.json.JsonElement>()
+    }
+}
+
+data class InvitePreview(val inviter: String, val babies: String)
+data class FamilyMember(val name: String, val role: String, val joinedAt: String, val online: Boolean, val me: Boolean)
+data class FamilyInfo(val code: String, val expiresAt: String, val members: List<FamilyMember>)
+
+enum class FamilyError(val title: String, val message: String) {
+    INVALID("Kod bulunamadı", "Bu kod bulunamadı. Rakamları kontrol edin ya da yeni bir kod isteyin."),
+    EXPIRED("Süresi dolmuş kod", "Bu kodun süresi doldu. Aileyi oluşturan kişiden yeni bir kod isteyin."),
+    USED("Kullanılmış kod", "Bu kod başka biri tarafından kullanıldı. Kodlar tek kişiliktir."),
+    ALREADY("Zaten bu ailedesiniz", "Bu ailenin kayıtlarını zaten görüyorsunuz."),
+    OFFLINE("Bağlantı yok", "İnternete bağlanınca tekrar deneyin. Kod kaybolmaz."),
+    SERVER("Bir sorun oluştu", "Bir sorun oluştu, kayıtlarınız etkilenmedi. Birazdan tekrar deneyin.");
+
+    companion object {
+        fun from(msg: String, status: Int) = when {
+            "already_member" in msg -> ALREADY
+            "expired" in msg -> EXPIRED
+            msg.trim() == "used" -> USED
+            "invalid" in msg -> INVALID
+            else -> SERVER
+        }
+    }
+}
+
+class FamilyException(val error: FamilyError, val code: String = "FAM-${error.ordinal + 500}") : Exception(error.message)
+
+/** Maps any failure (network, server, parse) to a user-readable [FamilyError]. */
+fun Throwable.toFamilyError(): FamilyError = when (this) {
+    is FamilyException -> error
+    is io.ktor.client.plugins.HttpRequestTimeoutException -> FamilyError.OFFLINE
+    else -> if (this::class.simpleName.orEmpty().contains("IOException") || message.orEmpty().contains("resolve", true) ||
+        message.orEmpty().contains("connect", true) || message.orEmpty().contains("offline", true)) FamilyError.OFFLINE else FamilyError.SERVER
 }

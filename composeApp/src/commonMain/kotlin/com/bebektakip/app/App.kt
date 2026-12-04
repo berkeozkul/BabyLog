@@ -256,7 +256,7 @@ fun App(
 
                 Overlay.SOUNDS -> SoundsScreen(noisePlayer, mod, onBack = { overlay = Overlay.NONE })
 
-                Overlay.FAMILY_SYNC -> FamilySyncScreen(repo, mod, onBack = { overlay = Overlay.NONE })
+                Overlay.FAMILY_SYNC -> FamilySyncScreen(repo, backupIo, mod, onBack = { overlay = Overlay.NONE })
 
                 Overlay.NOTIFICATIONS -> NotificationSettingsScreen(repo, notifier, mod, onBack = { notificationRevision++; overlay = Overlay.NONE })
 

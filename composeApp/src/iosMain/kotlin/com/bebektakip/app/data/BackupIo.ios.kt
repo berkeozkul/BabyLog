@@ -41,6 +41,11 @@ actual class BackupIo {
         rootController()?.presentViewController(activityVc, animated = true, completion = null)
     }
 
+    actual fun shareMessage(text: String) {
+        val activityVc = UIActivityViewController(activityItems = listOf(text), applicationActivities = null)
+        rootController()?.presentViewController(activityVc, animated = true, completion = null)
+    }
+
     actual fun pickBackup(onContent: (String?) -> Unit) {
         val picker = UIDocumentPickerViewController(
             forOpeningContentTypes = listOf(
