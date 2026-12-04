@@ -307,6 +307,7 @@ fun TodayDayScreen(
         ) {
             item { DayTopBar(repo, baby, today) { switchingBaby = true } }
             val emptyDay = events.isEmpty() && sleepingEvent == null && nursing == null && !selectedAnalysis
+            item { NowPlayingBar(onOpen = onOpenSounds) }
             if (!emptyDay) item { DaySegmented(selectedAnalysis) { selectedAnalysis = it } }
 
             if (emptyDay) {

@@ -131,6 +131,7 @@ fun App(
     var overlay by remember { mutableStateOf(Overlay.NONE) }
     var notificationRevision by remember { mutableStateOf(0) }
     var onboardingDone by remember { mutableStateOf<Boolean?>(null) }
+    com.bebektakip.app.sound.NowPlaying.player = noisePlayer
     var startupRevision by remember { mutableStateOf(0) }
     var syncError by remember { mutableStateOf(false) }
     var themeMode by remember { mutableStateOf("light") }

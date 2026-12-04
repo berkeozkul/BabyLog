@@ -89,11 +89,7 @@ class NoiseService : Service() {
     }
 
     private fun buildNotification(type: NoiseType, timerMinutes: Int): Notification {
-        val label = when (type) {
-            NoiseType.WHITE -> "📻 Beyaz gürültü"
-            NoiseType.VACUUM -> "🧹 Süpürge sesi"
-            NoiseType.PINK -> "🌊 Pembe gürültü"
-        }
+        val label = type.label
         val stopIntent = PendingIntent.getService(
             this, 0,
             Intent(this, NoiseService::class.java).setAction(ACTION_STOP),
@@ -107,7 +103,7 @@ class NoiseService : Service() {
             )
             .setOngoing(true)
             .addAction(
-                Notification.Action.Builder(null, "⏹ Durdur", stopIntent).build()
+                Notification.Action.Builder(null, "Durdur", stopIntent).build()
             )
             .build()
     }
