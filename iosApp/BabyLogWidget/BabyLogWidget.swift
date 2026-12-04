@@ -1,5 +1,6 @@
 import WidgetKit
 import SwiftUI
+import ActivityKit
 
 struct BabyLogEntry: TimelineEntry {
     let date: Date
@@ -48,4 +49,99 @@ struct BabyLogWidget: Widget {
 }
 
 @main
-struct BabyLogWidgetBundle: WidgetBundle { var body: some Widget { BabyLogWidget() } }
+struct BabyLogWidgetBundle: WidgetBundle { var body: some Widget { BabyLogWidget(); BabyLiveActivity() } }
+
+// MARK: - Live Activity (kilit ekranı + Dynamic Island)
+// iosApp/iOSApp.swift içindekiyle birebir aynı olmalı.
+struct BabyActivityAttributes: ActivityAttributes {
+    public struct ContentState: Codable, Hashable {
+        var kind: String
+        var start: Date
+        var windowStart: String
+        var windowEnd: String
+        var side: String
+    }
+    var babyName: String
+}
+
+private let liveGreen = Color(red: 46/255, green: 111/255, blue: 104/255)
+private let liveSleep = Color(red: 0x6B/255, green: 0x7F/255, blue: 0xB8/255)
+private let liveNurse = Color(red: 0xC9/255, green: 0x7B/255, blue: 0x84/255)
+
+private extension BabyActivityAttributes.ContentState {
+    var title: String { kind == "SLEEP" ? "Uyuyor" : kind == "NURSE" ? "Emziriyor" : "Uyanık" }
+    var icon: String { kind == "SLEEP" ? "moon.fill" : kind == "NURSE" ? "heart.fill" : "sun.max.fill" }
+    var tint: Color { kind == "SLEEP" ? liveSleep : kind == "NURSE" ? liveNurse : liveGreen }
+    var subtitle: String {
+        switch kind {
+        case "AWAKE": return windowStart.isEmpty ? "" : "Uyku penceresi \(windowStart) – \(windowEnd)"
+        case "NURSE": return side.isEmpty ? "" : "\(side) taraf"
+        default: return "Uyku sürüyor"
+        }
+    }
+    var actionTitle: String { kind == "SLEEP" ? "Uyandı" : kind == "NURSE" ? "Bitir" : "Uyudu" }
+    var actionURL: URL { URL(string: kind == "SLEEP" ? "babylog://live/wake" : kind == "NURSE" ? "babylog://live/nurse_end" : "babylog://live/sleep")! }
+}
+
+private struct LiveActionButton: View {
+    let state: BabyActivityAttributes.ContentState
+    var body: some View {
+        Link(destination: state.actionURL) {
+            Text(state.actionTitle).font(.subheadline.bold()).foregroundStyle(.white)
+                .padding(.horizontal, 16).padding(.vertical, 8)
+                .background(state.tint, in: Capsule())
+        }
+    }
+}
+
+struct BabyLiveActivity: Widget {
+    var body: some WidgetConfiguration {
+        ActivityConfiguration(for: BabyActivityAttributes.self) { ctx in
+            let s = ctx.state
+            HStack(spacing: 12) {
+                Image(systemName: s.icon).font(.title2).foregroundStyle(s.tint)
+                    .frame(width: 44, height: 44).background(s.tint.opacity(0.15), in: Circle())
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("\(ctx.attributes.babyName) · \(s.title)").font(.subheadline.weight(.semibold))
+                    Text(timerInterval: s.start...Date.distantFuture, countsDown: false)
+                        .font(.title2.monospacedDigit().bold()).foregroundStyle(s.tint)
+                    if !s.subtitle.isEmpty { Text(s.subtitle).font(.caption).foregroundStyle(.secondary) }
+                }
+                Spacer()
+                LiveActionButton(state: s)
+            }
+            .padding(16)
+            .activityBackgroundTint(Color(red: 247/255, green: 245/255, blue: 240/255))
+            .activitySystemActionForegroundColor(liveGreen)
+        } dynamicIsland: { ctx in
+            let s = ctx.state
+            return DynamicIsland {
+                DynamicIslandExpandedRegion(.leading) {
+                    Label(s.title, systemImage: s.icon).font(.subheadline.bold()).foregroundStyle(s.tint)
+                }
+                DynamicIslandExpandedRegion(.trailing) {
+                    Text(timerInterval: s.start...Date.distantFuture, countsDown: false)
+                        .font(.title3.monospacedDigit().bold()).multilineTextAlignment(.trailing).frame(maxWidth: 90)
+                }
+                DynamicIslandExpandedRegion(.bottom) {
+                    HStack {
+                        VStack(alignment: .leading) {
+                            Text(ctx.attributes.babyName).font(.caption.bold())
+                            if !s.subtitle.isEmpty { Text(s.subtitle).font(.caption2).foregroundStyle(.secondary) }
+                        }
+                        Spacer()
+                        LiveActionButton(state: s)
+                    }
+                }
+            } compactLeading: {
+                Image(systemName: s.icon).foregroundStyle(s.tint)
+            } compactTrailing: {
+                Text(timerInterval: s.start...Date.distantFuture, countsDown: false)
+                    .monospacedDigit().frame(maxWidth: 48).foregroundStyle(s.tint)
+            } minimal: {
+                Image(systemName: s.icon).foregroundStyle(s.tint)
+            }
+            .widgetURL(URL(string: "babylog://open"))
+        }
+    }
+}

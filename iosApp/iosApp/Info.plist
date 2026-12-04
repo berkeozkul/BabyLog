@@ -26,6 +26,10 @@
 	<string>Bebeğinizin anılarına fotoğraf eklemek için kamera kullanılır.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Anılara fotoğraf eklemek için galeriye erişilir.</string>
+	<key>NSSupportsLiveActivities</key>
+	<true/>
+	<key>NSSupportsLiveActivitiesFrequentUpdates</key>
+	<false/>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>audio</string>

@@ -87,6 +87,9 @@ import com.bebektakip.app.notify.adjustForQuietHours
 import com.bebektakip.app.notify.notificationPreferences
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import com.bebektakip.app.live.DeepLinks
+import com.bebektakip.app.live.LiveState
+import com.bebektakip.app.live.LiveStatus
 import kotlinx.datetime.Clock
 import kotlinx.datetime.DatePeriod
 import kotlinx.datetime.LocalDate
@@ -297,6 +300,35 @@ fun TodayDayScreen(
             nursing = start to active.second
             nursingPausedAt = null
             scope.launch { repo.setSetting(DAY_NURSING_KEY, "$start|${active.second}") }
+        }
+    }
+
+    // Kilit ekranı / Dynamic Island / Android canlı bildirim
+    val awakeLive = sleepingEvent == null && nursing == null && wakeResult != null &&
+        minutesBetween(wakeResult!!.wakeAt, now) < 8 * 60
+    LaunchedEffect(sleepingEvent?.id, nursing, wakeResult, awakeLive, baby.name) {
+        fun ms(t: LocalDateTime) = t.toInstant(TimeZone.currentSystemDefault()).toEpochMilliseconds()
+        fun hm(t: LocalDateTime) = "${t.hour.toString().padStart(2, '0')}:${t.minute.toString().padStart(2, '0')}"
+        val state = when {
+            sleepingEvent != null -> runCatching { LocalDateTime.parse(sleepingEvent.at) }.getOrNull()
+                ?.let { LiveState(LiveState.Kind.SLEEP, baby.name, ms(it)) }
+            nursing != null -> LiveState(LiveState.Kind.NURSE, baby.name, ms(nursing!!.first), side = nursing!!.second)
+            awakeLive -> wakeResult!!.let {
+                LiveState(LiveState.Kind.AWAKE, baby.name, ms(it.wakeAt), hm(it.start), hm(it.end))
+            }
+            else -> null
+        }
+        runCatching { LiveStatus.update(state) }
+    }
+    val pendingLink = DeepLinks.pending
+    LaunchedEffect(pendingLink) {
+        val action = pendingLink ?: return@LaunchedEffect
+        DeepLinks.pending = null
+        when (action) {
+            "sleep" -> if (sleepingEvent == null) { repo.addEvent("SLEEP", null); notifier.cancel(NotifyIds.SLEEP_WINDOW) }
+            "wake" -> endSleep()
+            "nurse_end" -> endNursing()
+            else -> action.uppercase().takeIf { it in DAY_EVENT_TYPES }?.let { dialogFor = it }
         }
     }
 
