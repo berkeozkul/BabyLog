@@ -333,6 +333,7 @@ fun App(
                         darkMode = darkMode,
                         onOpenProfile = { overlay = Overlay.PROFILE },
                         onOpenAssistant = { overlay = Overlay.ASSISTANT },
+                        onOpenMemories = { overlay = Overlay.MEMORIES },
                     )
                     Tab.HEALTH -> HealthScreen(repo, baby!!, backupIo, mod)
                     Tab.MOM -> MomRedesignScreen(repo, baby!!, mod)

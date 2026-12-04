@@ -166,6 +166,7 @@ fun TodayDayScreen(
     modifier: Modifier = Modifier,
     onOpenProfile: () -> Unit = {},
     onOpenAssistant: () -> Unit = {},
+    onOpenMemories: () -> Unit = {},
 ) {
     val scope = rememberCoroutineScope()
     val today = Repository.today()
@@ -418,11 +419,17 @@ fun TodayDayScreen(
             )
             "NURSE" -> NurseSheet(
                 lastSide = lastNurseSide,
+                babyName = baby.name,
                 onDismiss = { dialogFor = null },
                 onStart = ::startNursing,
                 onSaveManual = { detail -> scope.launch { repo.addEvent("NURSE", detail); dialogFor = null } },
                 onSavePump = { detail -> scope.launch { repo.addEvent("PUMP", detail); dialogFor = null } },
             )
+            "GROWTH" -> GrowthBottomSheet(
+                onDismiss = { dialogFor = null },
+                onSave = { h, w -> scope.launch { repo.addGrowth(h, w); dialogFor = null } },
+            )
+            "MEMORY" -> { dialogFor = null; onOpenMemories() }
             "FOOD" -> FoodSheet(
                 recentFoods = recentFoods,
                 onDismiss = { dialogFor = null },
