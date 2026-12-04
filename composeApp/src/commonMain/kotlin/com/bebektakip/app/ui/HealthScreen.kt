@@ -95,6 +95,16 @@ private val HEALTH_PRIMARY_TABS = listOf(
 @Composable
 fun HealthScreen(repo: Repository, baby: Baby, backupIo: BackupIo, modifier: Modifier = Modifier) {
     var tab by remember { mutableStateOf(HealthTab.GENERAL) }
+    val back = { tab = HealthTab.GENERAL }
+    when (tab) {
+        HealthTab.VACCINES -> { VaccineCalendarPage(repo, baby, back, modifier); return }
+        HealthTab.ILLNESS -> { HealthRecordsPage(repo, back, modifier); return }
+        HealthTab.DOCTOR -> { DoctorPage(repo, back, modifier); return }
+        HealthTab.TEETH -> { TeethPage(repo, baby, back, modifier); return }
+        HealthTab.DEV -> { DevelopmentPage(repo, baby, back, modifier); return }
+        HealthTab.REPORT -> { DoctorReportPage(repo, baby, backupIo, back, modifier); return }
+        else -> Unit
+    }
 
     Column(modifier.fillMaxSize()) {
         Box(Modifier.fillMaxWidth().background(LocalBebekColors.current.background)) {
@@ -114,45 +124,14 @@ fun HealthScreen(repo: Repository, baby: Baby, backupIo: BackupIo, modifier: Mod
                     color = LocalBebekColors.current.textStrong,
                     modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
                 )
-                Spacer(Modifier.height(12.dp))
-                Row(
-                    Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 20.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    HEALTH_PRIMARY_TABS.forEach { t ->
-                        val selected = tab == t
-                        Box(
-                            Modifier
-                                .clip(RoundedCornerShape(20.dp))
-                                .background(
-                                    if (selected) LocalBebekColors.current.actionContainer else Color.Transparent
-                                )
-                                .border(1.dp, if (selected) LocalBebekColors.current.action else LocalBebekColors.current.border, RoundedCornerShape(20.dp))
-                                .clickable { tab = t }
-                                .padding(horizontal = 14.dp, vertical = 10.dp)
-                        ) {
-                            Text(
-                                t.title,
-                                fontSize = 14.sp,
-                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                color = if (selected) LocalBebekColors.current.textStrong else LocalBebekColors.current.textMuted,
-                            )
-                        }
-                    }
-                }
             }
         }
         Spacer(Modifier.height(20.dp))
 
         when (tab) {
             HealthTab.GENERAL -> HealthOverview(repo, baby, onNavigate = { tab = it })
-            HealthTab.VACCINES -> VaccineSection(repo, baby)
             HealthTab.CARE -> CareSection(repo, baby)
-            HealthTab.ILLNESS -> IllnessSection(repo)
-            HealthTab.DOCTOR -> DoctorSection(repo)
-            HealthTab.TEETH -> TeethSection(repo)
-            HealthTab.DEV -> DevSection(repo, baby)
-            HealthTab.REPORT -> ReportSection(repo, baby, backupIo)
+            else -> Unit
         }
     }
 }
