@@ -281,7 +281,7 @@ private fun NumPad(onDigit: (Char) -> Unit, onDelete: () -> Unit) {
 }
 
 @Composable
-private fun JoinFamilyPage(
+internal fun JoinFamilyPage(
     controller: FamilySyncController,
     displayName: String,
     babyNames: String,

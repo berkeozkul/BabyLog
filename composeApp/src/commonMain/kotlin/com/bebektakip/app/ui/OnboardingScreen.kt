@@ -79,10 +79,21 @@ fun OnboardingScreen(repo: Repository, onComplete: () -> Unit) {
     var darkAppearance by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var saving by remember { mutableStateOf(false) }
+    var joining by remember { mutableStateOf(false) }
+    val familyController = remember(repo) { com.bebektakip.app.sync.FamilySyncController(repo) }
+
+    if (joining) {
+        Box(Modifier.fillMaxSize().background(OnboardingBg)) {
+            JoinFamilyPage(familyController, "", "", onBack = { joining = false }, onJoined = {
+                scope.launch { repo.setSetting("onboarding_completed", "true"); onComplete() }
+            })
+        }
+        return
+    }
 
     Box(Modifier.fillMaxSize().background(OnboardingBg)) {
         when (page) {
-            0 -> OnboardingValue(onNext = { page = 1 }, onInvite = { page = 1 })
+            0 -> OnboardingValue(onNext = { page = 1 }, onInvite = { if (com.bebektakip.app.sync.SyncConfig.isConfigured) joining = true else page = 1 })
             1 -> OnboardingProfile(
                 name = name, onName = { name = it; error = null },
                 birthDate = birthDate, onBirthDate = { birthDate = it; error = null },
