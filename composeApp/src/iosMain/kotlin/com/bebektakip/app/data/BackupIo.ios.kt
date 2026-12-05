@@ -2,6 +2,10 @@ package com.bebektakip.app.data
 
 import platform.Foundation.NSData
 import kotlinx.cinterop.useContents
+import kotlinx.cinterop.usePinned
+import kotlinx.cinterop.addressOf
+import platform.Foundation.create
+import androidx.compose.ui.graphics.asSkiaBitmap
 import platform.UIKit.drawAtPoint
 import platform.UIKit.sizeWithAttributes
 import platform.Foundation.NSString
@@ -29,6 +33,15 @@ actual class BackupIo {
 
     actual fun shareBackup(fileName: String, content: String) {
         shareText(fileName, content, "application/json")
+    }
+
+    actual fun shareImage(fileName: String, image: androidx.compose.ui.graphics.ImageBitmap) {
+        val bytes = org.jetbrains.skia.Image.makeFromBitmap(image.asSkiaBitmap())
+            .encodeToData(org.jetbrains.skia.EncodedImageFormat.PNG)?.bytes ?: return
+        val data = bytes.usePinned { NSData.create(bytes = it.addressOf(0), length = bytes.size.toULong()) }
+        val ui = platform.UIKit.UIImage.imageWithData(data) ?: return
+        val activityVc = UIActivityViewController(activityItems = listOf(ui), applicationActivities = null)
+        rootController()?.presentViewController(activityVc, animated = true, completion = null)
     }
 
     actual fun sharePdf(fileName: String, doc: com.bebektakip.app.report.PdfDoc) {

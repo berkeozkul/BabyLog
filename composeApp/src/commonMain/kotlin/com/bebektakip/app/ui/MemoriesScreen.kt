@@ -39,6 +39,7 @@ import com.bebektakip.app.photo.PhotoPicker
 import com.bebektakip.app.photo.PhotoSource
 import kotlinx.coroutines.launch
 import kotlinx.datetime.LocalDate
+import kotlinx.datetime.minus
 
 private val TILE_TINTS = listOf(Color(0xFFD9D2C3), Color(0xFFC9D6CE), Color(0xFFD7CCD6), Color(0xFFC5D0DB), Color(0xFFD5D1C2))
 
@@ -57,6 +58,8 @@ fun MemoriesScreen(
     modifier: Modifier = Modifier,
     onBack: () -> Unit = {},
     birthDate: String? = null,
+    babyName: String = "",
+    backupIo: com.bebektakip.app.data.BackupIo? = null,
 ) {
     val c = LocalBebekColors.current
     val scope = rememberCoroutineScope()
@@ -65,6 +68,36 @@ fun MemoriesScreen(
     var adding by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf<Milestone?>(null) }
     val birth = birthDate?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+    var addingFirst by remember { mutableStateOf<String?>(null) }
+    var story by remember { mutableStateOf(false) }
+    val growth by repo.growth().collectAsState(initial = emptyList())
+    var sleeps by remember { mutableStateOf<List<com.bebektakip.app.db.Event>>(emptyList()) }
+    var monthPhoto by remember { mutableStateOf<String?>(null) }
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        sleeps = repo.eventsSince(Repository.today().minus(62, kotlinx.datetime.DateTimeUnit.DAY).toString()).filter { it.type == "SLEEP" }
+    }
+    val stats = birth?.let { monthlyStats(it, Repository.today(), growth, all, sleeps) }
+    androidx.compose.runtime.LaunchedEffect(stats?.months) {
+        stats?.let { st -> monthPhoto = repo.getSetting("monthly_photo_${st.months}")?.ifBlank { null } }
+    }
+    val savedMonthly = stats != null && all.any { it.note?.startsWith("[Aylık]") == true && it.date == stats.date.toString() }
+
+    if (addingFirst != null) AddFirstSheet(picker, addingFirst!!.ifEmpty { null }, onDismiss = { addingFirst = null }) { title, date, note, photo, tooth ->
+        scope.launch {
+            repo.addMilestone(title, date.toString(), note.ifBlank { null }, photo)
+            if (tooth) repo.setTooth("l_R0", true)
+            addingFirst = null
+        }
+    }
+    if (story && stats != null && backupIo != null) {
+        StoryPreviewPage(babyName, stats, monthPhoto, backupIo, onBack = { story = false }, modifier = modifier)
+        return
+    }
+    if (filter == "İlkler") {
+        FirstsPage(babyName, all, onBack = { filter = "Tümü" }, onAdd = { addingFirst = it ?: "" }, onOpen = { deleting = it }, modifier = modifier)
+        deleting?.let { m -> MemoryDialog(m, { deleting = null }) { scope.launch { repo.deleteMilestone(m.id) }; deleting = null } }
+        return
+    }
     val shown = when (filter) {
         "İlkler" -> all.filter { memoryKind(it) == "İlk kez" }
         "Aylık" -> all.filter { memoryKind(it) == "Aylık" }
@@ -73,6 +106,19 @@ fun MemoriesScreen(
 
     DetailPage("Anılar", onBack, modifier, subtitle = "${all.size} anı", action = "Ekle", onAction = { adding = true }) {
         Row(Modifier.padding(20.dp)) { ChoiceRow(listOf("Tümü", "İlkler", "Aylık"), filter, height = 40) { filter = it } }
+        if (filter == "Aylık" && stats != null) {
+            MonthlyCard(
+                babyName, stats, monthPhoto,
+                onPickPhoto = { picker.pick(PhotoSource.GALLERY) { p -> if (p != null) { monthPhoto = p; scope.launch { repo.setSetting("monthly_photo_${stats.months}", p) } } } },
+                onPreview = { story = true },
+                onSave = {
+                    if (!savedMonthly) scope.launch { repo.addMilestone("$babyName ${stats.months} aylık oldu", stats.date.toString(), "[Aylık]", monthPhoto) }
+                },
+                saved = savedMonthly,
+            )
+            if (stats.height == null) FootNote("Boy ölçümü bu ay girilmediyse ilgili kutu “Ölçüm yok” olarak görünür.")
+            Spacer(Modifier.height(16.dp))
+        }
         if (all.isEmpty()) {
             Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 BebekIcon(BebekIcons.Image, null, size = 28.dp, tint = c.textMuted)
@@ -128,16 +174,20 @@ fun MemoriesScreen(
         val tagged = when (kind) { "Aylık" -> "[Aylık] $note"; "Gündelik" -> "[Gündelik] $note"; else -> note }.trim().ifBlank { null }
         scope.launch { repo.addMilestone(title, date.toString(), tagged, photo); adding = false }
     }
-    deleting?.let { m ->
+    deleting?.let { m -> MemoryDialog(m, { deleting = null }) { scope.launch { repo.deleteMilestone(m.id) }; deleting = null } }
+}
+
+@Composable
+private fun MemoryDialog(m: Milestone, onClose: () -> Unit, onDelete: () -> Unit) {
+    val c = LocalBebekColors.current
         AlertDialog(
-            onDismissRequest = { deleting = null },
+            onDismissRequest = onClose,
             containerColor = c.surface,
             title = { Text(m.title, color = c.textStrong) },
             text = { Text(listOfNotNull(runCatching { LocalDate.parse(m.date) }.getOrNull()?.let { "${trLongDate(it)} ${it.year}" }, memoryNote(m)).joinToString("\n"), color = c.textMuted) },
-            confirmButton = { TextButton(onClick = { deleting = null }) { Text("Kapat", color = c.action) } },
-            dismissButton = { TextButton(onClick = { scope.launch { repo.deleteMilestone(m.id) }; deleting = null }) { Text("Anıyı sil", color = c.error) } },
+            confirmButton = { TextButton(onClick = onClose) { Text("Kapat", color = c.action) } },
+            dismissButton = { TextButton(onClick = onDelete) { Text("Anıyı sil", color = c.error) } },
         )
-    }
 }
 
 @Composable

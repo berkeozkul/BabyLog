@@ -267,7 +267,7 @@ fun App(
 
                 Overlay.ASSISTANT -> AssistantScreen(repo, baby!!, mod, onBack = { overlay = Overlay.NONE })
 
-                Overlay.MEMORIES -> MemoriesScreen(repo, photoPicker, mod, onBack = { overlay = Overlay.NONE }, birthDate = baby?.birthDate)
+                Overlay.MEMORIES -> MemoriesScreen(repo, photoPicker, mod, onBack = { overlay = Overlay.NONE }, birthDate = baby?.birthDate, babyName = baby?.name.orEmpty(), backupIo = backupIo)
 
                 Overlay.SOUNDS -> SoundsScreen(noisePlayer, mod, onBack = { overlay = Overlay.NONE })
 

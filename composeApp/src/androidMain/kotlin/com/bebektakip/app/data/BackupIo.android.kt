@@ -1,6 +1,7 @@
 package com.bebektakip.app.data
 
 import android.content.Intent
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.FileProvider
@@ -25,6 +26,21 @@ actual class BackupIo(private val activity: ComponentActivity) {
 
     actual fun shareBackup(fileName: String, content: String) {
         shareText(fileName, content, "application/json")
+    }
+
+    actual fun shareImage(fileName: String, image: androidx.compose.ui.graphics.ImageBitmap) {
+        runCatching {
+            val dir = File(activity.cacheDir, "backups").apply { mkdirs() }
+            val file = File(dir, fileName)
+            file.outputStream().use { image.asAndroidBitmap().compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+            val uri = FileProvider.getUriForFile(activity, "${activity.packageName}.fileprovider", file)
+            val intent = Intent(Intent.ACTION_SEND).apply {
+                type = "image/png"
+                putExtra(Intent.EXTRA_STREAM, uri)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            activity.startActivity(Intent.createChooser(intent, "Paylaş"))
+        }
     }
 
     actual fun sharePdf(fileName: String, doc: com.bebektakip.app.report.PdfDoc) {
