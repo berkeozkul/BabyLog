@@ -365,7 +365,7 @@ fun DataAndBackupScreen(repo: Repository, backupIo: BackupIo, modifier: Modifier
 // ---------------------------------------------------------------------------
 
 @Composable
-fun PrivacyInfoScreen(repo: Repository, modifier: Modifier = Modifier, onBack: () -> Unit = {}, onExport: () -> Unit = {}) {
+fun PrivacyInfoScreen(repo: Repository, modifier: Modifier = Modifier, onBack: () -> Unit = {}, onExport: () -> Unit = {}, onWiped: () -> Unit = {}) {
     val c = LocalBebekColors.current
     val scope = rememberCoroutineScope()
     var momLock by remember { mutableStateOf(false) }
@@ -401,8 +401,19 @@ fun PrivacyInfoScreen(repo: Repository, modifier: Modifier = Modifier, onBack: (
             onDismissRequest = { confirmDelete = false },
             containerColor = c.surface,
             title = { Text("Tüm veriler silinsin mi?", color = c.textStrong) },
-            text = { Text("Silmeden önce bir yedek almanızı öneririz. Bu işlem için uygulamayı telefon ayarlarından kaldırabilir veya verilerini temizleyebilirsiniz.", color = c.textMuted) },
-            confirmButton = { TextButton(onClick = { confirmDelete = false }) { Text("Anladım", color = c.action) } },
+            text = { Text("Bu cihazdaki bütün bebek, kayıt, fotoğraf bağlantısı ve ayarlar silinir, aileden ayrılırsınız ve uygulama ilk kurulumdan başlar. Geri alınamaz; önce yedek almanızı öneririz.", color = c.textMuted) },
+            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Vazgeç", color = c.textMuted) } },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmDelete = false
+                    scope.launch {
+                        runCatching { com.bebektakip.app.sync.FamilySyncController(repo).leave() }
+                        runCatching { com.bebektakip.app.live.LiveStatus.update(null) }
+                        repo.wipeAll()
+                        onWiped()
+                    }
+                }) { Text("Sil", color = c.error) }
+            },
         )
     }
 }

@@ -233,6 +233,15 @@ class Repository(private val driverFactory: DriverFactory) {
     }
 
     /** Yedeği mevcut kayıtlarla birleştirir; cihazdaki veriyi silmez. */
+    /** Deletes every record on this device (babies, events, settings, photos' references...). */
+    suspend fun wipeAll() = withContext(Dispatchers.Default) {
+        db.transaction {
+            q.wipeEvent(); q.wipeGrowth(); q.wipeVaccine(); q.wipeMilestone(); q.wipeCare()
+            q.wipeTooth(); q.wipeDev(); q.wipeMilk(); q.wipeDoctor(); q.wipeSetting(); q.wipeBaby()
+        }
+        activeBabyId.value = 0L
+    }
+
     suspend fun importJson(json: String): Result<Int> = withContext(Dispatchers.Default) {
         runCatching {
             val data = Json { ignoreUnknownKeys = true }

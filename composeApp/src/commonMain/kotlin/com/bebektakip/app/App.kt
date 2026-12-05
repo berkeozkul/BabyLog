@@ -284,7 +284,7 @@ fun App(
 
                 Overlay.DATA_AND_BACKUP -> DataAndBackupScreen(repo, backupIo, mod, onBack = { overlay = Overlay.NONE })
 
-                Overlay.PRIVACY -> PrivacyInfoScreen(repo, mod, onBack = { overlay = Overlay.NONE }, onExport = { overlay = Overlay.DATA_AND_BACKUP })
+                Overlay.PRIVACY -> PrivacyInfoScreen(repo, mod, onBack = { overlay = Overlay.NONE }, onExport = { overlay = Overlay.DATA_AND_BACKUP }, onWiped = { overlay = Overlay.NONE; onboardingDone = false })
 
                 Overlay.HELP -> HelpScreen(mod, onBack = { overlay = Overlay.NONE })
                 Overlay.WAKE_WINDOW -> WakeWindowSettingsScreen(repo, notifier, mod, onBack = { overlay = Overlay.NOTIFICATIONS })
