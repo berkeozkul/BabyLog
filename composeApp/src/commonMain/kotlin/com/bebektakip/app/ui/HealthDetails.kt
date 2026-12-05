@@ -153,14 +153,14 @@ internal fun HealthRecordsPage(repo: Repository, onBack: () -> Unit, modifier: M
         }
         FootNote("38 °C üzeri sürerse ya da bebek 3 aydan küçükse vakit kaybetmeden doktora başvurun.")
     }
-    if (adding) HealthRecordSheet(onDismiss = { adding = false }) { type, detail ->
+    if (adding) HealthRecordSheet(lastDoses = meds, onDismiss = { adding = false }) { type, detail ->
         scope.launch { repo.addEvent(type, detail); adding = false }
     }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun HealthRecordSheet(initial: String = "Ateş", onDismiss: () -> Unit, onSave: (type: String, detail: String) -> Unit) {
+internal fun HealthRecordSheet(initial: String = "Ateş", lastDoses: List<com.bebektakip.app.db.Event> = emptyList(), onDismiss: () -> Unit, onSave: (type: String, detail: String) -> Unit) {
     val c = LocalBebekColors.current
     val now = Repository.now()
     var kind by remember { mutableStateOf(initial) }
@@ -171,6 +171,7 @@ internal fun HealthRecordSheet(initial: String = "Ateş", onDismiss: () -> Unit,
     var doseTenths by remember { mutableIntStateOf(25) }
     var remind by remember { mutableStateOf(true) }
     var remindHours by remember { mutableIntStateOf(6) }
+    var earlyWarn by remember { mutableStateOf<Int?>(null) }
 
     DesignSheet("Sağlık kaydı", onDismiss) {
         Spacer(Modifier.height(16.dp))
@@ -197,19 +198,23 @@ internal fun HealthRecordSheet(initial: String = "Ateş", onDismiss: () -> Unit,
                 Stepper("${doseTenths / 10},${doseTenths % 10}", "ml", { doseTenths = (doseTenths - 5).coerceAtLeast(0) }, { doseTenths = (doseTenths + 5).coerceAtMost(200) })
                 FieldLabel("Saat")
                 TimeField("Şimdi · ${sheetTime(now)}")
-                FieldLabel("Hatırlatma")
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Bir sonraki dozu hatırlat", fontSize = 15.sp, color = c.textStrong, modifier = Modifier.weight(1f))
+                FieldLabel("Doz aralığı")
+                ChoiceRow(listOf("4 sa", "6 sa", "8 sa", "12 sa"), "$remindHours sa", height = 44) { remindHours = it.removeSuffix(" sa").toInt() }
+                Text("Doktorunuzun ya da prospektüsün belirttiği aralığı seçin.", fontSize = 14.sp, color = c.textMuted, modifier = Modifier.padding(top = 6.dp))
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 12.dp)) {
+                    Text("Sonraki dozu hatırlat", fontSize = 16.sp, color = c.textStrong, modifier = Modifier.weight(1f))
                     DesignSwitch(remind) { remind = it }
                 }
-                if (remind) Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)) {
-                    Text("Doktorunuzun söylediği aralık · $remindHours saat", fontSize = 13.sp, color = c.textMuted, modifier = Modifier.weight(1f))
-                    Text("−", fontSize = 20.sp, color = c.action, modifier = Modifier.clickable { remindHours = (remindHours - 1).coerceAtLeast(1) }.padding(horizontal = 10.dp))
-                    Text("+", fontSize = 20.sp, color = c.action, modifier = Modifier.clickable { remindHours = (remindHours + 1).coerceAtMost(24) }.padding(horizontal = 10.dp))
-                }
-                NoteBox("Dozu uygulama hesaplamaz. Doktorunuzun ya da eczacınızın verdiği miktarı yazın.")
+                val detail = listOfNotNull(med.trim(), "${doseTenths / 10},${doseTenths % 10} ml", "her $remindHours sa", if (remind) null else "sessiz").joinToString(" · ")
+                val early = lastDoses.mapNotNull { com.bebektakip.app.model.parseMedDose(it) }
+                    .filter { it.name.equals(med.trim(), ignoreCase = true) }.maxByOrNull { it.at }
+                    ?.let { com.bebektakip.app.model.minutesBetween(it.at, now) }
+                    ?.takeIf { it in 0 until remindHours * 60 }
                 PrimaryAction("Kaydet", enabled = med.isNotBlank()) {
-                    onSave("MED", listOfNotNull(med.trim(), "${doseTenths / 10},${doseTenths % 10} ml", if (remind) "her $remindHours sa" else null).joinToString(" · "))
+                    if (early != null) earlyWarn = early else onSave("MED", detail)
+                }
+                earlyWarn?.let { since ->
+                    EarlyDoseDialog(since, remindHours, onCancel = { earlyWarn = null }, onSaveAnyway = { earlyWarn = null; onSave("MED", detail) })
                 }
             }
             else -> {

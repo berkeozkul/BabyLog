@@ -303,6 +303,43 @@ fun TodayDayScreen(
         }
     }
 
+    // Yeni özellikler: ilaç sayacı, fark ettiklerimiz, gelişim dönemi
+    val medEvents by remember(repo) { repo.eventsOfType("MED", 40) }.collectAsState(initial = emptyList())
+    var medSkips by remember { mutableStateOf(emptySet<String>()) }
+    var earlyDose by remember { mutableStateOf<com.bebektakip.app.model.MedDose?>(null) }
+    val medDoses = com.bebektakip.app.model.activeMedDoses(medEvents, now).filter { "${it.name}|${it.at}" !in medSkips }
+    var insights by remember { mutableStateOf(emptyList<com.bebektakip.app.model.Insight>()) }
+    var insightDays by remember { mutableStateOf(5) }
+    var hiddenInsight by remember { mutableStateOf<com.bebektakip.app.model.Insight?>(null) }
+    var showPhases by remember { mutableStateOf(false) }
+    val birth = remember(baby.birthDate) { runCatching { LocalDate.parse(baby.birthDate) }.getOrNull() }
+    LaunchedEffect(allEvents.size, hiddenInsight) {
+        val recent = repo.eventsSince(today.minus(DatePeriod(days = 14)).toString())
+        insightDays = com.bebektakip.app.model.recordedDays(recent)
+        insights = com.bebektakip.app.model.patternInsights(recent, today, ageMonths).filter { ins ->
+            val hid = repo.getSetting("insight_hide_${ins.id}")?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+            hid == null || hid < today.minus(DatePeriod(days = 7))
+        }
+        medSkips = repo.getSetting("med_skips")?.split("\n")?.filter { it.isNotBlank() }?.toSet() ?: emptySet()
+    }
+    // Sonraki doz hatırlatması
+    LaunchedEffect(medEvents.firstOrNull()?.id) {
+        com.bebektakip.app.model.activeMedDoses(medEvents, Repository.now()).forEach { d ->
+            val id = "med_${d.name.lowercase().filter { it.isLetterOrDigit() }}"
+            if (!d.remind || d.nextAt <= Repository.now()) return@forEach
+            notifier.schedule(
+                id, "${d.name.substringBefore(" ")} sonraki doz zamanı",
+                "${baby.name} · son doz ${sheetTime(d.at)}${if (d.dose.isNotBlank()) " (${d.dose})" else ""}. Aralık ${d.intervalHours} saat doldu.",
+                d.nextAt.toInstant(TimeZone.currentSystemDefault()).toEpochMilliseconds(),
+            )
+        }
+    }
+    fun giveDose(d: com.bebektakip.app.model.MedDose) {
+        scope.launch {
+            repo.addEvent("MED", listOfNotNull(d.name, d.dose.ifBlank { null }, "her ${d.intervalHours} sa", if (d.remind) null else "sessiz").joinToString(" · "))
+        }
+    }
+
     // Kilit ekranı / Dynamic Island / Android canlı bildirim
     val awakeLive = sleepingEvent == null && nursing == null && wakeResult != null &&
         minutesBetween(wakeResult!!.wakeAt, now) < 8 * 60
@@ -360,6 +397,11 @@ fun TodayDayScreen(
             "nurse_right" -> switchNursingSide("Sağ")
             else -> action.uppercase().takeIf { it in DAY_EVENT_TYPES }?.let { dialogFor = it }
         }
+    }
+
+    if (showPhases && birth != null) {
+        GrowthPhasesPage(birth, baby.name, onBack = { showPhases = false }, modifier = modifier)
+        return
     }
 
     Box(modifier.fillMaxSize().background(DayBackground)) {
@@ -439,6 +481,29 @@ fun TodayDayScreen(
                     }
                 }
 
+                medDoses.forEach { d ->
+                    item(key = "med_${d.name}") {
+                        MedTimerCard(d, now, onGiven = { giveDose(d) }, onSkip = {
+                            scope.launch {
+                                val next = medSkips + "${d.name}|${d.at}"
+                                repo.setSetting("med_skips", next.toList().takeLast(20).joinToString("\n")); medSkips = next
+                            }
+                        })
+                    }
+                }
+                item {
+                    InsightsCard(insights, insightDays) { ins ->
+                        scope.launch {
+                            repo.setSetting("insight_hide_${ins.id}", today.toString())
+                            hiddenInsight = ins
+                            delay(6_000)
+                            if (hiddenInsight == ins) hiddenInsight = null
+                        }
+                    }
+                }
+                birth?.let { b -> com.bebektakip.app.model.currentOrSoonPhase(b, today)?.let { ph ->
+                    item { GrowthPhaseCard(b, today, ph) { showPhases = true } }
+                } }
                 item { DayRecentAndNext(events.firstOrNull { it.id != sleepingEvent?.id }, sleepingEvent != null) }
                 item { DayMetrics(events, sleepingEvent, now) }
                 item { DayActivityRail(events, now) { editEvent = it } }
@@ -503,6 +568,23 @@ fun TodayDayScreen(
                     loadWakeWindow()?.let { wakeResult = it; scheduleWakeWindowReminder(repo, notifier, baby.name, it) }
                 }
             }, onDismiss = { explainWake = false })
+        }
+        hiddenInsight?.let { ins ->
+            Row(
+                Modifier.align(Alignment.BottomCenter).padding(horizontal = 20.dp, vertical = 96.dp)
+                    .fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(DayInk).padding(start = 14.dp, top = 4.dp, bottom = 4.dp, end = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                androidx.compose.material3.Icon(LineIcons.Check, null, tint = DaySurface, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(10.dp))
+                Text("“${ins.short}” gizlendi", color = DaySurface, fontSize = 15.sp, modifier = Modifier.weight(1f))
+                Text(
+                    "Geri al", color = Color(0xFF9FD3C9), fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.clickable {
+                        scope.launch { repo.setSetting("insight_hide_${ins.id}", ""); hiddenInsight = null }
+                    }.padding(horizontal = 14.dp, vertical = 14.dp),
+                )
+            }
         }
         deletedEvent?.let { deleted ->
             Row(
