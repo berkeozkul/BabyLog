@@ -99,9 +99,10 @@ fun TodayAdaptiveScreen(
     onOpenAssistant: () -> Unit = {},
     onOpenMemories: () -> Unit = {},
     onOpenSounds: () -> Unit = {},
+    onOpenShift: () -> Unit = {},
 ) {
     // Gece teması aynı Bugün ekranını koyu renklerle gösterir; tasarımda ayrı bir ekran yok.
-    TodayDayScreen(repo, baby, notifier, modifier, onOpenProfile, onOpenAssistant, onOpenMemories, onOpenSounds)
+    TodayDayScreen(repo, baby, notifier, modifier, onOpenProfile, onOpenAssistant, onOpenMemories, onOpenSounds, onOpenShift)
 }
 
 internal fun resumedNursingStart(

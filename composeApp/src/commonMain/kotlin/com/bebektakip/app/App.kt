@@ -107,7 +107,7 @@ enum class Tab(val title: String) {
 
 private val SplashBackground = androidx.compose.ui.graphics.Color(0xFF3A594A)
 
-private enum class Overlay { NONE, PROFILE, ASSISTANT, MEMORIES, SOUNDS, FAMILY_SYNC, NOTIFICATIONS, HOME_SETTINGS, BABY_PROFILES, DATA_AND_BACKUP, PRIVACY, HELP, WAKE_WINDOW }
+private enum class Overlay { NONE, PROFILE, ASSISTANT, MEMORIES, SOUNDS, FAMILY_SYNC, NOTIFICATIONS, HOME_SETTINGS, BABY_PROFILES, DATA_AND_BACKUP, PRIVACY, HELP, WAKE_WINDOW, SHIFT }
 
 @Composable
 fun App(
@@ -287,6 +287,7 @@ fun App(
                 Overlay.PRIVACY -> PrivacyInfoScreen(repo, mod, onBack = { overlay = Overlay.NONE }, onExport = { overlay = Overlay.DATA_AND_BACKUP }, onWiped = { overlay = Overlay.NONE; onboardingDone = false })
 
                 Overlay.HELP -> HelpScreen(mod, onBack = { overlay = Overlay.NONE })
+                Overlay.SHIFT -> com.bebektakip.app.ui.ShiftPlanPage(repo, baby?.name.orEmpty(), onBack = { overlay = Overlay.NONE }, onInvite = { overlay = Overlay.FAMILY_SYNC }, modifier = mod)
                 Overlay.WAKE_WINDOW -> WakeWindowSettingsScreen(repo, notifier, mod, onBack = { overlay = Overlay.NOTIFICATIONS })
 
                 Overlay.NONE -> when (tab) {
@@ -297,6 +298,7 @@ fun App(
                         onOpenAssistant = { overlay = Overlay.ASSISTANT },
                         onOpenMemories = { overlay = Overlay.MEMORIES },
                         onOpenSounds = { overlay = Overlay.SOUNDS },
+                        onOpenShift = { overlay = Overlay.SHIFT },
                     )
                     Tab.HEALTH -> HealthScreen(repo, baby!!, backupIo, mod)
                     Tab.MOM -> MomRedesignScreen(repo, baby!!, mod)
@@ -313,6 +315,7 @@ fun App(
                         onNotifications = { overlay = Overlay.NOTIFICATIONS },
                         onHomeSettings = { overlay = Overlay.HOME_SETTINGS },
                         onBabyProfiles = { overlay = Overlay.BABY_PROFILES },
+                        onShift = { overlay = Overlay.SHIFT },
                         darkMode = darkMode,
                         onDarkModeChange = { enabled ->
                             themeMode = if (enabled) "dark" else "light"

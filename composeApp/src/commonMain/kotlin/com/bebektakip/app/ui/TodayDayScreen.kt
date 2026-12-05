@@ -94,6 +94,7 @@ import kotlinx.datetime.Clock
 import kotlinx.datetime.DatePeriod
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
+import kotlinx.datetime.plus
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.minus
 import kotlinx.datetime.monthsUntil
@@ -177,6 +178,7 @@ fun TodayDayScreen(
     onOpenAssistant: () -> Unit = {},
     onOpenMemories: () -> Unit = {},
     onOpenSounds: () -> Unit = {},
+    onOpenShift: () -> Unit = {},
 ) {
     val scope = rememberCoroutineScope()
     val today = Repository.today()
@@ -340,6 +342,28 @@ fun TodayDayScreen(
         }
     }
 
+    // Nöbet planı + devir teslim
+    var shiftPlan by remember { mutableStateOf<com.bebektakip.app.model.ShiftPlan?>(null) }
+    var handover by remember { mutableStateOf(false) }
+    var handoverEvents by remember { mutableStateOf(emptyList<Event>()) }
+    LaunchedEffect(allEvents.size) { shiftPlan = com.bebektakip.app.model.ShiftPlan.decode(repo.getSetting(com.bebektakip.app.model.ShiftPlan.KEY)) }
+    LaunchedEffect(shiftPlan, now.hour) {
+        val p = shiftPlan ?: return@LaunchedEffect notifier.cancel("shift_handover")
+        if (!p.notify) return@LaunchedEffect notifier.cancel("shift_handover")
+        val n = Repository.now()
+        val (owner, next) = com.bebektakip.app.model.currentShift(p.todayHours(), n.hour)
+        val day = if (next >= 24) today.plus(DatePeriod(days = 1)) else today
+        val at = LocalDateTime(day, kotlinx.datetime.LocalTime(next % 24, 0)).toInstant(TimeZone.currentSystemDefault()).toEpochMilliseconds() - 10 * 60_000L
+        val to = p.names.getOrElse(1 - owner) { "" }
+        notifier.schedule(
+            "shift_handover", "Nöbet 10 dk sonra $to'da",
+            "${p.names.getOrElse(owner) { "" }}'ten devir: özeti görmek için dokunun.", at,
+        )
+    }
+    LaunchedEffect(handover) {
+        if (handover) handoverEvents = repo.eventsSince(today.minus(DatePeriod(days = 1)).toString()).sortedByDescending { it.at }
+    }
+
     // Kilit ekranı / Dynamic Island / Android canlı bildirim
     val awakeLive = sleepingEvent == null && nursing == null && wakeResult != null &&
         minutesBetween(wakeResult!!.wakeAt, now) < 8 * 60
@@ -395,6 +419,7 @@ fun TodayDayScreen(
             "nurse_pause" -> toggleNursingPause()
             "nurse_left" -> switchNursingSide("Sol")
             "nurse_right" -> switchNursingSide("Sağ")
+            "handover" -> if (shiftPlan != null) handover = true
             else -> action.uppercase().takeIf { it in DAY_EVENT_TYPES }?.let { dialogFor = it }
         }
     }
@@ -410,6 +435,7 @@ fun TodayDayScreen(
             contentPadding = PaddingValues(bottom = if (selectedAnalysis) 16.dp else 88.dp),
         ) {
             item { DayTopBar(repo, baby, today) { switchingBaby = true } }
+            shiftPlan?.let { p -> item { ShiftStrip(p, now) { handover = true } } }
             val emptyDay = events.isEmpty() && sleepingEvent == null && nursing == null && !selectedAnalysis
             item { NowPlayingBar(onOpen = onOpenSounds) }
             if (!emptyDay) item { DaySegmented(selectedAnalysis) { selectedAnalysis = it } }
@@ -568,6 +594,9 @@ fun TodayDayScreen(
                     loadWakeWindow()?.let { wakeResult = it; scheduleWakeWindowReminder(repo, notifier, baby.name, it) }
                 }
             }, onDismiss = { explainWake = false })
+        }
+        if (handover) shiftPlan?.let { p ->
+            HandoverSheet(repo, p, handoverEvents) { handover = false }
         }
         hiddenInsight?.let { ins ->
             Row(

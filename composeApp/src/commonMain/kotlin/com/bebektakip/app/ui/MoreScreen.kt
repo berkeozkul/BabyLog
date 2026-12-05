@@ -76,6 +76,7 @@ fun MoreScreen(
     onNotifications: () -> Unit,
     onHomeSettings: () -> Unit,
     onBabyProfiles: () -> Unit,
+    onShift: () -> Unit = {},
     darkMode: Boolean,
     onDarkModeChange: (Boolean) -> Unit,
 ) {
@@ -92,6 +93,7 @@ fun MoreScreen(
             MoreSection("AİLE", colors, listOf(
                 MoreItem(LineIcons.Baby, "Bebek profilleri", "", onBabyProfiles),
                 MoreItem(LineIcons.Family, "Aile ve bakıcılar", "", onFamilySync),
+                MoreItem(LineIcons.Moon, "Nöbet planı", "", onShift),
             ))
         }
         item {
