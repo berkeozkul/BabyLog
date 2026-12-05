@@ -48,6 +48,10 @@ struct BabyActivityAttributes: ActivityAttributes {
         var windowStart: String
         var windowEnd: String
         var side: String
+        var windowFrom: Date?
+        var windowTo: Date?
+        var note: String?
+        var pausedSeconds: Double?
     }
     var babyName: String
 }
@@ -80,11 +84,16 @@ final class BabyLiveActivityHost: NSObject, LiveActivityHost {
 
     private var current: Activity<BabyActivityAttributes>? { Activity<BabyActivityAttributes>.activities.first }
 
-    func update(kind: String, babyName: String, startEpochSeconds: Double, windowStart: String, windowEnd: String, side: String) {
+    func update(kind: String, babyName: String, startEpochSeconds: Double, windowStart: String, windowEnd: String, side: String,
+                windowFromSeconds: Double, windowToSeconds: Double, note: String, pausedSeconds: Double) {
         guard ActivityAuthorizationInfo().areActivitiesEnabled else { return }
         let state = BabyActivityAttributes.ContentState(
             kind: kind, start: Date(timeIntervalSince1970: startEpochSeconds),
-            windowStart: windowStart, windowEnd: windowEnd, side: side)
+            windowStart: windowStart, windowEnd: windowEnd, side: side,
+            windowFrom: windowFromSeconds > 0 ? Date(timeIntervalSince1970: windowFromSeconds) : nil,
+            windowTo: windowToSeconds > 0 ? Date(timeIntervalSince1970: windowToSeconds) : nil,
+            note: note.isEmpty ? nil : note,
+            pausedSeconds: pausedSeconds >= 0 ? pausedSeconds : nil)
         let content = ActivityContent(state: state, staleDate: nil)
         Task {
             if let a = current, a.attributes.babyName == babyName {

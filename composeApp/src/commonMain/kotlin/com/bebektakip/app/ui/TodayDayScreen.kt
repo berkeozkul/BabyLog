@@ -307,18 +307,39 @@ fun TodayDayScreen(
     val awakeLive = sleepingEvent == null && nursing == null && wakeResult != null &&
         minutesBetween(wakeResult!!.wakeAt, now) < 8 * 60
     var liveInitial by remember { mutableStateOf(true) }
-    LaunchedEffect(sleepingEvent?.id, nursing, wakeResult, awakeLive, baby.name) {
+    var avgSleepMin by remember { mutableStateOf(0) }
+    LaunchedEffect(sleepingEvent?.id) {
+        val sleeps = repo.eventsSince(today.minus(DatePeriod(days = 7)).toString())
+            .filter { it.type == "SLEEP" }.map { parseMinutes(it.detail) }.filter { it > 0 }
+        avgSleepMin = if (sleeps.isEmpty()) 0 else sleeps.average().toInt()
+    }
+    // Android bildirimindeki ilerleme çubuğu canlı sayaç değil; dakikada bir tazele
+    var liveState by remember { mutableStateOf<LiveState?>(null) }
+    LaunchedEffect(Unit) { while (true) { delay(60_000); liveState?.let { runCatching { LiveStatus.update(it) } } } }
+    LaunchedEffect(sleepingEvent?.id, nursing, nursingPausedAt, wakeResult, awakeLive, baby.name, avgSleepMin) {
         fun ms(t: LocalDateTime) = t.toInstant(TimeZone.currentSystemDefault()).toEpochMilliseconds()
         fun hm(t: LocalDateTime) = "${t.hour.toString().padStart(2, '0')}:${t.minute.toString().padStart(2, '0')}"
         val state = when {
-            sleepingEvent != null -> runCatching { LocalDateTime.parse(sleepingEvent.at) }.getOrNull()
-                ?.let { LiveState(LiveState.Kind.SLEEP, baby.name, ms(it)) }
-            nursing != null -> LiveState(LiveState.Kind.NURSE, baby.name, ms(nursing!!.first), side = nursing!!.second)
+            sleepingEvent != null -> runCatching { LocalDateTime.parse(sleepingEvent.at) }.getOrNull()?.let {
+                LiveState(
+                    LiveState.Kind.SLEEP, baby.name, ms(it),
+                    note = if (avgSleepMin > 0) "ortalama ${formatMinutes(avgSleepMin)}" else null,
+                    windowEndMs = if (avgSleepMin > 0) ms(it) + avgSleepMin * 60_000L else null,
+                )
+            }
+            nursing != null -> LiveState(
+                LiveState.Kind.NURSE, baby.name, ms(nursing!!.first), side = nursing!!.second,
+                pausedElapsedMs = nursingPausedAt?.let { ms(it) - ms(nursing!!.first) },
+            )
             awakeLive -> wakeResult!!.let {
-                LiveState(LiveState.Kind.AWAKE, baby.name, ms(it.wakeAt), hm(it.start), hm(it.end))
+                LiveState(
+                    LiveState.Kind.AWAKE, baby.name, ms(it.wakeAt), hm(it.start), hm(it.end),
+                    windowStartMs = ms(it.start), windowEndMs = ms(it.end),
+                )
             }
             else -> null
         }
+        liveState = state
         runCatching { LiveStatus.update(state) }
         // İlk değerler yüklenirken (olaylar henüz gelmemişken) yayın yapma
         if (allEvents.isEmpty() && state == null) return@LaunchedEffect
@@ -332,7 +353,11 @@ fun TodayDayScreen(
         when (action) {
             "sleep" -> if (sleepingEvent == null) { repo.addEvent("SLEEP", null); notifier.cancel(NotifyIds.SLEEP_WINDOW) }
             "wake" -> endSleep()
+            "edit_sleep" -> sleepingEvent?.let { editEvent = it }
             "nurse_end" -> endNursing()
+            "nurse_pause" -> toggleNursingPause()
+            "nurse_left" -> switchNursingSide("Sol")
+            "nurse_right" -> switchNursingSide("Sağ")
             else -> action.uppercase().takeIf { it in DAY_EVENT_TYPES }?.let { dialogFor = it }
         }
     }

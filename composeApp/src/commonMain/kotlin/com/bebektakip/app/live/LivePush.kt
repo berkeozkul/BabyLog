@@ -35,7 +35,7 @@ object LivePush {
      * remembered, so a phone that has not synced yet does not overwrite the others with stale state.
      */
     suspend fun broadcast(repo: Repository, state: LiveState?, initial: Boolean) {
-        val key = state?.let { "${it.kind}|${it.babyName}|${it.startEpochMs / 60_000}|${it.side}" } ?: "none"
+        val key = state?.let { "${it.kind}|${it.babyName}|${it.startEpochMs / 60_000}|${it.side}|${it.pausedElapsedMs != null}" } ?: "none"
         if (repo.getSetting(LAST_KEY) == key) return
         repo.setSetting(LAST_KEY, key)
         if (initial) return
@@ -48,6 +48,9 @@ object LivePush {
                 put("window_start", JsonPrimitive(state.windowStart.orEmpty()))
                 put("window_end", JsonPrimitive(state.windowEnd.orEmpty()))
                 put("side", JsonPrimitive(state.side.orEmpty()))
+                state.windowStartMs?.let { put("window_from", JsonPrimitive(it / 1000.0)) }
+                state.windowEndMs?.let { put("window_to", JsonPrimitive(it / 1000.0)) }
+                put("note", JsonPrimitive(state.note.orEmpty()))
             }
         }
         runCatching { FamilySyncController(repo).broadcastLive(body) }

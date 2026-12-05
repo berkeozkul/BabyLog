@@ -90,14 +90,44 @@ final class BabyLogStore: ObservableObject {
     private func updateWidget(_ value: IOSAppState) {
         // Widget ayrı bir süreçte çalışır; yalnızca ortak App Group'u okuyabilir.
         let defaults = UserDefaults(suiteName: "group.com.berkeozkul.babylog") ?? .standard
-        let sleepWake = value.events.last { $0.type == "SLEEP" || $0.type == "WAKE" }
+        let sleepWake = value.events.first { $0.type == "SLEEP" || $0.type == "WAKE" }
         if let s = sleepWake, s.type == "SLEEP", s.detail == nil { defaults.set("Uyuyor · \(s.at.timeOnly)'dan beri", forKey: "widget_status") }
         else if let w = sleepWake, w.type == "WAKE" { defaults.set("Uyanık · \(w.at.timeOnly)'dan beri", forKey: "widget_status") }
         else { defaults.set("", forKey: "widget_status") }
+        // Kilit ekranı widget'ları: bugünkü toplam uyku ve son beslenme
+        let sleepMin = value.events.filter { $0.type == "SLEEP" }.reduce(0) { $0 + Self.minutes($1.detail) }
+        defaults.set(String(format: "%d:%02d", sleepMin / 60, sleepMin % 60), forKey: "widget_sleep_today")
+        if let feed = value.events.first(where: { $0.type == "NURSE" || $0.type == "FEED" }) {
+            let side = feed.type == "NURSE" ? (feed.detail?.components(separatedBy: "·").first?.trimmingCharacters(in: .whitespaces) ?? "") : "Mama"
+            defaults.set(side, forKey: "widget_last_feed_side")
+            defaults.set(Self.epoch(feed.at), forKey: "widget_last_feed_at")
+        }
         defaults.set(value.baby?.name ?? "Bebeğiniz", forKey: "widget_baby_name")
-        if let event = value.events.last { defaults.set(widgetTitle(event.type), forKey: "widget_last_record"); defaults.set(event.at.timeOnly, forKey: "widget_last_time") }
+        if let event = value.events.first { defaults.set(widgetTitle(event.type), forKey: "widget_last_record"); defaults.set(event.at.timeOnly, forKey: "widget_last_time") }
         else { defaults.set("Henüz kayıt yok", forKey: "widget_last_record"); defaults.set("", forKey: "widget_last_time") }
         WidgetCenter.shared.reloadTimelines(ofKind: "BabyLogWidget")
+        WidgetCenter.shared.reloadTimelines(ofKind: "BabyLockWidget")
+    }
+    /// "1 sa 30 dk" / "45 dk" → dakika
+    private static func minutes(_ detail: String?) -> Int {
+        guard let d = detail else { return 0 }
+        var total = 0
+        if let r = d.range(of: #"(\d+(?:[.,]\d+)?)\s*sa"#, options: .regularExpression) {
+            total += Int((Double(d[r].replacingOccurrences(of: "sa", with: "").replacingOccurrences(of: ",", with: ".").trimmingCharacters(in: .whitespaces)) ?? 0) * 60)
+        }
+        if let r = d.range(of: #"(\d+)\s*dk"#, options: .regularExpression) {
+            total += Int(d[r].replacingOccurrences(of: "dk", with: "").trimmingCharacters(in: .whitespaces)) ?? 0
+        }
+        return total
+    }
+    /// "2026-12-05T14:32" (yerel saat) → epoch saniye
+    private static func epoch(_ iso: String) -> Double {
+        let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.timeZone = .current
+        for fmt in ["yyyy-MM-dd'T'HH:mm:ss.SSS", "yyyy-MM-dd'T'HH:mm:ss", "yyyy-MM-dd'T'HH:mm"] {
+            f.dateFormat = fmt
+            if let d = f.date(from: iso) { return d.timeIntervalSince1970 }
+        }
+        return 0
     }
     private func widgetTitle(_ type: String) -> String { if type.contains("SLEEP") { return "Uyku" }; if type == "NURSE" { return "Emzirme" }; if type == "FEED" { return "Mama" }; if type == "DIAPER" { return "Bez" }; if type == "FOOD" { return "Ek gıda" }; if type == "WAKE" { return "Uyandı" }; return "Bakım kaydı" }
 }

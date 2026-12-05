@@ -13,6 +13,13 @@ data class LiveState(
     val windowStart: String? = null,
     val windowEnd: String? = null,
     val side: String? = null,
+    /** Uyku penceresi başlangıç/bitiş (epoch ms) — ilerleme çubuğundaki pencere kutusu için. */
+    val windowStartMs: Long? = null,
+    val windowEndMs: Long? = null,
+    /** Ek satır, örn. "ortalama 1 sa 10 dk". */
+    val note: String? = null,
+    /** Emzirme duraklatıldıysa o ana kadar geçen süre (ms); sayaç durur. */
+    val pausedElapsedMs: Long? = null,
 ) {
     enum class Kind { AWAKE, SLEEP, NURSE }
 }

@@ -79,6 +79,9 @@ Deno.serve(async (req) => {
     windowStart: body.window_start ?? "",
     windowEnd: body.window_end ?? "",
     side: body.side ?? "",
+    ...(body.window_from ? { windowFrom: Number(body.window_from) - 978307200 } : {}),
+    ...(body.window_to ? { windowTo: Number(body.window_to) - 978307200 } : {}),
+    ...(body.note ? { note: body.note } : {}),
   } : null;
 
   let sent = 0;

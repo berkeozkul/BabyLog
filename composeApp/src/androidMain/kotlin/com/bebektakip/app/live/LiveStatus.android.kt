@@ -32,30 +32,53 @@ actual object LiveStatus {
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
             ),
         ).build()
-        val (title, text, actions) = when (state.kind) {
-            LiveState.Kind.AWAKE -> Triple(
-                "${state.babyName} · uyanık",
-                state.windowStart?.let { "Uyku penceresi $it – ${state.windowEnd}" } ?: "Uyanık",
-                listOf(action("Uyudu", "sleep", 1)),
-            )
-            LiveState.Kind.SLEEP -> Triple("${state.babyName} · uyuyor", "Uyku sürüyor", listOf(action("Uyandı", "wake", 2)))
-            LiveState.Kind.NURSE -> Triple(
-                "${state.babyName} · emzirme",
-                state.side?.let { "$it taraf aktif" } ?: "Emzirme sürüyor",
-                listOf(action("Bitir", "nurse_end", 3)),
-            )
+        fun hm(ms: Long) = java.text.SimpleDateFormat("HH:mm", java.util.Locale("tr")).format(java.util.Date(ms))
+        val now = System.currentTimeMillis()
+        val elapsedMin = ((state.pausedElapsedMs ?: (now - state.startEpochMs)) / 60_000).toInt().coerceAtLeast(0)
+        val elapsed = "${elapsedMin / 60}:${(elapsedMin % 60).toString().padStart(2, '0')}"
+        val since = "${hm(state.startEpochMs)}'${if (state.kind == LiveState.Kind.SLEEP) "ten" else "den"} beri"
+        val title: String
+        val text: String
+        val actions: List<Notification.Action>
+        when (state.kind) {
+            LiveState.Kind.AWAKE -> {
+                title = "Uyanık · $elapsed"
+                text = listOfNotNull(since, state.windowStart?.let { "Uyku penceresi $it – ${state.windowEnd}" }).joinToString(" · ")
+                actions = listOf(action("Uyudu", "sleep", 1), action("Emzirme", "nurse", 2))
+            }
+            LiveState.Kind.SLEEP -> {
+                title = "Uyuyor · $elapsed"
+                text = listOfNotNull(since, state.note).joinToString(" · ")
+                actions = listOf(action("Uyandı", "wake", 3), action("Başlangıcı düzelt", "edit_sleep", 4))
+            }
+            LiveState.Kind.NURSE -> {
+                val other = if (state.side == "Sol") "Sağ" else "Sol"
+                title = "Emzirme · $elapsed"
+                text = listOfNotNull(state.side?.let { "${it.uppercase(java.util.Locale("tr"))} aktif" }, if (state.pausedElapsedMs != null) "Duraklatıldı" else since).joinToString(" · ")
+                actions = listOf(
+                    action(other, if (other == "Sol") "nurse_left" else "nurse_right", 5),
+                    action(if (state.pausedElapsedMs != null) "Devam" else "Duraklat", "nurse_pause", 6),
+                    action("Bitir", "nurse_end", 7),
+                )
+            }
+        }
+        // İlerleme: uyanıkken pencere sonuna, uykuda ortalama süreye göre
+        val progressEnd = state.windowEndMs
+        val progress = progressEnd?.takeIf { it > state.startEpochMs }?.let {
+            (((now - state.startEpochMs).toDouble() / (it - state.startEpochMs)) * 100).toInt().coerceIn(0, 100)
         }
         val open = PendingIntent.getActivity(
             ctx, 0, Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
         val n = Notification.Builder(ctx, CHANNEL)
-            .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
+            .setSmallIcon(com.bebektakip.app.R.drawable.ic_launcher_monochrome)
             .setContentTitle(title)
             .setContentText(text)
-            .setWhen(state.startEpochMs)
-            .setShowWhen(true)
-            .setUsesChronometer(true)
+            .setSubText(state.babyName)
+            .setColor(0xFF3A594A.toInt())
+            .setShowWhen(false)
+            .apply { if (progress != null) setProgress(100, progress, false) }
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setCategory(Notification.CATEGORY_STATUS)
