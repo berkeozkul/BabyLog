@@ -172,12 +172,12 @@ struct VoiceFeedIntent: AppIntent {
 @available(iOS 16.0, *)
 struct BebekShortcuts: AppShortcutsProvider {
     static var appShortcuts: [AppShortcut] {
-        AppShortcut(intent: VoiceNurseLeftIntent(), phrases: ["\(.applicationName)'te sol emzirme başladı", "\(.applicationName) sol emzirme"], shortTitle: "Sol emzirme başladı", systemImageName: "drop")
-        AppShortcut(intent: VoiceNurseEndIntent(), phrases: ["\(.applicationName)'te emzirme bitti", "\(.applicationName) emzirme bitti"], shortTitle: "Emzirme bitti", systemImageName: "drop.fill")
-        AppShortcut(intent: VoiceSleepIntent(), phrases: ["\(.applicationName)'te bebek uyudu", "\(.applicationName) uyudu"], shortTitle: "Bebek uyudu", systemImageName: "moon")
-        AppShortcut(intent: VoiceWakeIntent(), phrases: ["\(.applicationName)'te uyandı", "\(.applicationName) uyandı"], shortTitle: "Uyandı", systemImageName: "sun.max")
-        AppShortcut(intent: VoiceDiaperWetIntent(), phrases: ["\(.applicationName)'te bez değişti ıslak", "\(.applicationName) ıslak bez"], shortTitle: "Bez değişti ıslak", systemImageName: "circle.bottomhalf.filled")
-        AppShortcut(intent: VoiceDiaperDirtyIntent(), phrases: ["\(.applicationName)'te bez değişti kakalı", "\(.applicationName) kakalı bez"], shortTitle: "Bez değişti kakalı", systemImageName: "circle.bottomhalf.filled")
-        AppShortcut(intent: VoiceFeedIntent(), phrases: ["\(.applicationName)'te mama", "\(.applicationName) mama verdim"], shortTitle: "Mama", systemImageName: "waterbottle")
+        AppShortcut(intent: VoiceNurseLeftIntent(), phrases: ["\(.applicationName)'te sol emzirme başladı", "\(.applicationName) sol emzirme"])
+        AppShortcut(intent: VoiceNurseEndIntent(), phrases: ["\(.applicationName)'te emzirme bitti", "\(.applicationName) emzirme bitti"])
+        AppShortcut(intent: VoiceSleepIntent(), phrases: ["\(.applicationName)'te bebek uyudu", "\(.applicationName) uyudu"])
+        AppShortcut(intent: VoiceWakeIntent(), phrases: ["\(.applicationName)'te uyandı", "\(.applicationName) uyandı"])
+        AppShortcut(intent: VoiceDiaperWetIntent(), phrases: ["\(.applicationName)'te bez değişti ıslak", "\(.applicationName) ıslak bez"])
+        AppShortcut(intent: VoiceDiaperDirtyIntent(), phrases: ["\(.applicationName)'te bez değişti kakalı", "\(.applicationName) kakalı bez"])
+        AppShortcut(intent: VoiceFeedIntent(), phrases: ["\(.applicationName)'te mama", "\(.applicationName) mama verdim"])
     }
 }
