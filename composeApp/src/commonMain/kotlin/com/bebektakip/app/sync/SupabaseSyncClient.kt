@@ -22,7 +22,10 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.long
 
 @Serializable
-private data class AnonymousSession(@SerialName("access_token") val accessToken: String)
+private data class AnonymousSession(
+    @SerialName("access_token") val accessToken: String,
+    @SerialName("refresh_token") val refreshToken: String = "",
+)
 
 data class RemoteFamilyState(val state: String, val version: Long)
 
@@ -54,7 +57,51 @@ class SupabaseSyncClient(
         }
         val session: AnonymousSession = resp.body()
         accessToken = session.accessToken
+        refreshToken = session.refreshToken
         return session.accessToken
+    }
+
+    /** Set after sign-in or refresh; persist it so the session survives the 1-hour access-token expiry. */
+    var refreshToken: String = ""
+        private set
+
+    /** Swaps a refresh token for a new access token (and a new refresh token). */
+    suspend fun refresh(token: String): String {
+        val resp = http.post("$baseUrl/auth/v1/token?grant_type=refresh_token") {
+            header("apikey", anonKey)
+            contentType(ContentType.Application.Json)
+            setBody(buildJsonObject { put("refresh_token", JsonPrimitive(token)) })
+        }
+        if (!resp.status.isSuccess()) {
+            val raw = runCatching { resp.body<String>() }.getOrDefault("")
+            throw FamilyException(FamilyError.SERVER, "FAM-REFRESH-${resp.status.value}", raw.take(300))
+        }
+        val session: AnonymousSession = resp.body()
+        accessToken = session.accessToken
+        refreshToken = session.refreshToken
+        return session.accessToken
+    }
+
+    suspend fun registerPushToken(deviceId: String, token: String, kind: String) {
+        rpc("register_push_token", buildJsonObject {
+            put("device_id", JsonPrimitive(deviceId))
+            put("push_token", JsonPrimitive(token))
+            put("token_kind", JsonPrimitive(kind))
+        })
+    }
+
+    /** Asks the live-push Edge Function to mirror this live state on the other family phones. */
+    suspend fun broadcastLive(body: JsonObject) {
+        val resp = http.post("$baseUrl/functions/v1/live-push") {
+            header("apikey", anonKey)
+            header("Authorization", "Bearer ${requireNotNull(accessToken) { "Oturum açılmadı." }}")
+            contentType(ContentType.Application.Json)
+            setBody(body)
+        }
+        if (!resp.status.isSuccess()) {
+            val raw = runCatching { resp.body<String>() }.getOrDefault("")
+            throw FamilyException(FamilyError.SERVER, "FAM-live-push-${resp.status.value}", raw.take(300))
+        }
     }
 
     suspend fun createFamily(displayName: String, babyNames: String): String = rpc(

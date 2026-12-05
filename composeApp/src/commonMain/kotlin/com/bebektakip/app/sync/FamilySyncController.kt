@@ -7,6 +7,7 @@ const val SYNC_URL = "sync_project_url"
 const val SYNC_KEY = "sync_anon_key"
 const val SYNC_TOKEN = "sync_access_token"
 const val SYNC_FAMILY_CODE = "sync_family_code"
+const val SYNC_REFRESH = "sync_refresh_token"
 private const val SYNC_VERSION = "sync_remote_version"
 private const val SYNC_LAST_STATE = "sync_last_state"
 
@@ -16,6 +17,7 @@ class FamilySyncController(private val repo: Repository) {
         val token = client.signInAnonymously()
         val code = client.createFamily(displayName, babyNames)
         saveConnection(url, anonKey, token, code)
+        repo.setSetting(SYNC_REFRESH, client.refreshToken)
         val state = sanitizeForCloud(repo.exportJson())
         val version = client.pushState(state, 0)
         repo.setSetting(SYNC_VERSION, version.toString())
@@ -35,17 +37,15 @@ class FamilySyncController(private val repo: Repository) {
         val (client, token) = pending ?: SupabaseSyncClient(url, anonKey).let { c -> c to c.signInAnonymously() }
         val code = client.joinFamily(inviteCode, displayName)
         saveConnection(url, anonKey, token, code)
+        repo.setSetting(SYNC_REFRESH, client.refreshToken)
         val remote = client.fetchState()
         importRemote(remote)
         return code
     }
 
     suspend fun syncOnce(): Boolean {
-        val url = repo.getSetting(SYNC_URL)?.takeIf { it.isNotBlank() } ?: return false
-        val key = repo.getSetting(SYNC_KEY)?.takeIf { it.isNotBlank() } ?: return false
-        val token = repo.getSetting(SYNC_TOKEN)?.takeIf { it.isNotBlank() } ?: return false
-        val client = SupabaseSyncClient(url, key, token)
-        val remote = client.fetchState()
+        val client = connected() ?: return false
+        val remote = authed(client) { it.fetchState() }
         val localVersion = repo.getSetting(SYNC_VERSION)?.toLongOrNull() ?: 0
 
         if (remote.version > localVersion) {
@@ -55,7 +55,7 @@ class FamilySyncController(private val repo: Repository) {
 
         val localState = sanitizeForCloud(repo.exportJson())
         if (localState != repo.getSetting(SYNC_LAST_STATE)) {
-            val version = client.pushState(localState, remote.version)
+            val version = authed(client) { it.pushState(localState, remote.version) }
             repo.setSetting(SYNC_VERSION, version.toString())
             repo.setSetting(SYNC_LAST_STATE, localState)
             return true
@@ -65,6 +65,27 @@ class FamilySyncController(private val repo: Repository) {
 
     suspend fun familyCode(): String? = repo.getSetting(SYNC_FAMILY_CODE)
 
+    /** Runs [block]; if the access token expired (401), refreshes it once, saves it and retries. */
+    private suspend fun <T> authed(client: SupabaseSyncClient, block: suspend (SupabaseSyncClient) -> T): T =
+        try { block(client) } catch (e: FamilyException) {
+            val refresh = repo.getSetting(SYNC_REFRESH)?.takeIf { it.isNotBlank() }
+            if (!e.code.endsWith("-401") || refresh == null) throw e
+            repo.setSetting(SYNC_TOKEN, client.refresh(refresh))
+            repo.setSetting(SYNC_REFRESH, client.refreshToken)
+            block(client)
+        }
+
+    /** Saves this phone's push token so family members' changes can start its Live Activity. */
+    suspend fun registerPushToken(deviceId: String, token: String, kind: String) {
+        val client = connected() ?: return
+        authed(client) { it.registerPushToken(deviceId, token, kind) }
+    }
+
+    suspend fun broadcastLive(body: kotlinx.serialization.json.JsonObject) {
+        val client = connected() ?: return
+        authed(client) { it.broadcastLive(body) }
+    }
+
     private suspend fun connected(): SupabaseSyncClient? {
         val url = repo.getSetting(SYNC_URL)?.takeIf { it.isNotBlank() } ?: return null
         val key = repo.getSetting(SYNC_KEY)?.takeIf { it.isNotBlank() } ?: return null
@@ -72,9 +93,9 @@ class FamilySyncController(private val repo: Repository) {
         return SupabaseSyncClient(url, key, token)
     }
 
-    suspend fun familyInfo(): FamilyInfo? = connected()?.familyInfo()
+    suspend fun familyInfo(): FamilyInfo? = connected()?.let { c -> authed(c) { it.familyInfo() } }
 
-    suspend fun newInviteCode(): String? = connected()?.newInviteCode()?.also { repo.setSetting(SYNC_FAMILY_CODE, it) }
+    suspend fun newInviteCode(): String? = connected()?.let { c -> authed(c) { it.newInviteCode() } }?.also { repo.setSetting(SYNC_FAMILY_CODE, it) }
 
     suspend fun leave() { runCatching { connected()?.leaveFamily() }; disconnect() }
 
@@ -98,6 +119,6 @@ class FamilySyncController(private val repo: Repository) {
     }
 
     private suspend fun syncSettings(): List<KeyValueDto> = listOf(
-        SYNC_URL, SYNC_KEY, SYNC_TOKEN, SYNC_FAMILY_CODE, SYNC_VERSION, SYNC_LAST_STATE
+        SYNC_URL, SYNC_KEY, SYNC_TOKEN, SYNC_REFRESH, SYNC_FAMILY_CODE, SYNC_VERSION, SYNC_LAST_STATE
     ).mapNotNull { key -> repo.getSetting(key)?.let { KeyValueDto(key, it) } }
 }

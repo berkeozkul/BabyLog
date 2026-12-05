@@ -54,6 +54,30 @@ struct BabyActivityAttributes: ActivityAttributes {
 
 @available(iOS 16.2, *)
 final class BabyLiveActivityHost: NSObject, LiveActivityHost {
+    override init() {
+        super.init()
+        // Ailedeki diğer telefonlar bu adreslerle kilit ekranı kartını uzaktan başlatır / günceller.
+        if #available(iOS 17.2, *) {
+            Task {
+                for await data in Activity<BabyActivityAttributes>.pushToStartTokenUpdates {
+                    LivePush.shared.onToken(kind: "start", token: data.map { String(format: "%02x", $0) }.joined())
+                }
+            }
+        }
+        for a in Activity<BabyActivityAttributes>.activities { observe(a) }
+        Task {
+            for await a in Activity<BabyActivityAttributes>.activityUpdates { observe(a) }
+        }
+    }
+
+    private func observe(_ activity: Activity<BabyActivityAttributes>) {
+        Task {
+            for await data in activity.pushTokenUpdates {
+                LivePush.shared.onToken(kind: "activity", token: data.map { String(format: "%02x", $0) }.joined())
+            }
+        }
+    }
+
     private var current: Activity<BabyActivityAttributes>? { Activity<BabyActivityAttributes>.activities.first }
 
     func update(kind: String, babyName: String, startEpochSeconds: Double, windowStart: String, windowEnd: String, side: String) {
@@ -67,7 +91,7 @@ final class BabyLiveActivityHost: NSObject, LiveActivityHost {
                 await a.update(content)
             } else {
                 for a in Activity<BabyActivityAttributes>.activities { await a.end(nil, dismissalPolicy: .immediate) }
-                _ = try? Activity.request(attributes: BabyActivityAttributes(babyName: babyName), content: content)
+                _ = try? Activity.request(attributes: BabyActivityAttributes(babyName: babyName), content: content, pushType: .token)
             }
         }
     }

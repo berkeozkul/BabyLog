@@ -306,6 +306,7 @@ fun TodayDayScreen(
     // Kilit ekranı / Dynamic Island / Android canlı bildirim
     val awakeLive = sleepingEvent == null && nursing == null && wakeResult != null &&
         minutesBetween(wakeResult!!.wakeAt, now) < 8 * 60
+    var liveInitial by remember { mutableStateOf(true) }
     LaunchedEffect(sleepingEvent?.id, nursing, wakeResult, awakeLive, baby.name) {
         fun ms(t: LocalDateTime) = t.toInstant(TimeZone.currentSystemDefault()).toEpochMilliseconds()
         fun hm(t: LocalDateTime) = "${t.hour.toString().padStart(2, '0')}:${t.minute.toString().padStart(2, '0')}"
@@ -319,6 +320,10 @@ fun TodayDayScreen(
             else -> null
         }
         runCatching { LiveStatus.update(state) }
+        // İlk değerler yüklenirken (olaylar henüz gelmemişken) yayın yapma
+        if (allEvents.isEmpty() && state == null) return@LaunchedEffect
+        com.bebektakip.app.live.LivePush.broadcast(repo, state, liveInitial)
+        liveInitial = false
     }
     val pendingLink = DeepLinks.pending
     LaunchedEffect(pendingLink) {

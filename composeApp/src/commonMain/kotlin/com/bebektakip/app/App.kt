@@ -156,11 +156,24 @@ fun App(
         themeMode = when (repo.getSetting("appearance_dark")) { "true" -> "dark"; "system" -> "system"; else -> "light" }
     }
 
+    // Bu telefonun push adreslerini (iOS canlı etkinlik) aileye kaydet
+    val pushTokens = com.bebektakip.app.live.LivePush.tokens.toMap()
+    LaunchedEffect(repo, pushTokens) {
+        if (pushTokens.isNotEmpty()) com.bebektakip.app.live.LivePush.registerAll(repo)
+    }
+
     LaunchedEffect(repo) {
         val sync = FamilySyncController(repo)
+        var tokensRegistered = false
         while (true) {
             runCatching { sync.syncOnce() }
-                .onSuccess { syncError = false }
+                .onSuccess {
+                    syncError = false
+                    if (!tokensRegistered && sync.familyCode()?.isNotBlank() == true && com.bebektakip.app.live.LivePush.tokens.isNotEmpty()) {
+                        com.bebektakip.app.live.LivePush.registerAll(repo)
+                        tokensRegistered = true
+                    }
+                }
                 .onFailure { syncError = true }
             delay(5_000)
         }
