@@ -118,6 +118,10 @@ fun MomRedesignScreen(repo: Repository, baby: Baby, modifier: Modifier = Modifie
     var lastPeriod by remember { mutableStateOf<Event?>(null) }
     var weekMoods by remember { mutableStateOf<List<Event>>(emptyList()) }
     var showEpds by remember { mutableStateOf(false) }
+    var page by remember { mutableStateOf<String?>(null) }
+    when (page) {
+        "milk" -> { MilkStockPage(repo, { page = null }, modifier); return }
+    }
 
     LaunchedEffect(events) {
         lastEpds = repo.lastEventOfType("EPDS")
@@ -145,19 +149,20 @@ fun MomRedesignScreen(repo: Repository, baby: Baby, modifier: Modifier = Modifie
         item {
             MomCareMetrics(
                 waterMl = waterCount * 250,
-                sleep = momSleep ?: "—",
+                sleep = events.filter { it.type == "MOMSLEEP" }.sumOf { momSleepMinutes(it.detail) }.let { if (it == 0) "—" else "${it / 60} sa ${(it % 60).toString().padStart(2, '0')}" },
                 vitaminDone = vitaminDone,
                 onWater = { scope.launch { repo.addEvent("WATER", "250 ml") } },
                 onVitamin = { scope.launch { repo.setCare(MOM_VITAMIN_KEY, today.toString(), !vitaminDone) } },
             )
         }
+        item { MomSleepCard(repo) }
         item { MomEpdsCard(lastEpds, onRepeat = { showEpds = true }) }
         item { MomPumpingSection(pumps.size, pumpedMl) { scope.launch { repo.addEvent("PUMP", "90 ml") } } }
-        item { MomMilkHeader(bags) }
+        item { MomMilkHeader(bags) { page = "milk" } }
         if (bags.isEmpty()) {
             item { Text("Henüz süt stoğu kaydı yok.", fontSize = 14.sp, color = MomMuted, modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp)) }
         } else {
-            items(bags.take(6), key = { it.id }) { bag -> MomMilkRow(bag, today) { scope.launch { repo.deleteMilkBag(bag.id) } } }
+            items(bags.take(6), key = { it.id }) { bag -> MomMilkRow(bag, today) { page = "milk" } }
         }
         item {
             Text(
@@ -393,10 +398,11 @@ private fun MomPumpingSection(count: Int, ml: Int, onAdd: () -> Unit) {
 }
 
 @Composable
-private fun MomMilkHeader(bags: List<MilkBag>) {
-    Row(Modifier.padding(start = 20.dp, end = 20.dp, top = 24.dp, bottom = 8.dp), verticalAlignment = Alignment.Bottom) {
+private fun MomMilkHeader(bags: List<MilkBag>, onOpen: () -> Unit) {
+    Row(Modifier.clickable(onClick = onOpen).padding(start = 20.dp, end = 20.dp, top = 24.dp, bottom = 8.dp), verticalAlignment = Alignment.Bottom) {
         Text("Süt stoğu", fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = MomInk, modifier = Modifier.weight(1f))
         Text("Toplam ${bags.sumOf { it.ml }} ml", fontSize = 14.sp, color = MomMuted)
+        Icon(LineIcons.ChevronRight, null, tint = MomMuted, modifier = Modifier.padding(start = 6.dp).size(16.dp))
     }
 }
 

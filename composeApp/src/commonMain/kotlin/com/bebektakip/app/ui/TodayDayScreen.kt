@@ -468,6 +468,7 @@ fun TodayDayScreen(
         ) {
             item { DayTopBar(repo, baby, today) { switchingBaby = true } }
             shiftPlan?.let { p -> item { ShiftStrip(p, now) { handover = true } } }
+            item { PartnerShiftRequestCard(repo) }
             val emptyDay = events.isEmpty() && sleepingEvent == null && nursing == null && !selectedAnalysis
             item { NowPlayingBar(onOpen = onOpenSounds) }
             if (!emptyDay) item { DaySegmented(selectedAnalysis) { selectedAnalysis = it } }

@@ -157,6 +157,14 @@ class Repository(private val driverFactory: DriverFactory) {
         q.insertMilkBag(ml, today().toString(), location)
     }
 
+    suspend fun addMilkBagAt(ml: Long, storedAt: String, location: String) = withContext(Dispatchers.Default) {
+        q.insertMilkBag(ml, storedAt, location)
+    }
+
+    suspend fun restoreMilkBag(bag: MilkBag) = withContext(Dispatchers.Default) {
+        q.insertMilkBagWithId(bag.id, bag.ml, bag.storedAt, bag.location)
+    }
+
     suspend fun deleteMilkBag(id: Long) = withContext(Dispatchers.Default) {
         q.deleteMilkBag(id)
     }
