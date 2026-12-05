@@ -13,7 +13,7 @@ import com.bebektakip.app.model.GrowthMetric
 import com.bebektakip.app.model.Sex
 import com.bebektakip.app.model.whoBand
 import com.bebektakip.app.model.whoMedian
-import com.bebektakip.app.report.buildDoctorReport
+import com.bebektakip.app.report.buildDoctorReportText
 import com.bebektakip.app.ai.GeminiClient
 import com.bebektakip.app.ai.buildAdvicePrompt
 import com.bebektakip.app.sound.NoisePlayer
@@ -234,7 +234,7 @@ class IOSAppController {
             runCatching {
                 val baby = repository.baby().first()
                 val events = repository.eventsSince("${from}T00:00").filter { it.at <= "${to}T23:59:59" }
-                buildDoctorReport(baby?.name ?: "Bebek", from, to, events)
+                buildDoctorReportText(baby?.name ?: "Bebek", from, to, events)
             }.fold(
                 onSuccess = { completion(IOSDoctorReport(it.csv, it.printableHtml), null) },
                 onFailure = { completion(null, it.message ?: it.toString()) },

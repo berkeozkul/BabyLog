@@ -67,6 +67,7 @@ import com.bebektakip.app.model.TEETH
 import com.bebektakip.app.model.VACCINE_SCHEDULE
 import kotlinx.coroutines.launch
 import com.bebektakip.app.report.buildDoctorReport
+import com.bebektakip.app.report.buildDoctorReportText
 import kotlinx.datetime.DatePeriod
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
@@ -439,7 +440,7 @@ private fun ReportSection(repo: Repository, baby: Baby, backupIo: BackupIo) {
             Button(
                 onClick = {
                     scope.launch {
-                        val report = buildDoctorReport(
+                        val report = buildDoctorReportText(
                             baby.name, from, to,
                             repo.eventsSince("${from}T00:00").filter { it.at <= "${to}T23:59:59" },
                         )
@@ -454,7 +455,7 @@ private fun ReportSection(repo: Repository, baby: Baby, backupIo: BackupIo) {
             Button(
                 onClick = {
                     scope.launch {
-                        val report = buildDoctorReport(
+                        val report = buildDoctorReportText(
                             baby.name, from, to,
                             repo.eventsSince("${from}T00:00").filter { it.at <= "${to}T23:59:59" },
                         )

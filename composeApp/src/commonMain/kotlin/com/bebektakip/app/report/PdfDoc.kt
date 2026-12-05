@@ -1,0 +1,38 @@
+package com.bebektakip.app.report
+
+/** Tek sayfalık A4 belgesi (595 × 842 pt) için platformdan bağımsız çizim listesi. */
+sealed interface PdfOp {
+    data class Text(val x: Float, val y: Float, val text: String, val size: Float, val bold: Boolean = false, val color: Long = 0xFF202522, val alignRight: Boolean = false) : PdfOp
+    data class Line(val x1: Float, val y1: Float, val x2: Float, val y2: Float, val width: Float, val color: Long) : PdfOp
+    data class Poly(val points: List<Pair<Float, Float>>, val width: Float, val color: Long, val dashed: Boolean = false) : PdfOp
+    data class Dot(val x: Float, val y: Float, val r: Float, val color: Long) : PdfOp
+}
+
+class PdfDoc(val ops: List<PdfOp>) {
+    companion object { const val W = 595f; const val H = 842f }
+}
+
+/** Satır satır yerleşim yapan küçük yardımcı (y aşağı doğru artar; metin y = taban çizgisi). */
+class PdfBuilder {
+    val ops = mutableListOf<PdfOp>()
+    fun text(x: Float, y: Float, s: String, size: Float, bold: Boolean = false, color: Long = 0xFF202522, right: Boolean = false) {
+        ops += PdfOp.Text(x, y, s, size, bold, color, right)
+    }
+    fun line(x1: Float, y1: Float, x2: Float, y2: Float, w: Float = 0.9f, color: Long = 0xFFCCCCCC) { ops += PdfOp.Line(x1, y1, x2, y2, w, color) }
+    fun build() = PdfDoc(ops.toList())
+}
+
+/** Ölçüm yapılmadan kaba metin genişliği (sarma için). */
+fun approxWidth(s: String, size: Float) = s.length * size * 0.5f
+
+fun wrap(s: String, size: Float, maxW: Float): List<String> {
+    val words = s.split(" ")
+    val out = mutableListOf<String>()
+    var cur = ""
+    for (w in words) {
+        val t = if (cur.isEmpty()) w else "$cur $w"
+        if (approxWidth(t, size) > maxW && cur.isNotEmpty()) { out += cur; cur = w } else cur = t
+    }
+    if (cur.isNotEmpty()) out += cur
+    return out
+}

@@ -1,6 +1,9 @@
 package com.bebektakip.app.data
 
 import platform.Foundation.NSData
+import kotlinx.cinterop.useContents
+import platform.UIKit.drawAtPoint
+import platform.UIKit.sizeWithAttributes
 import platform.Foundation.NSString
 import platform.Foundation.NSTemporaryDirectory
 import platform.Foundation.NSURL
@@ -26,6 +29,52 @@ actual class BackupIo {
 
     actual fun shareBackup(fileName: String, content: String) {
         shareText(fileName, content, "application/json")
+    }
+
+    actual fun sharePdf(fileName: String, doc: com.bebektakip.app.report.PdfDoc) {
+        val path = NSTemporaryDirectory() + fileName
+        val url = NSURL.fileURLWithPath(path)
+        val renderer = platform.UIKit.UIGraphicsPDFRenderer(bounds = platform.CoreGraphics.CGRectMake(0.0, 0.0, 595.0, 842.0))
+        fun col(c: Long) = platform.UIKit.UIColor.colorWithRed(((c shr 16) and 0xFF) / 255.0, ((c shr 8) and 0xFF) / 255.0, (c and 0xFF) / 255.0, ((c shr 24) and 0xFF) / 255.0)
+        val data = renderer.PDFDataWithActions { ctx ->
+            ctx?.beginPage()
+            doc.ops.forEach { op ->
+                when (op) {
+                    is com.bebektakip.app.report.PdfOp.Text -> {
+                        val font = if (op.bold) platform.UIKit.UIFont.boldSystemFontOfSize(op.size.toDouble()) else platform.UIKit.UIFont.systemFontOfSize(op.size.toDouble())
+                        val attrs = mapOf<Any?, Any?>(platform.UIKit.NSFontAttributeName to font, platform.UIKit.NSForegroundColorAttributeName to col(op.color))
+                        val ns = op.text as NSString
+                        val w = ns.sizeWithAttributes(attrs).useContents { width }
+                        val x = if (op.alignRight) op.x - w else op.x.toDouble()
+                        // taban çizgisinden üst kenara: ascender kadar yukarı
+                        ns.drawAtPoint(platform.CoreGraphics.CGPointMake(x, op.y - font.ascender), withAttributes = attrs)
+                    }
+                    is com.bebektakip.app.report.PdfOp.Line -> {
+                        val p = platform.UIKit.UIBezierPath()
+                        p.moveToPoint(platform.CoreGraphics.CGPointMake(op.x1.toDouble(), op.y1.toDouble()))
+                        p.addLineToPoint(platform.CoreGraphics.CGPointMake(op.x2.toDouble(), op.y2.toDouble()))
+                        p.lineWidth = op.width.toDouble(); col(op.color).setStroke(); p.stroke()
+                    }
+                    is com.bebektakip.app.report.PdfOp.Poly -> {
+                        val p = platform.UIKit.UIBezierPath()
+                        op.points.forEachIndexed { i, (x, y) ->
+                            val pt = platform.CoreGraphics.CGPointMake(x.toDouble(), y.toDouble())
+                            if (i == 0) p.moveToPoint(pt) else p.addLineToPoint(pt)
+                        }
+                        p.lineWidth = op.width.toDouble(); col(op.color).setStroke(); p.stroke()
+                    }
+                    is com.bebektakip.app.report.PdfOp.Dot -> {
+                        val p = platform.UIKit.UIBezierPath.bezierPathWithOvalInRect(
+                            platform.CoreGraphics.CGRectMake((op.x - op.r).toDouble(), (op.y - op.r).toDouble(), (op.r * 2).toDouble(), (op.r * 2).toDouble()),
+                        )
+                        col(op.color).setFill(); p.fill()
+                    }
+                }
+            }
+        }
+        data.writeToURL(url, atomically = true)
+        val activityVc = UIActivityViewController(activityItems = listOf(url), applicationActivities = null)
+        rootController()?.presentViewController(activityVc, animated = true, completion = null)
     }
 
     actual fun shareText(fileName: String, content: String, mimeType: String) {

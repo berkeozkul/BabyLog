@@ -27,6 +27,52 @@ actual class BackupIo(private val activity: ComponentActivity) {
         shareText(fileName, content, "application/json")
     }
 
+    actual fun sharePdf(fileName: String, doc: com.bebektakip.app.report.PdfDoc) {
+        runCatching {
+            val pdf = android.graphics.pdf.PdfDocument()
+            val page = pdf.startPage(android.graphics.pdf.PdfDocument.PageInfo.Builder(595, 842, 1).create())
+            val cv = page.canvas
+            val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+            doc.ops.forEach { op ->
+                when (op) {
+                    is com.bebektakip.app.report.PdfOp.Text -> {
+                        paint.style = android.graphics.Paint.Style.FILL
+                        paint.color = op.color.toInt(); paint.textSize = op.size
+                        paint.typeface = if (op.bold) android.graphics.Typeface.DEFAULT_BOLD else android.graphics.Typeface.DEFAULT
+                        paint.textAlign = if (op.alignRight) android.graphics.Paint.Align.RIGHT else android.graphics.Paint.Align.LEFT
+                        cv.drawText(op.text, op.x, op.y, paint)
+                    }
+                    is com.bebektakip.app.report.PdfOp.Line -> {
+                        paint.style = android.graphics.Paint.Style.STROKE; paint.color = op.color.toInt(); paint.strokeWidth = op.width
+                        cv.drawLine(op.x1, op.y1, op.x2, op.y2, paint)
+                    }
+                    is com.bebektakip.app.report.PdfOp.Poly -> {
+                        paint.style = android.graphics.Paint.Style.STROKE; paint.color = op.color.toInt(); paint.strokeWidth = op.width
+                        val path = android.graphics.Path()
+                        op.points.forEachIndexed { i, (x, y) -> if (i == 0) path.moveTo(x, y) else path.lineTo(x, y) }
+                        cv.drawPath(path, paint)
+                    }
+                    is com.bebektakip.app.report.PdfOp.Dot -> {
+                        paint.style = android.graphics.Paint.Style.FILL; paint.color = op.color.toInt()
+                        cv.drawCircle(op.x, op.y, op.r, paint)
+                    }
+                }
+            }
+            pdf.finishPage(page)
+            val dir = File(activity.cacheDir, "backups").apply { mkdirs() }
+            val file = File(dir, fileName)
+            file.outputStream().use { pdf.writeTo(it) }
+            pdf.close()
+            val uri = FileProvider.getUriForFile(activity, "${activity.packageName}.fileprovider", file)
+            val intent = Intent(Intent.ACTION_SEND).apply {
+                type = "application/pdf"
+                putExtra(Intent.EXTRA_STREAM, uri)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            activity.startActivity(Intent.createChooser(intent, "Raporu paylaş"))
+        }
+    }
+
     actual fun shareText(fileName: String, content: String, mimeType: String) {
         runCatching {
             val dir = File(activity.cacheDir, "backups").apply { mkdirs() }

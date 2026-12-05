@@ -5,5 +5,7 @@ expect class BackupIo {
     fun shareBackup(fileName: String, content: String)
     fun shareText(fileName: String, content: String, mimeType: String)
     fun shareMessage(text: String)
+    /** Tek sayfalık A4 PDF çizer ve paylaşım menüsünü açar. */
+    fun sharePdf(fileName: String, doc: com.bebektakip.app.report.PdfDoc)
     fun pickBackup(onContent: (String?) -> Unit)
 }
