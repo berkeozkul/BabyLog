@@ -7,6 +7,7 @@ struct BabyLogEntry: TimelineEntry {
     let babyName: String
     let lastRecord: String
     let lastTime: String
+    var status: String = ""
 }
 
 struct BabyLogProvider: TimelineProvider {
@@ -16,8 +17,8 @@ struct BabyLogProvider: TimelineProvider {
         completion(Timeline(entries: [entry()], policy: .after(Date().addingTimeInterval(15 * 60))))
     }
     private func entry() -> BabyLogEntry {
-        let defaults = UserDefaults.standard
-        return .init(date: Date(), babyName: defaults.string(forKey: "widget_baby_name") ?? "Bebeğiniz", lastRecord: defaults.string(forKey: "widget_last_record") ?? "Henüz kayıt yok", lastTime: defaults.string(forKey: "widget_last_time") ?? "")
+        let defaults = UserDefaults(suiteName: "group.com.berkeozkul.babylog") ?? .standard
+        return .init(date: Date(), babyName: defaults.string(forKey: "widget_baby_name") ?? "Bebeğiniz", lastRecord: defaults.string(forKey: "widget_last_record") ?? "Henüz kayıt yok", lastTime: defaults.string(forKey: "widget_last_time") ?? "", status: defaults.string(forKey: "widget_status") ?? "")
     }
 }
 
@@ -29,6 +30,7 @@ struct BabyLogWidgetView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: family == .systemSmall ? 8 : 12) {
             HStack { Image(systemName: "moon.stars.fill").foregroundStyle(green); Text(entry.babyName).font(.headline); Spacer() }
+            if !entry.status.isEmpty { Text(entry.status).font(.caption.weight(.semibold)).foregroundStyle(green).lineLimit(1) }
             VStack(alignment: .leading, spacing: 3) { Text("SON KAYIT").font(.caption2.bold()).foregroundStyle(.secondary); Text(entry.lastRecord).font(.title3.weight(.semibold)).lineLimit(2); if !entry.lastTime.isEmpty { Text(entry.lastTime).font(.caption.monospacedDigit()).foregroundStyle(.secondary) } }
             Spacer(minLength: 0)
             if family != .systemSmall {

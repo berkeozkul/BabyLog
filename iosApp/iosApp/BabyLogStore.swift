@@ -88,7 +88,12 @@ final class BabyLogStore: ObservableObject {
     func askAssistant(_ question: String?, completion: @escaping (String?) -> Void) { controller.askAssistant(question: question) { [weak self] answer, error in Task { @MainActor in self?.error = error; completion(answer) } } }
     func handleDeepLink(_ url: URL) { guard url.scheme == "babylog", url.host == "add", let action = url.pathComponents.last else { return }; pendingQuickAction = action }
     private func updateWidget(_ value: IOSAppState) {
-        let defaults = UserDefaults.standard
+        // Widget ayrı bir süreçte çalışır; yalnızca ortak App Group'u okuyabilir.
+        let defaults = UserDefaults(suiteName: "group.com.berkeozkul.babylog") ?? .standard
+        let sleepWake = value.events.last { $0.type == "SLEEP" || $0.type == "WAKE" }
+        if let s = sleepWake, s.type == "SLEEP", s.detail == nil { defaults.set("Uyuyor · \(s.at.timeOnly)'dan beri", forKey: "widget_status") }
+        else if let w = sleepWake, w.type == "WAKE" { defaults.set("Uyanık · \(w.at.timeOnly)'dan beri", forKey: "widget_status") }
+        else { defaults.set("", forKey: "widget_status") }
         defaults.set(value.baby?.name ?? "Bebeğiniz", forKey: "widget_baby_name")
         if let event = value.events.last { defaults.set(widgetTitle(event.type), forKey: "widget_last_record"); defaults.set(event.at.timeOnly, forKey: "widget_last_time") }
         else { defaults.set("Henüz kayıt yok", forKey: "widget_last_record"); defaults.set("", forKey: "widget_last_time") }
