@@ -38,3 +38,6 @@ object DeepLinks {
         pending = urlOrAction.substringAfterLast('/').substringBefore('?').lowercase().ifBlank { null }
     }
 }
+
+/** iOS'ta true: Siri/Kısayollar metinleri ve davranışı için. */
+expect val IS_IOS: Boolean

@@ -1,5 +1,6 @@
 import SwiftUI
 import ComposeApp
+import AppIntents
 #if canImport(ActivityKit)
 import ActivityKit
 #endif
@@ -107,5 +108,76 @@ final class BabyLiveActivityHost: NSObject, LiveActivityHost {
 
     func end() {
         Task { for a in Activity<BabyActivityAttributes>.activities { await a.end(nil, dismissalPolicy: .immediate) } }
+    }
+}
+
+// MARK: - Sesle kayıt (Siri / Kısayollar)
+// Her komut uygulamayı açar ve eylemi Bugün ekranına iletir; ekranda onay ve "Geri al" görünür.
+@available(iOS 16.0, *)
+private func runVoice(_ action: String) async {
+    await MainActor.run { DeepLinks.shared.handle(urlOrAction: action) }
+}
+
+@available(iOS 16.0, *)
+struct VoiceNurseLeftIntent: AppIntent {
+    static var title: LocalizedStringResource = "Sol emzirme başladı"
+    static var openAppWhenRun: Bool = true
+    func perform() async throws -> some IntentResult { await runVoice("voice_nurse_left"); return .result() }
+}
+
+@available(iOS 16.0, *)
+struct VoiceNurseEndIntent: AppIntent {
+    static var title: LocalizedStringResource = "Emzirme bitti"
+    static var openAppWhenRun: Bool = true
+    func perform() async throws -> some IntentResult { await runVoice("voice_nurse_end"); return .result() }
+}
+
+@available(iOS 16.0, *)
+struct VoiceSleepIntent: AppIntent {
+    static var title: LocalizedStringResource = "Bebek uyudu"
+    static var openAppWhenRun: Bool = true
+    func perform() async throws -> some IntentResult { await runVoice("voice_sleep"); return .result() }
+}
+
+@available(iOS 16.0, *)
+struct VoiceWakeIntent: AppIntent {
+    static var title: LocalizedStringResource = "Uyandı"
+    static var openAppWhenRun: Bool = true
+    func perform() async throws -> some IntentResult { await runVoice("voice_wake"); return .result() }
+}
+
+@available(iOS 16.0, *)
+struct VoiceDiaperWetIntent: AppIntent {
+    static var title: LocalizedStringResource = "Bez değişti ıslak"
+    static var openAppWhenRun: Bool = true
+    func perform() async throws -> some IntentResult { await runVoice("voice_diaper_wet"); return .result() }
+}
+
+@available(iOS 16.0, *)
+struct VoiceDiaperDirtyIntent: AppIntent {
+    static var title: LocalizedStringResource = "Bez değişti kakalı"
+    static var openAppWhenRun: Bool = true
+    func perform() async throws -> some IntentResult { await runVoice("voice_diaper_dirty"); return .result() }
+}
+
+@available(iOS 16.0, *)
+struct VoiceFeedIntent: AppIntent {
+    static var title: LocalizedStringResource = "Mama"
+    static var openAppWhenRun: Bool = true
+    @Parameter(title: "Miktar (ml)", requestValueDialog: "Kaç ml?")
+    var ml: Int
+    func perform() async throws -> some IntentResult { await runVoice("voice_feed_\(ml)"); return .result() }
+}
+
+@available(iOS 16.0, *)
+struct BebekShortcuts: AppShortcutsProvider {
+    static var appShortcuts: [AppShortcut] {
+        AppShortcut(intent: VoiceNurseLeftIntent(), phrases: ["\(.applicationName)'te sol emzirme başladı", "\(.applicationName) sol emzirme"], shortTitle: "Sol emzirme başladı", systemImageName: "drop")
+        AppShortcut(intent: VoiceNurseEndIntent(), phrases: ["\(.applicationName)'te emzirme bitti", "\(.applicationName) emzirme bitti"], shortTitle: "Emzirme bitti", systemImageName: "drop.fill")
+        AppShortcut(intent: VoiceSleepIntent(), phrases: ["\(.applicationName)'te bebek uyudu", "\(.applicationName) uyudu"], shortTitle: "Bebek uyudu", systemImageName: "moon")
+        AppShortcut(intent: VoiceWakeIntent(), phrases: ["\(.applicationName)'te uyandı", "\(.applicationName) uyandı"], shortTitle: "Uyandı", systemImageName: "sun.max")
+        AppShortcut(intent: VoiceDiaperWetIntent(), phrases: ["\(.applicationName)'te bez değişti ıslak", "\(.applicationName) ıslak bez"], shortTitle: "Bez değişti ıslak", systemImageName: "circle.bottomhalf.filled")
+        AppShortcut(intent: VoiceDiaperDirtyIntent(), phrases: ["\(.applicationName)'te bez değişti kakalı", "\(.applicationName) kakalı bez"], shortTitle: "Bez değişti kakalı", systemImageName: "circle.bottomhalf.filled")
+        AppShortcut(intent: VoiceFeedIntent(), phrases: ["\(.applicationName)'te mama", "\(.applicationName) mama verdim"], shortTitle: "Mama", systemImageName: "waterbottle")
     }
 }

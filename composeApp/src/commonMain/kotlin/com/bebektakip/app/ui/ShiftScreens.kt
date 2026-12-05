@@ -145,7 +145,7 @@ internal fun ShiftPlanPage(repo: Repository, babyName: String, onBack: () -> Uni
                 ChoiceRow(listOf("Bu gece", "Hafta içi", "Hafta sonu"), tab, height = 44) { tab = it }
                 Spacer(Modifier.height(10.dp))
                 ShiftBar(p, hours, if (tab == "Bu gece") now.hour + now.minute / 60f else null, if (editing) { h ->
-                    val arr = hours.toCharArray(); arr[h] = if (arr[h] == '0') '1' else '0'; setHours(String(arr))
+                    val arr = hours.toCharArray(); arr[h] = if (arr[h] == '0') '1' else '0'; setHours(arr.concatToString())
                 } else null)
                 Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.SpaceBetween) {
                     listOf("00", "06", "12", "18", "24").forEach { Text(it, fontSize = 12.sp, color = c.textMuted) }

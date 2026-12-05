@@ -89,3 +89,4 @@ actual object LiveStatus {
         runCatching { nm.notify(ID, n) }
     }
 }
+actual val IS_IOS: Boolean = false

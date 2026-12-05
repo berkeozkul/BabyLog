@@ -107,7 +107,7 @@ enum class Tab(val title: String) {
 
 private val SplashBackground = androidx.compose.ui.graphics.Color(0xFF3A594A)
 
-private enum class Overlay { NONE, PROFILE, ASSISTANT, MEMORIES, SOUNDS, FAMILY_SYNC, NOTIFICATIONS, HOME_SETTINGS, BABY_PROFILES, DATA_AND_BACKUP, PRIVACY, HELP, WAKE_WINDOW, SHIFT }
+private enum class Overlay { NONE, PROFILE, ASSISTANT, MEMORIES, SOUNDS, FAMILY_SYNC, NOTIFICATIONS, HOME_SETTINGS, BABY_PROFILES, DATA_AND_BACKUP, PRIVACY, HELP, WAKE_WINDOW, SHIFT, VOICE }
 
 @Composable
 fun App(
@@ -288,6 +288,7 @@ fun App(
 
                 Overlay.HELP -> HelpScreen(mod, onBack = { overlay = Overlay.NONE })
                 Overlay.SHIFT -> com.bebektakip.app.ui.ShiftPlanPage(repo, baby?.name.orEmpty(), onBack = { overlay = Overlay.NONE }, onInvite = { overlay = Overlay.FAMILY_SYNC }, modifier = mod)
+                Overlay.VOICE -> com.bebektakip.app.ui.VoiceSettingsPage(repo, baby?.name.orEmpty(), onBack = { overlay = Overlay.NONE }, modifier = mod)
                 Overlay.WAKE_WINDOW -> WakeWindowSettingsScreen(repo, notifier, mod, onBack = { overlay = Overlay.NOTIFICATIONS })
 
                 Overlay.NONE -> when (tab) {
@@ -316,6 +317,7 @@ fun App(
                         onHomeSettings = { overlay = Overlay.HOME_SETTINGS },
                         onBabyProfiles = { overlay = Overlay.BABY_PROFILES },
                         onShift = { overlay = Overlay.SHIFT },
+                        onVoice = { overlay = Overlay.VOICE },
                         darkMode = darkMode,
                         onDarkModeChange = { enabled ->
                             themeMode = if (enabled) "dark" else "light"

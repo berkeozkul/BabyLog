@@ -21,3 +21,4 @@ actual object LiveStatus {
         )
     }
 }
+actual val IS_IOS: Boolean = true

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sc_voice_nurse_left_s">Sol emzirme</string>
+    <string name="sc_voice_nurse_left_l">Sol emzirme başladı</string>
+    <string name="sc_voice_nurse_end_s">Emzirme bitti</string>
+    <string name="sc_voice_nurse_end_l">Emzirme bitti</string>
+    <string name="sc_voice_sleep_s">Uyudu</string>
+    <string name="sc_voice_sleep_l">Bebek uyudu</string>
+    <string name="sc_voice_wake_s">Uyandı</string>
+    <string name="sc_voice_wake_l">Uyandı</string>
+</resources>

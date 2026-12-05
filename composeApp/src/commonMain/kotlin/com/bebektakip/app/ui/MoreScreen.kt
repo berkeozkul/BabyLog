@@ -77,6 +77,7 @@ fun MoreScreen(
     onHomeSettings: () -> Unit,
     onBabyProfiles: () -> Unit,
     onShift: () -> Unit = {},
+    onVoice: () -> Unit = {},
     darkMode: Boolean,
     onDarkModeChange: (Boolean) -> Unit,
 ) {
@@ -101,6 +102,7 @@ fun MoreScreen(
                 MoreItem(LineIcons.Image, "Anılar", "", onMemories),
                 MoreItem(LineIcons.Sound, "Uyku sesleri", "", onSounds),
                 MoreItem(LineIcons.Assistant, "Asistan", "", onAssistant),
+                MoreItem(LineIcons.Mic, "Sesle kayıt", "", onVoice),
             ))
         }
         item {

@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut android:shortcutId="voice_nurse_left" android:enabled="true" android:icon="@drawable/ic_launcher_monochrome"
+        android:shortcutShortLabel="@string/sc_voice_nurse_left_s" android:shortcutLongLabel="@string/sc_voice_nurse_left_l">
+        <intent android:action="android.intent.action.VIEW" android:targetPackage="com.bebektakip.app"
+            android:targetClass="com.bebektakip.app.MainActivity" android:data="babylog://voice/voice_nurse_left" />
+    </shortcut>
+    <shortcut android:shortcutId="voice_nurse_end" android:enabled="true" android:icon="@drawable/ic_launcher_monochrome"
+        android:shortcutShortLabel="@string/sc_voice_nurse_end_s" android:shortcutLongLabel="@string/sc_voice_nurse_end_l">
+        <intent android:action="android.intent.action.VIEW" android:targetPackage="com.bebektakip.app"
+            android:targetClass="com.bebektakip.app.MainActivity" android:data="babylog://voice/voice_nurse_end" />
+    </shortcut>
+    <shortcut android:shortcutId="voice_sleep" android:enabled="true" android:icon="@drawable/ic_launcher_monochrome"
+        android:shortcutShortLabel="@string/sc_voice_sleep_s" android:shortcutLongLabel="@string/sc_voice_sleep_l">
+        <intent android:action="android.intent.action.VIEW" android:targetPackage="com.bebektakip.app"
+            android:targetClass="com.bebektakip.app.MainActivity" android:data="babylog://voice/voice_sleep" />
+    </shortcut>
+    <shortcut android:shortcutId="voice_wake" android:enabled="true" android:icon="@drawable/ic_launcher_monochrome"
+        android:shortcutShortLabel="@string/sc_voice_wake_s" android:shortcutLongLabel="@string/sc_voice_wake_l">
+        <intent android:action="android.intent.action.VIEW" android:targetPackage="com.bebektakip.app"
+            android:targetClass="com.bebektakip.app.MainActivity" android:data="babylog://voice/voice_wake" />
+    </shortcut>
+</shortcuts>

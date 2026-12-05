@@ -407,6 +407,15 @@ fun TodayDayScreen(
         com.bebektakip.app.live.LivePush.broadcast(repo, state, liveInitial)
         liveInitial = false
     }
+    // Sesle kayıt sonrası onay / hata bildirimi: (metin, kalın kısım, düğme, eylem)
+    data class VoiceToast(val bold: String, val rest: String, val action: String, val run: () -> Unit)
+    var voiceToast by remember { mutableStateOf<VoiceToast?>(null) }
+    fun showVoice(t: VoiceToast) { voiceToast = t; scope.launch { delay(8_000); if (voiceToast == t) voiceToast = null } }
+    suspend fun addAndConfirm(type: String, detail: String?, label: String) {
+        repo.addEvent(type, detail)
+        val added = repo.lastEventOfType(type)
+        showVoice(VoiceToast(label, " · ${sheetTime(Repository.now())}", "Geri al") { scope.launch { added?.let { repo.deleteEvent(it.id) }; voiceToast = null } })
+    }
     val pendingLink = DeepLinks.pending
     LaunchedEffect(pendingLink) {
         val action = pendingLink ?: return@LaunchedEffect
@@ -420,7 +429,30 @@ fun TodayDayScreen(
             "nurse_left" -> switchNursingSide("Sol")
             "nurse_right" -> switchNursingSide("Sağ")
             "handover" -> if (shiftPlan != null) handover = true
-            else -> action.uppercase().takeIf { it in DAY_EVENT_TYPES }?.let { dialogFor = it }
+            "voice_nurse_left", "voice_nurse_right" -> {
+                val side = if (action.endsWith("left")) "Sol" else "Sağ"
+                if (nursing != null) showVoice(VoiceToast("", "Emzirme zaten sürüyor · “Emzirme bitti” mi demek istediniz?", "Bitir") { endNursing(); voiceToast = null })
+                else {
+                    startNursing(side)
+                    showVoice(VoiceToast("$side emzirme başladı", " · ${sheetTime(Repository.now())}", "Geri al") {
+                        scope.launch { repo.setSetting(DAY_NURSING_KEY, ""); nursing = null; voiceToast = null }
+                    })
+                }
+            }
+            "voice_nurse_end" -> if (nursing == null) showVoice(VoiceToast("", "Şu an süren bir emzirme yok", "Başlat") { dialogFor = "NURSE"; voiceToast = null })
+                else { endNursing(); showVoice(VoiceToast("Emzirme bitti", " · ${sheetTime(Repository.now())}", "Tamam") { voiceToast = null }) }
+            "voice_sleep" -> if (sleepingEvent != null) showVoice(VoiceToast("", "${baby.name} zaten uyuyor · “Uyandı” mı demek istediniz?", "Uyandı") { endSleep(); voiceToast = null })
+                else { addAndConfirm("SLEEP", null, "Uyku başladı"); notifier.cancel(NotifyIds.SLEEP_WINDOW) }
+            "voice_wake" -> if (sleepingEvent == null) showVoice(VoiceToast("", "${baby.name} zaten uyanık · “Bebek uyudu” mu demek istediniz?", "Uyudu") { scope.launch { repo.addEvent("SLEEP", null) }; voiceToast = null })
+                else { endSleep(); showVoice(VoiceToast("Uyandı", " · ${sheetTime(Repository.now())}", "Tamam") { voiceToast = null }) }
+            "voice_diaper_wet" -> addAndConfirm("DIAPER", "Islak", "Bez · ıslak")
+            "voice_diaper_dirty" -> addAndConfirm("DIAPER", "Kirli", "Bez · kakalı")
+            "voice_feed" -> showVoice(VoiceToast("", "Mama miktarı anlaşılamadı · uygulamada tamamlayın", "Aç") { dialogFor = "FEED"; voiceToast = null })
+            else -> if (action.startsWith("voice_feed_")) {
+                val ml = action.removePrefix("voice_feed_").toIntOrNull()
+                if (ml == null || ml <= 0) showVoice(VoiceToast("", "Mama miktarı anlaşılamadı · uygulamada tamamlayın", "Aç") { dialogFor = "FEED"; voiceToast = null })
+                else addAndConfirm("FEED", "$ml ml", "Mama $ml ml")
+            } else action.uppercase().takeIf { it in DAY_EVENT_TYPES }?.let { dialogFor = it }
         }
     }
 
@@ -597,6 +629,27 @@ fun TodayDayScreen(
         }
         if (handover) shiftPlan?.let { p ->
             HandoverSheet(repo, p, handoverEvents) { handover = false }
+        }
+        voiceToast?.let { t ->
+            Row(
+                Modifier.align(Alignment.BottomCenter).padding(horizontal = 20.dp, vertical = 96.dp)
+                    .fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(DayInk).padding(start = 14.dp, top = 4.dp, bottom = 4.dp, end = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                androidx.compose.material3.Icon(if (t.bold.isNotEmpty()) LineIcons.Check else LineIcons.Info, null, tint = DaySurface, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(10.dp))
+                Text(
+                    androidx.compose.ui.text.buildAnnotatedString {
+                        withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(t.bold) }
+                        append(t.rest)
+                    },
+                    color = DaySurface, fontSize = 15.sp, lineHeight = 19.sp, modifier = Modifier.weight(1f),
+                )
+                Text(
+                    t.action, color = Color(0xFF9FD3C9), fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.clickable { t.run() }.padding(horizontal = 14.dp, vertical = 14.dp),
+                )
+            }
         }
         hiddenInsight?.let { ins ->
             Row(
