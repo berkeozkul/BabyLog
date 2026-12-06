@@ -116,8 +116,7 @@ fun ProfileScreen(
             label = { Text("Bebeğin adı") },
             singleLine = true,
             shape = MaterialTheme.shapes.medium,
-            modifier = Modifier.fillMaxWidth()
-        )
+            modifier = Modifier.fillMaxWidth(), keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Done))
         OutlinedTextField(
             value = birthDate,
             onValueChange = { birthDate = it; saved = false },
@@ -125,8 +124,7 @@ fun ProfileScreen(
             placeholder = { Text("2026-01-15") },
             singleLine = true,
             shape = MaterialTheme.shapes.medium,
-            modifier = Modifier.fillMaxWidth()
-        )
+            modifier = Modifier.fillMaxWidth(), keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Done))
         Row(
             Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(10.dp)

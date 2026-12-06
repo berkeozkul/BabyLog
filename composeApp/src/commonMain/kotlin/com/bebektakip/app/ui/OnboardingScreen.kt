@@ -242,7 +242,7 @@ private fun FieldLabel(text: String) { Text(text, fontSize = 13.sp, fontWeight =
 private fun OnboardingField(value: String, onValue: (String) -> Unit, placeholder: String, keyboard: KeyboardType = KeyboardType.Text) {
     OutlinedTextField(
         value = value, onValueChange = onValue, modifier = Modifier.fillMaxWidth().height(56.dp), singleLine = true,
-        placeholder = { Text(placeholder, color = OnboardingMuted) }, keyboardOptions = KeyboardOptions(keyboardType = keyboard),
+        placeholder = { Text(placeholder, color = OnboardingMuted) }, keyboardOptions = KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Done, keyboardType = keyboard),
         shape = RoundedCornerShape(10.dp),
         colors = OutlinedTextFieldDefaults.colors(
             focusedContainerColor = OnboardingSurface,

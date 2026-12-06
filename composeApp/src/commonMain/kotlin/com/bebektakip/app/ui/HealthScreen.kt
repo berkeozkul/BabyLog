@@ -411,8 +411,8 @@ private fun ReportSection(repo: Repository, baby: Baby, backupIo: BackupIo) {
         }
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedTextField(from, { from = it }, label = { Text("Başlangıç") }, modifier = Modifier.weight(1f))
-                OutlinedTextField(to, { to = it }, label = { Text("Bitiş") }, modifier = Modifier.weight(1f))
+                OutlinedTextField(from, { from = it }, label = { Text("Başlangıç") }, modifier = Modifier.weight(1f), keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Done))
+                OutlinedTextField(to, { to = it }, label = { Text("Bitiş") }, modifier = Modifier.weight(1f), keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Done))
             }
         }
         item {
@@ -669,8 +669,7 @@ private fun IllnessSection(repo: Repository) {
                     label = { Text("Ateş (°C)") },
                     singleLine = true,
                     shape = MaterialTheme.shapes.medium,
-                    modifier = Modifier.weight(1f)
-                )
+                    modifier = Modifier.weight(1f), keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Done))
                 Button(
                     onClick = {
                         val v = temp.replace(',', '.').toDoubleOrNull()
@@ -714,8 +713,7 @@ private fun IllnessSection(repo: Repository) {
                         label = { Text("İlaç adı") },
                         singleLine = true,
                         shape = MaterialTheme.shapes.medium,
-                        modifier = Modifier.fillMaxWidth()
-                    )
+                        modifier = Modifier.fillMaxWidth(), keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Done))
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         DOSE_CHIPS.forEach { d ->
                             HealthChip(d, medDose == d, Color(0xFF3F6DB0), Color(0xFFE3EEFD)) {
@@ -1051,16 +1049,14 @@ private fun DoctorSection(repo: Repository) {
                         label = { Text("Tarih") },
                         singleLine = true,
                         shape = MaterialTheme.shapes.medium,
-                        modifier = Modifier.weight(1f)
-                    )
+                        modifier = Modifier.weight(1f), keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Done))
                     OutlinedTextField(
                         value = apptReason,
                         onValueChange = { apptReason = it },
                         label = { Text("Sebep (kontrol, aşı...)") },
                         singleLine = true,
                         shape = MaterialTheme.shapes.medium,
-                        modifier = Modifier.weight(1.3f)
-                    )
+                        modifier = Modifier.weight(1.3f), keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Done))
                 }
                 Button(
                     onClick = {
@@ -1109,8 +1105,7 @@ private fun DoctorSection(repo: Repository) {
                         label = { Text("Yeni soru") },
                         singleLine = true,
                         shape = MaterialTheme.shapes.medium,
-                        modifier = Modifier.weight(1f)
-                    )
+                        modifier = Modifier.weight(1f), keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Done))
                     Button(
                         onClick = {
                             if (question.isNotBlank()) {
@@ -1173,8 +1168,7 @@ private fun DoctorSection(repo: Repository) {
                     onValueChange = { note = it },
                     label = { Text("Doktorun söyledikleri...") },
                     shape = MaterialTheme.shapes.medium,
-                    modifier = Modifier.fillMaxWidth()
-                )
+                    modifier = Modifier.fillMaxWidth(), keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Done))
                 Button(
                     onClick = {
                         if (note.isNotBlank()) {

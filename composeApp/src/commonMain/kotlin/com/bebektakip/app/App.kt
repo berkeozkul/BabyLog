@@ -1,5 +1,6 @@
 package com.bebektakip.app
 
+import com.bebektakip.app.ui.dismissKeyboardOnTap
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Box
@@ -244,10 +245,12 @@ fun App(
 
         if (baby == null) {
             // İlk açılış: bebek profili oluşturulmadan diğer ekranların anlamı yok
-            ProfileScreen(repo = repo, baby = null)
+            Box(Modifier.fillMaxSize().dismissKeyboardOnTap()) { ProfileScreen(repo = repo, baby = null) }
             return@BebekTheme
         }
+        com.bebektakip.app.ui.HideKeyboardOn(overlay, tab)
         Scaffold(
+            modifier = Modifier.dismissKeyboardOnTap(),
             containerColor = MaterialTheme.colorScheme.background,
             bottomBar = {
                 BabyLogBottomNavigation(

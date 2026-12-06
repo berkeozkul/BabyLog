@@ -1,5 +1,6 @@
 package com.bebektakip.app.ui
 
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -82,7 +83,7 @@ internal fun DesignSheet(
         },
     ) {
         Column(
-            Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, bottom = 28.dp),
+            Modifier.fillMaxWidth().dismissKeyboardOnTap().imePadding().verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, bottom = 28.dp),
         ) {
             Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.Top) {
                 Column(Modifier.weight(1f).padding(top = 6.dp)) {
@@ -206,8 +207,7 @@ internal fun DesignInput(value: String, onChange: (String) -> Unit, placeholder:
             value, onChange, singleLine = true,
             textStyle = TextStyle(fontSize = 15.sp, color = c.textStrong),
             cursorBrush = SolidColor(c.action),
-            modifier = Modifier.fillMaxWidth(),
-        )
+            modifier = Modifier.fillMaxWidth(), keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Done))
     }
 }
 

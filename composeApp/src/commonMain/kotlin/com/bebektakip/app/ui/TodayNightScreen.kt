@@ -181,7 +181,7 @@ internal fun FormulaSheet(
                 modifier = Modifier.weight(1f).height(56.dp),
                 suffix = { Text("ml", color = NightMuted) },
                 textStyle = androidx.compose.ui.text.TextStyle(fontSize = 24.sp, fontWeight = FontWeight.SemiBold, color = NightText, textAlign = TextAlign.Center),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                keyboardOptions = KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Done, keyboardType = KeyboardType.Number),
                 singleLine = true,
                 shape = RoundedCornerShape(10.dp),
             )
@@ -223,8 +223,7 @@ internal fun FormulaSheet(
                 modifier = Modifier.fillMaxWidth(),
                 placeholder = { Text("Not", color = NightMuted) },
                 textStyle = androidx.compose.ui.text.TextStyle(color = NightText),
-                shape = RoundedCornerShape(10.dp),
-            )
+                shape = RoundedCornerShape(10.dp), keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Done))
         }
         Button(
             onClick = { onSave(if (unknown) null else amount, note) },

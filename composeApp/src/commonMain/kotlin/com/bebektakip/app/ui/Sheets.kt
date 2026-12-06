@@ -1,5 +1,6 @@
 package com.bebektakip.app.ui
 
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MonitorWeight
 
@@ -110,7 +111,7 @@ fun GrowthBottomSheet(
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
     ) {
         Column(
-            Modifier.fillMaxWidth().padding(horizontal = 20.dp),
+            Modifier.fillMaxWidth().dismissKeyboardOnTap().imePadding().padding(horizontal = 20.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -140,27 +141,25 @@ fun GrowthBottomSheet(
                     label = { Text("Boy (cm)") },
                     singleLine = true,
                     shape = MaterialTheme.shapes.medium,
-                    modifier = Modifier.weight(1f)
-                )
+                    modifier = Modifier.weight(1f), keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Done))
                 OutlinedTextField(
                     value = weight,
                     onValueChange = { weight = it },
                     label = { Text("Kilo (kg)") },
                     singleLine = true,
                     shape = MaterialTheme.shapes.medium,
-                    modifier = Modifier.weight(1f)
-                )
+                    modifier = Modifier.weight(1f), keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Done))
             }
-            OutlinedTextField(value = head, onValueChange = { head = it }, label = { Text("Baş çevresi (cm) · isteğe bağlı") }, singleLine = true, shape = MaterialTheme.shapes.medium, modifier = Modifier.fillMaxWidth())
-            OutlinedTextField(value = place, onValueChange = { place = it }, label = { Text("Ölçüm yeri · ev, aile hekimi…") }, singleLine = true, shape = MaterialTheme.shapes.medium, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(value = head, onValueChange = { head = it }, label = { Text("Baş çevresi (cm) · isteğe bağlı") }, singleLine = true, shape = MaterialTheme.shapes.medium, modifier = Modifier.fillMaxWidth(), keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Done))
+            OutlinedTextField(value = place, onValueChange = { place = it }, label = { Text("Ölçüm yeri · ev, aile hekimi…") }, singleLine = true, shape = MaterialTheme.shapes.medium, modifier = Modifier.fillMaxWidth(), keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Done))
             if (weightSuggestion != null) {
                 Text("Olası yazım hatası: ${weight.replace('.', ',')} yerine ${weightSuggestion.toString().replace('.', ',')} kg mı? Düzeltmek için dokun.", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall, modifier = Modifier.clickable { weight = weightSuggestion.toString().replace('.', ',') })
             }
             Text("Bedenler · isteğe bağlı", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(clothes, { clothes = it }, label = { Text("Kıyafet") }, singleLine = true, modifier = Modifier.weight(1f))
-                OutlinedTextField(diaper, { diaper = it }, label = { Text("Bez") }, singleLine = true, modifier = Modifier.weight(1f))
-                OutlinedTextField(shoe, { shoe = it }, label = { Text("Ayakkabı") }, singleLine = true, modifier = Modifier.weight(1f))
+                OutlinedTextField(clothes, { clothes = it }, label = { Text("Kıyafet") }, singleLine = true, modifier = Modifier.weight(1f), keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Done))
+                OutlinedTextField(diaper, { diaper = it }, label = { Text("Bez") }, singleLine = true, modifier = Modifier.weight(1f), keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Done))
+                OutlinedTextField(shoe, { shoe = it }, label = { Text("Ayakkabı") }, singleLine = true, modifier = Modifier.weight(1f), keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Done))
             }
 
             Button(
@@ -211,7 +210,7 @@ fun EpdsSheet(
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
     ) {
         Column(
-            Modifier.fillMaxWidth().padding(horizontal = 20.dp).verticalScroll(scroll),
+            Modifier.fillMaxWidth().dismissKeyboardOnTap().imePadding().padding(horizontal = 20.dp).verticalScroll(scroll),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Text("Ruh hali testi (EPDS)", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
