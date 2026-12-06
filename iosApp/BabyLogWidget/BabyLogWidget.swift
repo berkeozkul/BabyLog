@@ -24,25 +24,56 @@ struct BabyLogProvider: TimelineProvider {
 
 struct BabyLogWidgetView: View {
     @Environment(\.widgetFamily) private var family
+    @Environment(\.colorScheme) private var scheme
     let entry: BabyLogEntry
-    private let green = Color(red: 46/255, green: 111/255, blue: 104/255)
-    private let cream = Color(red: 247/255, green: 245/255, blue: 240/255)
+    // Uygulamadaki açık / koyu renkler: yazı rengi arka planla birlikte değişir, böylece her modda okunur.
+    private var dark: Bool { scheme == .dark }
+    private var bg: Color { dark ? Color(hex: 0x0B0F10) : Color(hex: 0xF7F5F0) }
+    private var ink: Color { dark ? Color(hex: 0xE7ECE8) : Color(hex: 0x202522) }
+    private var muted: Color { dark ? Color(hex: 0xA9B3AD) : Color(hex: 0x5D655F) }
+    private var accent: Color { dark ? Color(hex: 0x79B7AD) : Color(hex: 0x2E6F68) }
+    private var tile: Color { dark ? Color(hex: 0x192122) : Color(hex: 0xFFFCF7) }
+    private var line: Color { dark ? Color(hex: 0x34403D) : Color(hex: 0xD8DCD5) }
     var body: some View {
-        VStack(alignment: .leading, spacing: family == .systemSmall ? 8 : 12) {
-            HStack { Image(systemName: "moon.stars.fill").foregroundStyle(green); Text(entry.babyName).font(.headline); Spacer() }
-            if !entry.status.isEmpty { Text(entry.status).font(.caption.weight(.semibold)).foregroundStyle(green).lineLimit(1) }
-            VStack(alignment: .leading, spacing: 3) { Text("SON KAYIT").font(.caption2.bold()).foregroundStyle(.secondary); Text(entry.lastRecord).font(.title3.weight(.semibold)).lineLimit(2); if !entry.lastTime.isEmpty { Text(entry.lastTime).font(.caption.monospacedDigit()).foregroundStyle(.secondary) } }
+        VStack(alignment: .leading, spacing: family == .systemSmall ? 6 : 10) {
+            HStack(spacing: 6) {
+                Image(systemName: "moon.stars.fill").foregroundStyle(accent)
+                Text(entry.babyName).font(.headline).foregroundStyle(ink).lineLimit(1)
+                Spacer(minLength: 0)
+            }
+            if !entry.status.isEmpty { Text(entry.status).font(.caption.weight(.semibold)).foregroundStyle(accent).lineLimit(1) }
+            VStack(alignment: .leading, spacing: 2) {
+                Text("SON KAYIT").font(.caption2.bold()).foregroundStyle(muted)
+                Text(entry.lastRecord).font(family == .systemSmall ? .headline : .title3.weight(.semibold)).foregroundStyle(ink).lineLimit(2).minimumScaleFactor(0.8)
+                if !entry.lastTime.isEmpty { Text(entry.lastTime).font(.caption.monospacedDigit()).foregroundStyle(muted) }
+            }
             Spacer(minLength: 0)
             if family != .systemSmall {
-                HStack(spacing: 8) { WidgetAction(title: "Beslenme", icon: "heart.fill", url: "babylog://add/nurse"); WidgetAction(title: "Bez", icon: "figure.child", url: "babylog://add/diaper"); WidgetAction(title: "Uyku", icon: "moon.fill", url: "babylog://add/sleep") }
-            } else { Link(destination: URL(string: "babylog://add/nurse")!) { Label("Kayıt ekle", systemImage: "plus.circle.fill").font(.caption.bold()).foregroundStyle(green) } }
-        }.padding(16).containerBackground(cream, for: .widget)
+                HStack(spacing: 8) {
+                    WidgetAction(title: "Beslenme", icon: "heart.fill", url: "babylog://add/nurse", ink: ink, fill: tile, line: line)
+                    WidgetAction(title: "Bez", icon: "figure.child", url: "babylog://add/diaper", ink: ink, fill: tile, line: line)
+                    WidgetAction(title: "Uyku", icon: "moon.fill", url: "babylog://add/sleep", ink: ink, fill: tile, line: line)
+                }
+            } else {
+                Link(destination: URL(string: "babylog://add/nurse")!) { Label("Kayıt ekle", systemImage: "plus.circle.fill").font(.caption.bold()).foregroundStyle(accent) }
+            }
+        }
+        .containerBackground(bg, for: .widget)
     }
 }
 
 private struct WidgetAction: View {
     let title: String, icon: String, url: String
-    var body: some View { Link(destination: URL(string: url)!) { VStack(spacing: 4) { Image(systemName: icon); Text(title).font(.caption2.bold()) }.frame(maxWidth: .infinity).padding(.vertical, 8).background(Color.white.opacity(0.7)).clipShape(RoundedRectangle(cornerRadius: 10)) } }
+    let ink: Color, fill: Color, line: Color
+    var body: some View {
+        Link(destination: URL(string: url)!) {
+            VStack(spacing: 4) { Image(systemName: icon); Text(title).font(.caption2.bold()).lineLimit(1) }
+                .foregroundStyle(ink)
+                .frame(maxWidth: .infinity).padding(.vertical, 8)
+                .background(fill, in: RoundedRectangle(cornerRadius: 10))
+                .overlay(RoundedRectangle(cornerRadius: 10).stroke(line, lineWidth: 1))
+        }
+    }
 }
 
 struct BabyLogWidget: Widget {
