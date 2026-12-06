@@ -461,6 +461,10 @@ fun TodayDayScreen(
     var viewDay by remember { mutableStateOf<LocalDate?>(null) }
     var viewFilter by remember { mutableStateOf(HISTORY_FILTERS.keys.toSet()) }
     var viewFilterOpen by remember { mutableStateOf(false) }
+    var viewWho by remember { mutableStateOf(EVERYONE) }
+    var pastType by remember { mutableStateOf<String?>(null) }
+    val growthAll by repo.growth().collectAsState(initial = emptyList())
+    val me = myAuthorName(repo)
     var addToPast by remember { mutableStateOf(false) }
     var pastTick by remember { mutableStateOf(0) }
     val pastEvents by produceState(emptyList<Event>(), viewDay, pastTick) {
@@ -471,13 +475,15 @@ fun TodayDayScreen(
         return
     }
     viewDay?.let { vd ->
-        if (addToPast) AddToDaySheet(vd, onDismiss = { addToPast = false }) { type, time, detail ->
+        if (addToPast) AddToDaySheet(vd, pastType, onDismiss = { addToPast = false; pastType = null }) { type, time, detail ->
             EventClock.set(kotlinx.datetime.LocalDateTime(vd, time))
             scope.launch { repo.addEvent(type, detail); pastTick++ }
             addToPast = false
         }
     }
-    if (viewFilterOpen) HistoryFilterSheet(viewFilter, { viewFilterOpen = false }) { viewFilter = it; viewFilterOpen = false }
+    if (viewFilterOpen) HistoryFilterSheet(
+        viewFilter, viewWho, (pastEvents + events).mapNotNull { it.author }.distinct(), me, { viewFilterOpen = false },
+    ) { f, w -> viewFilter = f; viewWho = w; viewFilterOpen = false }
 
     if (showPhases && birth != null) {
         GrowthPhasesPage(birth, baby.name, onBack = { showPhases = false }, modifier = modifier)
@@ -496,10 +502,10 @@ fun TodayDayScreen(
             viewDay?.let { vd ->
                 item { ViewingBanner(vd) { viewDay = null } }
                 item { SummaryRow(summarize(pastEvents)) }
-                item { FlowHeader("Günün akışı", viewFilter.size != HISTORY_FILTERS.size) { viewFilterOpen = true } }
-                val sel = viewFilter
-                item { FlowList(pastEvents.filter { e -> sel.size == HISTORY_FILTERS.size || HISTORY_FILTERS.entries.any { it.key in sel && e.type in it.value } }) }
-                if (pastEvents.isEmpty()) item {
+                val pastAll = pastEvents + growthAsEvents(growthAll, vd)
+                item { FlowHeader("Günün akışı", viewFilter.size != HISTORY_FILTERS.size || viewWho != EVERYONE) { viewFilterOpen = true } }
+                item { FlowList(pastAll.filter { it.inFilter(viewFilter, viewWho, me) }, showAuthor = pastAll.any { it.author != null }) }
+                if (pastAll.isEmpty()) item {
                     Text("Bu gün için kayıt yok", color = DayMuted, fontSize = 15.sp, modifier = Modifier.padding(20.dp))
                 }
                 item { SecondaryAction("Bu güne kayıt ekle", modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp)) { addToPast = true } }
@@ -604,16 +610,17 @@ fun TodayDayScreen(
                 item { DayRecentAndNext(events.firstOrNull { it.id != sleepingEvent?.id }, sleepingEvent != null) }
                 item { DayMetrics(events, sleepingEvent, now) }
                 item { DayActivityRail(events, now) { editEvent = it } }
-                item {
-                    Text("Son kayıtlar", fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = DayInk, modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
-                }
-                if (events.isEmpty()) {
+                val todayAll = events + growthAsEvents(growthAll, today)
+                item { FlowHeader("Bugünün akışı", viewFilter.size != HISTORY_FILTERS.size || viewWho != EVERYONE) { viewFilterOpen = true } }
+                if (todayAll.isEmpty()) {
                     item {
                         Text("Bugün henüz kayıt yok. Aşağıdaki hızlı işlemlerle ilk kaydı ekleyin.", fontSize = 14.sp, color = DayMuted, modifier = Modifier.padding(20.dp))
                     }
                 } else {
-                    items(events, key = { it.id }) { event ->
-                        DayRecordRow(event, event.id == sleepingEvent?.id) { editEvent = event }
+                    item {
+                        FlowList(todayAll.filter { it.inFilter(viewFilter, viewWho, me) }, now = now, showAuthor = todayAll.any { it.author != null }) { e ->
+                            if (e.type != "GROWTH") editEvent = e
+                        }
                     }
                 }
                 item { Text("Düzenlemek için satıra dokunun.", fontSize = 14.sp, color = DayMuted, modifier = Modifier.padding(20.dp)) }
@@ -625,6 +632,7 @@ fun TodayDayScreen(
                 types = quickBarTypes,
                 modifier = Modifier.align(Alignment.BottomCenter),
                 onAction = { type ->
+                    if (viewDay != null && type != "MORE" && type != "ALL") { pastType = type; addToPast = true; return@DayQuickDock }
                     when {
                         type == "NURSE" && nursing != null -> endNursing()
                         type == "SLEEP" && sleepingEvent != null -> endSleep()

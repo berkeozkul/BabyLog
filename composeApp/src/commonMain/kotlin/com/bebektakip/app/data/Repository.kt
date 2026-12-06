@@ -67,7 +67,8 @@ class Repository(private val driverFactory: DriverFactory) {
         activeBabyId.flatMapLatest { q.eventsForDay(it, "$day%").asFlow().mapToList(Dispatchers.Default) }
 
     suspend fun addEvent(type: String, detail: String?) = withContext(Dispatchers.Default) {
-        q.insertEvent(activeBabyId.value, type, (com.bebektakip.app.ui.EventClock.consume() ?: now()).toString(), detail)
+        val author = q.getSetting("family_display_name").executeAsOneOrNull()?.trim()?.ifEmpty { null }
+        q.insertEvent(activeBabyId.value, type, (com.bebektakip.app.ui.EventClock.consume() ?: now()).toString(), detail, author)
     }
 
     suspend fun deleteEvent(id: Long) = withContext(Dispatchers.Default) {
@@ -75,7 +76,7 @@ class Repository(private val driverFactory: DriverFactory) {
     }
 
     suspend fun restoreEvent(event: Event) = withContext(Dispatchers.Default) {
-        q.insertEvent(event.babyId, event.type, event.at, event.detail)
+        q.insertEvent(event.babyId, event.type, event.at, event.detail, event.author)
     }
 
     suspend fun updateEventDetail(id: Long, detail: String?) = withContext(Dispatchers.Default) {
@@ -214,7 +215,7 @@ class Repository(private val driverFactory: DriverFactory) {
             babies = q.allBabiesRaw().executeAsList()
                 .map { BabyDto(it.id, it.name, it.birthDate, it.gender) },
             events = q.allEventsRaw().executeAsList()
-                .map { EventDto(it.id, it.babyId, it.type, it.at, it.detail) },
+                .map { EventDto(it.id, it.babyId, it.type, it.at, it.detail, it.author) },
             growth = q.allGrowthRaw().executeAsList()
                 .map { GrowthDto(it.id, it.babyId, it.date, it.heightCm, it.weightKg) },
             vaccines = q.allVaccinesRaw().executeAsList()
@@ -257,7 +258,7 @@ class Repository(private val driverFactory: DriverFactory) {
             db.transaction {
                 data.babies.forEach { q.insertBabyWithId(it.id, it.name, it.birthDate, it.gender) }
                 val fallbackBabyId = data.babies.firstOrNull()?.id ?: 0L
-                data.events.forEach { q.insertEventWithId(it.id, it.babyId.takeIf { id -> id != 0L } ?: fallbackBabyId, it.type, it.at, it.detail) }
+                data.events.forEach { q.insertEventWithId(it.id, it.babyId.takeIf { id -> id != 0L } ?: fallbackBabyId, it.type, it.at, it.detail, it.author) }
                 data.growth.forEach { q.insertGrowthWithId(it.id, it.babyId.takeIf { id -> id != 0L } ?: fallbackBabyId, it.date, it.heightCm, it.weightKg) }
                 data.vaccines.forEach { q.markVaccine(it.key, it.date, it.babyId.takeIf { id -> id != 0L } ?: fallbackBabyId) }
                 data.settings.forEach { q.setSetting(it.key, it.value) }

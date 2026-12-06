@@ -19,6 +19,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -76,13 +77,38 @@ internal val HISTORY_FILTERS = linkedMapOf(
     "Beslenme" to setOf("NURSE", "FEED", "FOOD", "PUMP"),
     "Bez" to setOf("DIAPER"),
     "Sağlık" to HEALTH,
+    "Büyüme" to setOf("GROWTH"),
     "Notlar" to setOf("NOTE"),
 )
 
-private fun Event.inFilter(sel: Set<String>): Boolean {
+internal const val EVERYONE = "Herkes"
+internal const val ME = "Ben"
+
+internal fun Event.inFilter(sel: Set<String>, who: String = EVERYONE, me: String? = null): Boolean {
+    val whoOk = when (who) {
+        EVERYONE -> true
+        ME -> author == null || author == me
+        else -> author == who
+    }
+    if (!whoOk) return false
     if (sel.size == HISTORY_FILTERS.size) return true
     val cat = HISTORY_FILTERS.entries.firstOrNull { type in it.value }?.key ?: return "Notlar" in sel
     return cat in sel
+}
+
+/** Büyüme ölçümlerini akışta gösterilecek kayda çevirir. */
+internal fun growthAsEvents(growth: List<com.bebektakip.app.db.Growth>, day: LocalDate): List<Event> =
+    growth.filter { it.date.take(10) == day.toString() }.map { g ->
+        fun f(v: Double, d: Int) = ((kotlin.math.round(v * if (d == 2) 100 else 10)).toLong()).let { if (d == 2) "${it / 100},${(it % 100).toString().padStart(2, '0')}" else "${it / 10},${it % 10}" }
+        val parts = listOfNotNull(g.weightKg?.let { "${f(it, 2)} kg" }, g.heightCm?.let { "${f(it, 1)} cm" })
+        val at = if (g.date.length > 10) g.date.take(16) else "${g.date.take(10)}T12:00"
+        Event(-g.id, g.babyId, "GROWTH", at, parts.joinToString(" · "), null)
+    }
+
+@Composable
+internal fun myAuthorName(repo: Repository): String? {
+    val n by produceState<String?>(null) { value = repo.getSetting("family_display_name")?.trim()?.ifEmpty { null } }
+    return n
 }
 
 @Composable
@@ -194,21 +220,33 @@ private fun sleepLine(e: Event, label: Boolean): Pair<String, String> {
 }
 
 @Composable
-internal fun FlowList(events: List<Event>, onClick: ((Event) -> Unit)? = null) {
+internal fun FlowList(events: List<Event>, now: LocalDateTime? = null, showAuthor: Boolean = false, onClick: ((Event) -> Unit)? = null) {
     val c = LocalBebekColors.current
+    val lineColor = c.border
     Box {
-        Box(Modifier.padding(start = 87.dp).width(1.dp).matchParentSize().background(c.border).alpha(0f))
-        Column {
+        Column(Modifier.drawBehind { drawLine(lineColor, Offset(87.dp.toPx(), 0f), Offset(87.dp.toPx(), size.height), 1.dp.toPx()) }) {
             events.sortedByDescending { it.at }.forEach { e ->
                 val st = eventStyle(e.type)
-                val (title, sub) = if (e.type == "SLEEP") sleepLine(e, true) else st.label to (e.detail?.takeIf { it.isNotBlank() } ?: "")
+                var (title, sub) = when (e.type) {
+                    "SLEEP" -> sleepLine(e, true)
+                    "GROWTH" -> "Büyüme ölçümü" to e.detail.orEmpty()
+                    else -> st.label to (e.detail?.takeIf { it.isNotBlank() } ?: "")
+                }
+                if (e.type == "SLEEP" && e.detail == null && now != null) {
+                    val st0 = runCatching { LocalDateTime.parse(e.at) }.getOrNull()
+                    if (st0 != null) {
+                        val m = ((now.hour * 60 + now.minute) - (st0.hour * 60 + st0.minute) + 1440) % 1440
+                        title = "Uyku"; sub = "Sürüyor · ${if (m >= 60) "${m / 60} sa ${m % 60} dk" else "$m dk"}"
+                    }
+                }
+                if (showAuthor && e.author != null) sub = listOf(sub, e.author).filter { it.isNotEmpty() }.joinToString(" · ")
                 Row(
                     Modifier.fillMaxWidth().heightIn(min = 56.dp).let { m -> onClick?.let { m.clickable { it(e) } } ?: m }.padding(horizontal = 20.dp, vertical = 10.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     Text(hhmm(e.at), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong, modifier = Modifier.width(40.dp).padding(top = 6.dp))
                     Box(Modifier.size(32.dp).clip(CircleShape).background(c.background).border(1.dp, c.border, CircleShape), contentAlignment = Alignment.Center) {
-                        Icon(st.icon, null, tint = c.textStrong, modifier = Modifier.size(16.dp))
+                        Icon(if (e.type == "GROWTH") BebekIcons.line(BebekIcons.Growth) else st.icon, null, tint = c.textStrong, modifier = Modifier.size(16.dp))
                     }
                     Column(Modifier.weight(1f).padding(top = 4.dp)) {
                         Text(title, fontSize = 16.sp, fontWeight = FontWeight.Medium, color = c.textStrong)
@@ -375,12 +413,16 @@ internal fun DayDetailPage(repo: Repository, baby: Baby, day: LocalDate, onBack:
     var tick by remember { mutableStateOf(0) }
     val ev = rangeEvents(repo, day, day, tick)
     var filter by remember { mutableStateOf(HISTORY_FILTERS.keys.toSet()) }
+    var who by remember { mutableStateOf(EVERYONE) }
     var showFilter by remember { mutableStateOf(false) }
     var adding by remember { mutableStateOf(false) }
-    val shown = ev.filter { it.inFilter(filter) }
+    val growth by repo.growth().collectAsState(initial = emptyList())
+    val me = myAuthorName(repo)
+    val all = ev + growthAsEvents(growth, day)
+    val shown = all.filter { it.inFilter(filter, who, me) }
     val scope = rememberCoroutineScope()
 
-    DetailPage(dayTitle(day), onBack, modifier, subtitle = ageText(birth, day), bottom = if (ev.isEmpty()) null else ({
+    DetailPage(dayTitle(day), onBack, modifier, subtitle = ageText(birth, day), bottom = if (all.isEmpty()) null else ({
         SecondaryAction("Bu güne kayıt ekle") { adding = true }
     })) {
         val prev = day.minus(1, DateTimeUnit.DAY); val next = day.plus(1, DateTimeUnit.DAY)
@@ -389,7 +431,7 @@ internal fun DayDetailPage(repo: Repository, baby: Baby, day: LocalDate, onBack:
             Spacer(Modifier.weight(1f))
             if (next <= today) DayNav("", shortDay(next), " ›") { onDay(next) }
         }
-        if (ev.isEmpty()) {
+        if (all.isEmpty()) {
             Column(Modifier.fillMaxWidth().padding(start = 32.dp, end = 32.dp, top = 90.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Box(Modifier.size(64.dp).clip(CircleShape).background(c.surface).border(1.dp, c.border, CircleShape), contentAlignment = Alignment.Center) {
                     Icon(LineIcons.Calendar, null, tint = c.textMuted, modifier = Modifier.size(28.dp))
@@ -404,13 +446,13 @@ internal fun DayDetailPage(repo: Repository, baby: Baby, day: LocalDate, onBack:
         } else {
             SummaryRow(summarize(ev))
             DayBar(ev)
-            FlowHeader("Günün akışı · ${shown.size} kayıt", filter.size != HISTORY_FILTERS.size) { showFilter = true }
-            FlowList(shown)
+            FlowHeader("Günün akışı · ${shown.size} kayıt", filter.size != HISTORY_FILTERS.size || who != EVERYONE) { showFilter = true }
+            FlowList(shown, showAuthor = all.any { it.author != null })
             Spacer(Modifier.height(24.dp))
         }
     }
 
-    if (showFilter) HistoryFilterSheet(filter, onDismiss = { showFilter = false }) { filter = it; showFilter = false }
+    if (showFilter) HistoryFilterSheet(filter, who, all.mapNotNull { it.author }.distinct(), me, onDismiss = { showFilter = false }) { f, w -> filter = f; who = w; showFilter = false }
     if (adding) AddToDaySheet(day, onDismiss = { adding = false }) { type, time, detail ->
         com.bebektakip.app.ui.EventClock.set(LocalDateTime(day, time))
         scope.launch { repo.addEvent(type, detail); tick++ }
@@ -457,19 +499,28 @@ private fun DayBar(ev: List<Event>) {
 // ---------------------------------------------------------------------------- Filtre + kayıt ekleme
 
 @Composable
-internal fun HistoryFilterSheet(initial: Set<String>, onDismiss: () -> Unit, onApply: (Set<String>) -> Unit) {
+internal fun HistoryFilterSheet(
+    initial: Set<String>, initialWho: String, authors: List<String>, me: String?,
+    onDismiss: () -> Unit, onApply: (Set<String>, String) -> Unit,
+) {
     val c = LocalBebekColors.current
     var sel by remember { mutableStateOf(initial) }
+    var who by remember { mutableStateOf(initialWho) }
     DesignSheet("Filtrele", onDismiss) {
         FieldLabel("Gösterilecek kayıtlar", top = 16)
         @OptIn(ExperimentalLayoutApi::class)
         FlowRow(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             HISTORY_FILTERS.keys.forEach { k -> ChoiceTile(k, k in sel, height = 44) { sel = if (k in sel) sel - k else sel + k } }
         }
+        FieldLabel("Kim ekledi", top = 16)
+        @OptIn(ExperimentalLayoutApi::class)
+        FlowRow(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            (listOf(EVERYONE, ME) + authors.filter { it != me }).forEach { k -> ChoiceTile(k, who == k, height = 44) { who = k } }
+        }
         Text("Filtre yalnızca bu listeyi etkiler; özetler tüm kayıtları sayar.", fontSize = 13.sp, color = c.textMuted, modifier = Modifier.padding(top = 12.dp))
         Row(Modifier.padding(top = 20.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            SecondaryAction("Temizle", modifier = Modifier.weight(1f)) { sel = HISTORY_FILTERS.keys.toSet() }
-            PrimaryAction("Uygula", enabled = sel.isNotEmpty(), modifier = Modifier.weight(1f)) { onApply(sel) }
+            SecondaryAction("Temizle", modifier = Modifier.weight(1f)) { sel = HISTORY_FILTERS.keys.toSet(); who = EVERYONE }
+            PrimaryAction("Uygula", enabled = sel.isNotEmpty(), modifier = Modifier.weight(1f)) { onApply(sel, who) }
         }
     }
 }
@@ -478,8 +529,8 @@ private val ADD_TYPES = listOf("Uyku" to "SLEEP", "Emzirme" to "NURSE", "Formül
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun AddToDaySheet(day: LocalDate, onDismiss: () -> Unit, onSave: (type: String, time: LocalTime, detail: String?) -> Unit) {
-    var type by remember { mutableStateOf("Bez") }
+internal fun AddToDaySheet(day: LocalDate, initialType: String? = null, onDismiss: () -> Unit, onSave: (type: String, time: LocalTime, detail: String?) -> Unit) {
+    var type by remember { mutableStateOf(ADD_TYPES.firstOrNull { it.second == initialType }?.first ?: "Bez") }
     var time by remember { mutableStateOf(LocalTime(12, 0)) }
     var detail by remember { mutableStateOf("") }
     var pick by remember { mutableStateOf(false) }

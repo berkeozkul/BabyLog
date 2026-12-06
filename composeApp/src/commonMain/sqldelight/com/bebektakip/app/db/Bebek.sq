@@ -10,7 +10,8 @@ CREATE TABLE event (
   babyId INTEGER NOT NULL,
   type TEXT NOT NULL,
   at TEXT NOT NULL,
-  detail TEXT
+  detail TEXT,
+  author TEXT
 );
 
 CREATE TABLE growth (
@@ -104,7 +105,7 @@ eventsSince:
 SELECT * FROM event WHERE babyId = ? AND at >= ? ORDER BY at ASC;
 
 insertEvent:
-INSERT INTO event(babyId, type, at, detail) VALUES (?, ?, ?, ?);
+INSERT INTO event(babyId, type, at, detail, author) VALUES (?, ?, ?, ?, ?);
 
 deleteEvent:
 DELETE FROM event WHERE id = ?;
@@ -251,7 +252,7 @@ insertBabyWithId:
 INSERT OR IGNORE INTO baby(id, name, birthDate, gender) VALUES (?, ?, ?, ?);
 
 insertEventWithId:
-INSERT OR IGNORE INTO event(id, babyId, type, at, detail) VALUES (?, ?, ?, ?, ?);
+INSERT OR IGNORE INTO event(id, babyId, type, at, detail, author) VALUES (?, ?, ?, ?, ?, ?);
 
 insertGrowthWithId:
 INSERT OR IGNORE INTO growth(id, babyId, date, heightCm, weightKg) VALUES (?, ?, ?, ?, ?);
