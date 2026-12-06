@@ -1,8 +1,10 @@
+@file:OptIn(kotlinx.cinterop.ExperimentalForeignApi::class)
+
 package com.bebektakip.app.photo
 
 import platform.Foundation.NSDate
 import platform.Foundation.NSDocumentDirectory
-import platform.Foundation.NSItemProviderReadingProtocol
+import kotlinx.cinterop.useContents
 import platform.Foundation.NSSearchPathForDirectoriesInDomains
 import platform.Foundation.NSUserDomainMask
 import platform.Foundation.timeIntervalSince1970
@@ -37,8 +39,12 @@ actual class PhotoPicker {
         }
     }
 
-    private fun rootController() =
-        UIApplication.sharedApplication.keyWindow?.rootViewController
+    /** En üstte görünen ekran: bir sayfa açıkken kökten sunmak iOS'ta başarısız olur. */
+    private fun rootController(): platform.UIKit.UIViewController? {
+        var vc = UIApplication.sharedApplication.keyWindow?.rootViewController
+        while (vc?.presentedViewController != null && vc.presentedViewController?.isBeingDismissed() != true) vc = vc.presentedViewController
+        return vc
+    }
 
     private fun pickGallery(onResult: (String?) -> Unit) {
         val configuration = PHPickerConfiguration().apply {
@@ -74,8 +80,20 @@ actual class PhotoPicker {
     }
 }
 
+private const val MAX_EDGE = 1400.0
+
+/** Büyük fotoğrafları küçültür (bellek taşması ve çökme olmasın), yönü düzeltir. */
+private fun downscale(image: UIImage): UIImage {
+    val (w, h) = image.size.useContents { width to height }
+    val scale = minOf(1.0, MAX_EDGE / maxOf(w, h))
+    val nw = (w * scale).coerceAtLeast(1.0); val nh = (h * scale).coerceAtLeast(1.0)
+    val format = platform.UIKit.UIGraphicsImageRendererFormat.defaultFormat().apply { setScale(1.0) }
+    val renderer = platform.UIKit.UIGraphicsImageRenderer(size = platform.CoreGraphics.CGSizeMake(nw, nh), format = format)
+    return renderer.imageWithActions { _ -> image.drawInRect(platform.CoreGraphics.CGRectMake(0.0, 0.0, nw, nh)) }
+}
+
 private fun saveImage(image: UIImage?): String? {
-    val data = image?.let { UIImageJPEGRepresentation(it, 0.85) } ?: return null
+    val data = image?.let { runCatching { UIImageJPEGRepresentation(downscale(it), 0.85) }.getOrNull() } ?: return null
     val dir = NSSearchPathForDirectoriesInDomains(
         NSDocumentDirectory, NSUserDomainMask, true
     ).first() as String
@@ -94,9 +112,9 @@ private class PickerDelegate(
             onResult(null)
             return
         }
-        @Suppress("UNCHECKED_CAST")
-        provider.loadObjectOfClass(UIImage.Companion as NSItemProviderReadingProtocol) { obj, _ ->
-            val path = saveImage(obj as? UIImage)
+        // Veriyi doğrudan oku: UIImage sınıfını protokole dönüştürmek iOS'ta çökmeye yol açabiliyor.
+        provider.loadDataRepresentationForTypeIdentifier("public.image") { data, _ ->
+            val path = runCatching { data?.let { UIImage.imageWithData(it) }?.let { saveImage(it) } }.getOrNull()
             dispatch_async(dispatch_get_main_queue()) { onResult(path) }
         }
     }
