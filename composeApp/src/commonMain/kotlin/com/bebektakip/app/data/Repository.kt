@@ -67,7 +67,7 @@ class Repository(private val driverFactory: DriverFactory) {
         activeBabyId.flatMapLatest { q.eventsForDay(it, "$day%").asFlow().mapToList(Dispatchers.Default) }
 
     suspend fun addEvent(type: String, detail: String?) = withContext(Dispatchers.Default) {
-        val author = q.getSetting("family_display_name").executeAsOneOrNull()?.trim()?.ifEmpty { null }
+        val author = q.getSetting("sync_display_name").executeAsOneOrNull()?.trim()?.ifEmpty { null }
         q.insertEvent(activeBabyId.value, type, (com.bebektakip.app.ui.EventClock.consume() ?: now()).toString(), detail, author)
     }
 

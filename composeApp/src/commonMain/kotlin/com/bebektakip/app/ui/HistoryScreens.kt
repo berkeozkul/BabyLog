@@ -107,7 +107,7 @@ internal fun growthAsEvents(growth: List<com.bebektakip.app.db.Growth>, day: Loc
 
 @Composable
 internal fun myAuthorName(repo: Repository): String? {
-    val n by produceState<String?>(null) { value = repo.getSetting("family_display_name")?.trim()?.ifEmpty { null } }
+    val n by produceState<String?>(null) { value = repo.getSetting("sync_display_name")?.trim()?.ifEmpty { null } }
     return n
 }
 

@@ -50,7 +50,7 @@ import kotlinx.datetime.Instant
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
 
-private const val KEY_DISPLAY_NAME = "family_display_name"
+private const val KEY_DISPLAY_NAME = com.bebektakip.app.sync.SYNC_DISPLAY_NAME
 
 private fun spaced(code: String) = if (code.length == 6) "${code.take(3)} ${code.drop(3)}" else code
 
@@ -80,7 +80,7 @@ fun FamilySyncScreen(repo: Repository, backupIo: BackupIo, modifier: Modifier = 
         if (connectedCode != null) runCatching { controller.familyInfo() }.onSuccess { info = it }
     }
     LaunchedEffect(Unit) {
-        displayName = repo.getSetting(KEY_DISPLAY_NAME).orEmpty()
+        displayName = (repo.getSetting(KEY_DISPLAY_NAME) ?: repo.getSetting("family_display_name")).orEmpty()
         refresh()
     }
 
@@ -295,6 +295,12 @@ internal fun JoinFamilyPage(
     var error by remember { mutableStateOf<FamilyError?>(null) }
     var busy by remember { mutableStateOf(false) }
     var preview by remember { mutableStateOf<InvitePreview?>(null) }
+    var myName by remember { mutableStateOf(displayName) }
+    var role by remember { mutableStateOf("Ebeveyn") }
+    LaunchedEffect(Unit) {
+        controller.repo.getSetting(KEY_DISPLAY_NAME)?.takeIf { it.isNotBlank() && myName.isBlank() }?.let { myName = it }
+        controller.repo.getSetting(com.bebektakip.app.sync.SYNC_ROLE)?.takeIf { it.isNotBlank() }?.let { role = it }
+    }
 
     LaunchedEffect(Unit) {
         clipboard.getText()?.text?.filter { it.isDigit() }?.takeIf { it.length == 6 }?.let { code = it }
@@ -354,13 +360,18 @@ internal fun JoinFamilyPage(
                     Text("·  $it", fontSize = 14.sp, color = c.textStrong)
                 }
             }
+            FieldLabel("Adınız")
+            DesignInput(myName, { myName = it }, "Örn. Emre")
+            Text("Kayıtlarda “kim ekledi” olarak bu ad görünür.", fontSize = 13.sp, color = c.textMuted, modifier = Modifier.padding(top = 6.dp))
             FieldLabel("Rolünüz")
-            TimeField("Ebeveyn")
+            ChoiceRow(listOf("Ebeveyn", "Bakıcı", "Aile büyüğü"), role, height = 44) { role = it }
             NoteBox("Katılınca bu telefondaki kayıtların yerini ailenin kayıtları alır. Bu telefonda ayrı kayıtlarınız varsa önce yedek alın.", warning = true)
-            CancelSaveRow(primary = if (busy) "Katılınıyor…" else "Katıl", onCancel = { preview = null }, enabled = !busy) {
+            CancelSaveRow(primary = if (busy) "Katılınıyor…" else "Katıl", onCancel = { preview = null }, enabled = !busy && myName.isNotBlank()) {
                 scope.launch {
                     busy = true
-                    runCatching { controller.joinFamily(SyncConfig.SUPABASE_URL, SyncConfig.SUPABASE_ANON_KEY, code, displayName) }
+                    controller.repo.setSetting(KEY_DISPLAY_NAME, myName.trim())
+                    controller.repo.setSetting(com.bebektakip.app.sync.SYNC_ROLE, role)
+                    runCatching { controller.joinFamily(SyncConfig.SUPABASE_URL, SyncConfig.SUPABASE_ANON_KEY, code, myName.trim()) }
                         .onSuccess { preview = null; onJoined() }
                         .onFailure { preview = null; error = it.toFamilyError() }
                     busy = false

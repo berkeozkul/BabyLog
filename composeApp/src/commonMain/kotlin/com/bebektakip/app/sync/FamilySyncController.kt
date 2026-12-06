@@ -8,10 +8,13 @@ const val SYNC_KEY = "sync_anon_key"
 const val SYNC_TOKEN = "sync_access_token"
 const val SYNC_FAMILY_CODE = "sync_family_code"
 const val SYNC_REFRESH = "sync_refresh_token"
+/** Bu telefondaki kişinin adı ve rolü: aileyle eşitlenmez, her cihazda ayrıdır. */
+const val SYNC_DISPLAY_NAME = "sync_display_name"
+const val SYNC_ROLE = "sync_family_role"
 private const val SYNC_VERSION = "sync_remote_version"
 private const val SYNC_LAST_STATE = "sync_last_state"
 
-class FamilySyncController(private val repo: Repository) {
+class FamilySyncController(val repo: Repository) {
     suspend fun createFamily(url: String, anonKey: String, displayName: String = "", babyNames: String = ""): String {
         val client = SupabaseSyncClient(url, anonKey)
         val token = client.signInAnonymously()
@@ -119,6 +122,7 @@ class FamilySyncController(private val repo: Repository) {
     }
 
     private suspend fun syncSettings(): List<KeyValueDto> = listOf(
-        SYNC_URL, SYNC_KEY, SYNC_TOKEN, SYNC_REFRESH, SYNC_FAMILY_CODE, SYNC_VERSION, SYNC_LAST_STATE
+        SYNC_URL, SYNC_KEY, SYNC_TOKEN, SYNC_REFRESH, SYNC_FAMILY_CODE, SYNC_VERSION, SYNC_LAST_STATE,
+        SYNC_DISPLAY_NAME, SYNC_ROLE, "sync_device_id", "sync_mom_sleep_start",
     ).mapNotNull { key -> repo.getSetting(key)?.let { KeyValueDto(key, it) } }
 }
