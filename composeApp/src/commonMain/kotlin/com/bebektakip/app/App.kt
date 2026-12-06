@@ -1,5 +1,7 @@
 package com.bebektakip.app
 
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
 import com.bebektakip.app.ui.dismissKeyboardOnTap
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -231,7 +233,7 @@ fun App(
         }
 
         if (onboardingDone == null) {
-            AppLoadingState(baby?.name)
+            AppLoadingState(baby?.name, Modifier.windowInsetsPadding(androidx.compose.foundation.layout.WindowInsets.Companion.safeDrawing))
             return@BebekTheme
         }
 
@@ -245,7 +247,7 @@ fun App(
 
         if (baby == null) {
             // İlk açılış: bebek profili oluşturulmadan diğer ekranların anlamı yok
-            Box(Modifier.fillMaxSize().dismissKeyboardOnTap()) { ProfileScreen(repo = repo, baby = null) }
+            Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).windowInsetsPadding(androidx.compose.foundation.layout.WindowInsets.Companion.safeDrawing).dismissKeyboardOnTap()) { ProfileScreen(repo = repo, baby = null) }
             return@BebekTheme
         }
         com.bebektakip.app.ui.HideKeyboardOn(overlay, tab)

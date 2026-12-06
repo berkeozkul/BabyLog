@@ -1,5 +1,7 @@
 package com.bebektakip.app.ui
 
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
 import kotlinx.datetime.toLocalDateTime
 import kotlinx.datetime.atStartOfDayIn
 import kotlinx.datetime.Instant
@@ -83,7 +85,7 @@ fun OnboardingScreen(repo: Repository, onComplete: () -> Unit) {
     val familyController = remember(repo) { com.bebektakip.app.sync.FamilySyncController(repo) }
 
     if (joining) {
-        Box(Modifier.fillMaxSize().background(OnboardingBg)) {
+        Box(Modifier.fillMaxSize().background(OnboardingBg).windowInsetsPadding(androidx.compose.foundation.layout.WindowInsets.Companion.safeDrawing).dismissKeyboardOnTap()) {
             JoinFamilyPage(familyController, "", "", onBack = { joining = false }, onJoined = {
                 scope.launch { repo.setSetting("onboarding_completed", "true"); onComplete() }
             })
@@ -91,7 +93,7 @@ fun OnboardingScreen(repo: Repository, onComplete: () -> Unit) {
         return
     }
 
-    Box(Modifier.fillMaxSize().background(OnboardingBg)) {
+    Box(Modifier.fillMaxSize().background(OnboardingBg).windowInsetsPadding(androidx.compose.foundation.layout.WindowInsets.Companion.safeDrawing).dismissKeyboardOnTap()) {
         when (page) {
             0 -> OnboardingValue(onNext = { page = 1 }, onInvite = { if (com.bebektakip.app.sync.SyncConfig.isConfigured) joining = true else page = 1 })
             1 -> OnboardingProfile(
