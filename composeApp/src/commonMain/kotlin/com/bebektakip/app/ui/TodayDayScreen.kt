@@ -48,6 +48,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -456,6 +457,28 @@ fun TodayDayScreen(
         }
     }
 
+    var showHistory by remember { mutableStateOf(false) }
+    var viewDay by remember { mutableStateOf<LocalDate?>(null) }
+    var viewFilter by remember { mutableStateOf(HISTORY_FILTERS.keys.toSet()) }
+    var viewFilterOpen by remember { mutableStateOf(false) }
+    var addToPast by remember { mutableStateOf(false) }
+    var pastTick by remember { mutableStateOf(0) }
+    val pastEvents by produceState(emptyList<Event>(), viewDay, pastTick) {
+        value = viewDay?.let { d -> repo.eventsSince("${d}T00:00").filter { it.at <= "${d}T23:59:59" } }.orEmpty()
+    }
+    if (showHistory) {
+        HistoryPage(repo, baby, onBack = { showHistory = false }, modifier = modifier)
+        return
+    }
+    viewDay?.let { vd ->
+        if (addToPast) AddToDaySheet(vd, onDismiss = { addToPast = false }) { type, time, detail ->
+            EventClock.set(kotlinx.datetime.LocalDateTime(vd, time))
+            scope.launch { repo.addEvent(type, detail); pastTick++ }
+            addToPast = false
+        }
+    }
+    if (viewFilterOpen) HistoryFilterSheet(viewFilter, { viewFilterOpen = false }) { viewFilter = it; viewFilterOpen = false }
+
     if (showPhases && birth != null) {
         GrowthPhasesPage(birth, baby.name, onBack = { showPhases = false }, modifier = modifier)
         return
@@ -467,6 +490,21 @@ fun TodayDayScreen(
             contentPadding = PaddingValues(bottom = if (selectedAnalysis) 16.dp else 88.dp),
         ) {
             item { DayTopBar(repo, baby, today) { switchingBaby = true } }
+            item {
+                WeekStrip(repo, today, viewDay ?: today, events.size, onPick = { d -> viewDay = if (d == today) null else d }, onCalendar = { showHistory = true })
+            }
+            viewDay?.let { vd ->
+                item { ViewingBanner(vd) { viewDay = null } }
+                item { SummaryRow(summarize(pastEvents)) }
+                item { FlowHeader("Günün akışı", viewFilter.size != HISTORY_FILTERS.size) { viewFilterOpen = true } }
+                val sel = viewFilter
+                item { FlowList(pastEvents.filter { e -> sel.size == HISTORY_FILTERS.size || HISTORY_FILTERS.entries.any { it.key in sel && e.type in it.value } }) }
+                if (pastEvents.isEmpty()) item {
+                    Text("Bu gün için kayıt yok", color = DayMuted, fontSize = 15.sp, modifier = Modifier.padding(20.dp))
+                }
+                item { SecondaryAction("Bu güne kayıt ekle", modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp)) { addToPast = true } }
+                return@LazyColumn
+            }
             shiftPlan?.let { p -> item { ShiftStrip(p, now) { handover = true } } }
             item { PartnerShiftRequestCard(repo) }
             val emptyDay = events.isEmpty() && sleepingEvent == null && nursing == null && !selectedAnalysis
