@@ -142,7 +142,7 @@ struct BabyLockWidgetView: View {
 struct BabyLockWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: "BabyLockWidget", provider: LockProvider()) { BabyLockWidgetView(entry: $0) }
-            .configurationDisplayName("BebekTakip · kilit ekranı")
+            .configurationDisplayName("BabyLog · kilit ekranı")
             .description("Bugünkü uyku ve son beslenme.")
             .supportedFamilies([.accessoryCircular, .accessoryRectangular])
     }

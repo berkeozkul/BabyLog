@@ -304,7 +304,7 @@ fun DataAndBackupScreen(repo: Repository, backupIo: BackupIo, modifier: Modifier
     }
     fun backup() = scope.launch {
         val json = repo.exportJson()
-        backupIo.shareBackup("bebektakip-yedek-${Repository.today()}.json", json)
+        backupIo.shareBackup("babylog-yedek-${Repository.today()}.json", json)
         val at = Repository.now().toString().take(16)
         repo.setSetting("last_backup_at", at); lastBackup = at
     }
@@ -430,6 +430,6 @@ fun HelpScreen(modifier: Modifier = Modifier, onBack: () -> Unit = {}) {
         ListRow("Yanlış bir kaydı nasıl düzeltirim?", "Gün şeridinde veya listede kayda dokunun, Düzenle'yi seçin.", chevron = false)
         ListRow("Verilerimi nasıl korurum?", "Yedekleme ve geri yükleme ekranından düzenli yedek alın.", chevron = false)
         ListRow("Sağlık bilgileri", "Bilgiler genel bilgilendirme amaçlıdır; acil durumda 112'yi arayın.", chevron = false)
-        FootNote("BebekTakip tıbbi tavsiye vermez.")
+        FootNote("BabyLog tıbbi tavsiye vermez.")
     }
 }

@@ -249,7 +249,7 @@ private fun HealthOverview(repo: Repository, baby: Baby, onNavigate: (HealthTab)
         item { HealthEntryRow(LineIcons.Report, "Doktor raporu oluştur", "PDF") { onNavigate(HealthTab.REPORT) } }
         item {
             Text(
-                "BebekTakip kayıt tutmanıza yardımcı olur; tıbbi tanı veya tedavi önermez ve doktor muayenesinin yerini tutmaz. Acil durumda 112'yi arayın.",
+                "BabyLog kayıt tutmanıza yardımcı olur; tıbbi tanı veya tedavi önermez ve doktor muayenesinin yerini tutmaz. Acil durumda 112'yi arayın.",
                 fontSize = 13.sp,
                 lineHeight = 19.sp,
                 color = HealthMuted,

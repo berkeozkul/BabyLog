@@ -234,7 +234,7 @@ internal fun BackupSection(repo: Repository, backupIo: BackupIo) {
                 onClick = {
                     scope.launch {
                         val json = repo.exportJson()
-                        val name = "bebektakip-yedek-${Repository.today()}.json"
+                        val name = "babylog-yedek-${Repository.today()}.json"
                         backupIo.shareBackup(name, json)
                     }
                 },

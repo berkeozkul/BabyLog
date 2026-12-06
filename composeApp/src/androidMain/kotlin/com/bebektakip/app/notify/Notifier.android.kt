@@ -22,7 +22,7 @@ actual class Notifier(private val context: Context) {
         manager.createNotificationChannel(
             NotificationChannel(
                 CHANNEL_ID,
-                "BebekTakip Hatırlatmaları",
+                "BabyLog Hatırlatmaları",
                 NotificationManager.IMPORTANCE_HIGH
             )
         )

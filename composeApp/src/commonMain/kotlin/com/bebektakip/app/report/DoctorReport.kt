@@ -168,7 +168,7 @@ fun buildDoctorReport(input: ReportInput, s: ReportSections): PdfDoc = with(inpu
     }
     y += 6 * k
     b.line(pad, y, right, y, 0.5f * k)
-    b.text(pad, y + 4 * k + body, "Ebeveyn kayıtlarından oluşturulmuştur; tıbbi değerlendirme değildir. BebekTakip · ${d(today)}", body, color = muted)
+    b.text(pad, y + 4 * k + body, "Ebeveyn kayıtlarından oluşturulmuştur; tıbbi değerlendirme değildir. BabyLog · ${d(today)}", body, color = muted)
     b.build()
 }
 

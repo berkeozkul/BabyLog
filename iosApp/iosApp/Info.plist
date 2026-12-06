@@ -11,7 +11,7 @@
 	<key>CFBundleInfoDictionaryVersion</key>
 	<string>6.0</string>
 	<key>CFBundleName</key>
-	<string>Bebek Takip</string>
+	<string>BabyLog</string>
 	<key>CFBundleURLTypes</key>
 	<array><dict><key>CFBundleURLName</key><string>com.berkeozkul.babylog</string><key>CFBundleURLSchemes</key><array><string>babylog</string></array></dict></array>
 	<key>CFBundlePackageType</key>

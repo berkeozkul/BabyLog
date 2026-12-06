@@ -57,7 +57,7 @@ fun AppLoadingState(name: String? = null, modifier: Modifier = Modifier) {
             }
             Spacer(Modifier.width(12.dp))
             Column {
-                Text(name ?: "BebekTakip", fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = StateInk)
+                Text(name ?: "BabyLog", fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = StateInk)
                 Text("Kayıtlar hazırlanıyor", fontSize = 13.sp, color = StateMuted)
             }
         }

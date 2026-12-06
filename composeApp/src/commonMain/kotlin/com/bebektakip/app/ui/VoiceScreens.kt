@@ -55,7 +55,7 @@ internal fun VoiceSettingsPage(repo: Repository, babyName: String, onBack: () ->
             buildAnnotatedString {
                 if (IS_IOS) {
                     append("Telefona dokunmadan kayıt ekleyin: “Hey Siri, ")
-                    withStyle(SpanStyle(color = c.textStrong, fontWeight = FontWeight.Bold)) { append("BebekTakip") }
+                    withStyle(SpanStyle(color = c.textStrong, fontWeight = FontWeight.Bold)) { append("BabyLog") }
                     append("'te sol emzirme başladı” deyin. ")
                 } else {
                     append("Uygulama simgesine basılı tutun ya da kısayolu ana ekrana sürükleyin; tek dokunuşla kayıt eklenir. ")

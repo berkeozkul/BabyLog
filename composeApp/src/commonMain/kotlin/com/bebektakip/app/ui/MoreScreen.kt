@@ -119,7 +119,7 @@ fun MoreScreen(
             ))
         }
         item { MoreSection("YARDIM", colors, listOf(MoreItem(LineIcons.Help, "Yardım ve geri bildirim", "", onHelp))) }
-        item { Text("BebekTakip", fontSize = 13.sp, color = colors.muted, modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp)) }
+        item { Text("BabyLog", fontSize = 13.sp, color = colors.muted, modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp)) }
     }
 }
 

@@ -192,7 +192,7 @@ internal fun StoryPreviewPage(babyName: String, s: MonthlyStats, photo: String?,
                 }
                 Row(Modifier.align(Alignment.BottomStart).padding(start = 20.dp, bottom = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Icon(LineIcons.Baby, null, tint = theme.fg.copy(alpha = .85f), modifier = Modifier.size(18.dp))
-                    Text("BebekTakip", fontSize = 12.sp, color = theme.fg.copy(alpha = .85f))
+                    Text("BabyLog", fontSize = 12.sp, color = theme.fg.copy(alpha = .85f))
                 }
             }
         }

@@ -228,7 +228,7 @@ fun FamilySyncScreen(repo: Repository, backupIo: BackupIo, modifier: Modifier = 
 }
 
 private fun shareText(babyNames: String, code: String) =
-    "${babyNames.ifBlank { "Bebeğimizin" }.let { if (babyNames.isBlank()) it else "$it'un" }} kayıtlarını birlikte tutalım. BebekTakip'te Aileye katıl'a ${spaced(code)} yaz."
+    "${babyNames.ifBlank { "Bebeğimizin" }.let { if (babyNames.isBlank()) it else "$it'un" }} kayıtlarını birlikte tutalım. BabyLog'te Aileye katıl'a ${spaced(code)} yaz."
 
 @Composable
 private fun CodeActions(code: String, babyNames: String, backupIo: BackupIo, modifier: Modifier) {

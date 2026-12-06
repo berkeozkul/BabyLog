@@ -39,7 +39,7 @@ import bebektakip.composeapp.generated.resources.source_sans_3_regular
 import bebektakip.composeapp.generated.resources.source_sans_3_semibold
 import org.jetbrains.compose.resources.Font
 
-/** BebekTakip tasarım dili: sıcak pastel tonlar, bol yuvarlak köşe. */
+/** BabyLog tasarım dili: sıcak pastel tonlar, bol yuvarlak köşe. */
 object BebekColors {
     // Sıcak, editoryal palet
     val Lilac = Color(0xFF789182)

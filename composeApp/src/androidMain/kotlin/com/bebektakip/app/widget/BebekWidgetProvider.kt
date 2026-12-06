@@ -57,7 +57,7 @@ class BebekWidgetProvider : AppWidgetProvider() {
             val babyName = runBlocking { repo.baby().first()?.name }.orEmpty()
 
             val views = RemoteViews(context.packageName, R.layout.widget_bebek)
-            views.setTextViewText(R.id.widget_baby_name, if (babyName.isBlank()) "BebekTakip" else babyName)
+            views.setTextViewText(R.id.widget_baby_name, if (babyName.isBlank()) "BabyLog" else babyName)
 
             // Durum satırları
             if (sleeping != null) {

@@ -1,4 +1,4 @@
-# BebekTakip 🍼
+# BabyLog 🍼
 
 Kotlin Multiplatform + Compose Multiplatform ile yazılmış bebek takip uygulaması (Android + iOS).
 
