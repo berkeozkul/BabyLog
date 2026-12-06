@@ -183,7 +183,7 @@ internal fun HealthRecordSheet(initial: String = "Ateş", lastDoses: List<com.be
                 FieldLabel("Ölçüm yeri")
                 ChoiceRow(listOf("Koltuk altı", "Kulak", "Alın", "Makat"), place) { place = it }
                 FieldLabel("Saat")
-                TimeField("Şimdi · ${sheetTime(now)}")
+                NowTimeField()
                 FieldLabel("Eşlik eden belirtiler")
                 SymptomChips(symptoms.value) { s -> symptoms.value = if (s in symptoms.value) symptoms.value - s else symptoms.value + s }
                 if (tenths >= 380) NoteBox("38 °C ve üzeri ateş kaydedildi. 3 aydan küçük bebeklerde ya da beslenmeyi reddederse doktorunuzu arayın.", warning = true)
@@ -197,7 +197,7 @@ internal fun HealthRecordSheet(initial: String = "Ateş", lastDoses: List<com.be
                 FieldLabel("Verilen doz")
                 Stepper("${doseTenths / 10},${doseTenths % 10}", "ml", { doseTenths = (doseTenths - 5).coerceAtLeast(0) }, { doseTenths = (doseTenths + 5).coerceAtMost(200) })
                 FieldLabel("Saat")
-                TimeField("Şimdi · ${sheetTime(now)}")
+                NowTimeField()
                 FieldLabel("Doz aralığı")
                 ChoiceRow(listOf("4 sa", "6 sa", "8 sa", "12 sa"), "$remindHours sa", height = 44) { remindHours = it.removeSuffix(" sa").toInt() }
                 Text("Doktorunuzun ya da prospektüsün belirttiği aralığı seçin.", fontSize = 14.sp, color = c.textMuted, modifier = Modifier.padding(top = 6.dp))
@@ -221,7 +221,7 @@ internal fun HealthRecordSheet(initial: String = "Ateş", lastDoses: List<com.be
                 FieldLabel("Belirtiler")
                 SymptomChips(symptoms.value) { s -> symptoms.value = if (s in symptoms.value) symptoms.value - s else symptoms.value + s }
                 FieldLabel("Saat")
-                TimeField("Şimdi · ${sheetTime(now)}")
+                NowTimeField()
                 NoteBox("Nefes almada güçlük, morarma, nöbet veya uyandırılamama varsa 112'yi arayın.", warning = true)
                 PrimaryAction("Kaydet", enabled = symptoms.value.isNotEmpty()) { onSave("SYMPTOM", symptoms.value.joinToString(" · ")) }
             }

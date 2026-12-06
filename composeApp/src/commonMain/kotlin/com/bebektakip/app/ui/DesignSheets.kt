@@ -361,12 +361,12 @@ fun NurseSheet(
                 fontSize = 13.sp, color = LocalBebekColors.current.textMuted, modifier = Modifier.padding(top = 8.dp),
             )
             FieldLabel("Başlangıç")
-            TimeField("Şimdi · ${sheetTime(now)}")
+            NowTimeField()
             NoteBox("Zamanlayıcı ekranda kalır; uygulamayı kapatsanız da bildirimden devam eder.")
             PrimaryAction("Başlat") { onStart(side) }
         } else {
             FieldLabel("Saat")
-            TimeField("Şimdi · ${sheetTime(now)}")
+            NowTimeField()
             FieldLabel("Sol")
             Stepper("$left", "dk", { left = (left - 1).coerceAtLeast(0) }, { left = (left + 1).coerceAtMost(90) })
             FieldLabel("Sağ")
@@ -431,7 +431,7 @@ fun EventBottomSheet(
                     }
                 }
                 FieldLabel("Saat")
-                TimeField("Şimdi · ${sheetTime(now)}")
+                NowTimeField()
                 NoteBox("Beyaz, kırmızı veya siyah dışkı fark ederseniz doktorunuza danışın.", warning = true)
                 PrimaryAction("Kaydet") {
                     val label = when (kind) { "Islak" -> "Islak"; "Kirli" -> "Kirli"; "İkisi" -> "Islak + kirli"; "Kuru" -> "Kuru"; else -> null }
@@ -449,12 +449,12 @@ fun EventBottomSheet(
                 }
                 if (!manual && onStartTimer != null) {
                     FieldLabel("Başlangıç")
-                    TimeField("Şimdi · ${sheetTime(now)}")
+                    NowTimeField()
                     NoteBox("Uyanınca \"Uyandı\"ya dokunun; süre otomatik hesaplanır.")
                     PrimaryAction("Başlat") { onStartTimer() }
                 } else {
                     FieldLabel("Bitiş")
-                    TimeField("Şimdi · ${sheetTime(now)}")
+                    NowTimeField()
                     FieldLabel("Süre")
                     Stepper(sheetMinutes(minutes), "", { minutes = (minutes - 5).coerceAtLeast(5) }, { minutes = (minutes + 5).coerceAtMost(720) })
                     CancelSaveRow("Kaydet", onDismiss) { onSave("Uyku: ${sheetMinutes(minutes)}") }
@@ -470,7 +470,7 @@ fun EventBottomSheet(
                 FieldLabel("Miktar")
                 Stepper("$ml", "ml", { ml = (ml - 10).coerceAtLeast(0) }, { ml = (ml + 10).coerceAtMost(500) })
                 FieldLabel("Saat")
-                TimeField("Şimdi · ${sheetTime(now)}")
+                NowTimeField()
                 PrimaryAction("Kaydet") { onSave(listOfNotNull("$ml ml", side).joinToString(" · ")) }
             }
         }
@@ -483,7 +483,7 @@ fun EventBottomSheet(
                 FieldLabel("Nereden?")
                 ChoiceRow(listOf("Koltuk altı", "Kulak", "Alın", "Makat"), method) { method = it }
                 FieldLabel("Saat")
-                TimeField("Şimdi · ${sheetTime(now)}")
+                NowTimeField()
                 if (tenths >= 380) NoteBox("3 aydan küçük bebeklerde 38 °C ve üzeri ateşte doktorunuzu arayın.", warning = true)
                 PrimaryAction("Kaydet") { onSave(listOfNotNull("${tenths / 10},${tenths % 10} °C", method).joinToString(" · ")) }
             }
@@ -497,7 +497,7 @@ fun EventBottomSheet(
                 FieldLabel("Doz")
                 DesignInput(dose, { dose = it }, "Örn. 2,5 ml")
                 FieldLabel("Saat")
-                TimeField("Şimdi · ${sheetTime(now)}")
+                NowTimeField()
                 NoteBox("Dozu her zaman doktorunuzun veya eczacınızın önerisine göre verin.")
                 PrimaryAction("Kaydet", enabled = name.isNotBlank()) { onSave(listOf(name.trim(), dose.trim()).filter(String::isNotBlank).joinToString(" · ")) }
             }
@@ -506,7 +506,7 @@ fun EventBottomSheet(
             val style = eventStyle(type)
             DesignSheet(if (type == "NOTE") "Not" else style.label, onDismiss) {
                 FieldLabel("Saat")
-                TimeField("Şimdi · ${sheetTime(now)}")
+                NowTimeField()
                 FieldLabel(if (type == "NOTE") "Not" else "Not (isteğe bağlı)")
                 DesignInput(note, { note = it }, if (type == "NOTE") "Ne olduğunu yazın" else "Not")
                 PrimaryAction("Kaydet", enabled = type != "NOTE" || note.isNotBlank()) { onSave(note.ifBlank { null }) }
