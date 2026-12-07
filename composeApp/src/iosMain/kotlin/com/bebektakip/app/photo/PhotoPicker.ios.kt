@@ -80,7 +80,7 @@ actual class PhotoPicker {
     }
 }
 
-private const val MAX_EDGE = 1400.0
+private const val MAX_EDGE = 6000.0 // aslı gibi kalır; yalnız çok büyük panoramalar küçülür
 
 /** Büyük fotoğrafları küçültür (bellek taşması ve çökme olmasın), yönü düzeltir. */
 private fun downscale(image: UIImage): UIImage {
@@ -93,7 +93,7 @@ private fun downscale(image: UIImage): UIImage {
 }
 
 private fun saveImage(image: UIImage?): String? {
-    val data = image?.let { runCatching { UIImageJPEGRepresentation(downscale(it), 0.85) }.getOrNull() } ?: return null
+    val data = image?.let { runCatching { UIImageJPEGRepresentation(downscale(it), 0.95) }.getOrNull() } ?: return null
     val dir = NSSearchPathForDirectoriesInDomains(
         NSDocumentDirectory, NSUserDomainMask, true
     ).first() as String

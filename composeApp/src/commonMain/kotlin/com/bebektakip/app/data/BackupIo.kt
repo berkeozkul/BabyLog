@@ -8,6 +8,10 @@ expect class BackupIo {
     /** Tek sayfalık A4 PDF çizer ve paylaşım menüsünü açar. */
     /** PNG olarak paylaşır (ör. ay dönümü hikâyesi). */
     fun shareImage(fileName: String, image: androidx.compose.ui.graphics.ImageBitmap)
+    /** Fotoğrafı aslı gibi telefonun galerisine kaydeder (BabyLog albümü). */
+    fun savePhotoToGallery(path: String, onDone: (Boolean) -> Unit)
+    /** Fotoğraf dosyasını paylaşım menüsüyle paylaşır. */
+    fun sharePhoto(path: String)
     fun sharePdf(fileName: String, doc: com.bebektakip.app.report.PdfDoc)
     fun pickBackup(onContent: (String?) -> Unit)
 }

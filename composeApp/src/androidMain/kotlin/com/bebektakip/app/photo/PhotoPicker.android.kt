@@ -22,7 +22,7 @@ actual class PhotoPicker(private val activity: ComponentActivity) {
     ) { uri ->
         val cb = callback
         callback = null
-        cb?.invoke(uri?.let { saveFromUri(it) })
+        cb?.invoke(uri?.let { copyOriginal(it) })
     }
 
     private val cameraLauncher = activity.registerForActivityResult(
@@ -32,7 +32,7 @@ actual class PhotoPicker(private val activity: ComponentActivity) {
         callback = null
         val file = pendingCameraFile
         pendingCameraFile = null
-        cb?.invoke(if (success && file != null) downsampleInPlace(file) else null)
+        cb?.invoke(if (success && file != null) file.absolutePath else null)
     }
 
     actual fun pick(source: PhotoSource, onResult: (String?) -> Unit) {
@@ -61,7 +61,14 @@ actual class PhotoPicker(private val activity: ComponentActivity) {
 
     private fun newPhotoFile(): File = File(photosDir(), "m_${System.currentTimeMillis()}.jpg")
 
-    /** Galeriden gelen görüntüyü belleği taşırmadan küçülterek kaydeder. */
+    /** Galeriden gelen fotoğrafı aslı gibi (aynı kalitede) kopyalar; ekranda gösterilirken boyutlandırılır. */
+    private fun copyOriginal(uri: Uri): String? = runCatching {
+        val out = newPhotoFile()
+        activity.contentResolver.openInputStream(uri)?.use { input -> out.outputStream().use { input.copyTo(it) } } ?: return@runCatching null
+        out.absolutePath
+    }.getOrNull() ?: saveFromUri(uri)
+
+    /** Yedek yol: görüntüyü küçülterek kaydeder. */
     private fun saveFromUri(uri: Uri): String? = runCatching {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         activity.contentResolver.openInputStream(uri)?.use {

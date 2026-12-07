@@ -35,6 +35,24 @@ actual class BackupIo {
         shareText(fileName, content, "application/json")
     }
 
+    actual fun savePhotoToGallery(path: String, onDone: (Boolean) -> Unit) {
+        val image = platform.UIKit.UIImage.imageWithContentsOfFile(path)
+        if (image == null) { onDone(false); return }
+        platform.Photos.PHPhotoLibrary.requestAuthorizationForAccessLevel(platform.Photos.PHAccessLevelAddOnly) { status ->
+            val allowed = status == platform.Photos.PHAuthorizationStatusAuthorized || status == platform.Photos.PHAuthorizationStatusLimited
+            if (!allowed) { dispatch_async(dispatch_get_main_queue()) { onDone(false) }; return@requestAuthorizationForAccessLevel }
+            platform.Photos.PHPhotoLibrary.sharedPhotoLibrary().performChanges({
+                platform.Photos.PHAssetChangeRequest.creationRequestForAssetFromImageAtFileURL(NSURL.fileURLWithPath(path))
+            }) { success, _ -> dispatch_async(dispatch_get_main_queue()) { onDone(success) } }
+        }
+    }
+
+    actual fun sharePhoto(path: String) {
+        val url = NSURL.fileURLWithPath(path)
+        val activityVc = UIActivityViewController(activityItems = listOf(url), applicationActivities = null)
+        rootController()?.presentViewController(activityVc, animated = true, completion = null)
+    }
+
     actual fun shareImage(fileName: String, image: androidx.compose.ui.graphics.ImageBitmap) {
         val bytes = org.jetbrains.skia.Image.makeFromBitmap(image.asSkiaBitmap())
             .encodeToData(org.jetbrains.skia.EncodedImageFormat.PNG)?.bytes ?: return

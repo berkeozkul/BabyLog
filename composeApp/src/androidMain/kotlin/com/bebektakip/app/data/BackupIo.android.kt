@@ -28,6 +28,35 @@ actual class BackupIo(private val activity: ComponentActivity) {
         shareText(fileName, content, "application/json")
     }
 
+    actual fun savePhotoToGallery(path: String, onDone: (Boolean) -> Unit) {
+        val ok = runCatching {
+            val src = File(path)
+            val values = android.content.ContentValues().apply {
+                put(android.provider.MediaStore.Images.Media.DISPLAY_NAME, "BabyLog_${src.nameWithoutExtension}.jpg")
+                put(android.provider.MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
+                if (android.os.Build.VERSION.SDK_INT >= 29) {
+                    put(android.provider.MediaStore.Images.Media.RELATIVE_PATH, "Pictures/BabyLog")
+                }
+            }
+            val uri = activity.contentResolver.insert(android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)!!
+            activity.contentResolver.openOutputStream(uri)!!.use { out -> src.inputStream().use { it.copyTo(out) } }
+            true
+        }.getOrDefault(false)
+        onDone(ok)
+    }
+
+    actual fun sharePhoto(path: String) {
+        runCatching {
+            val uri = FileProvider.getUriForFile(activity, "${activity.packageName}.fileprovider", File(path))
+            val intent = Intent(Intent.ACTION_SEND).apply {
+                type = "image/jpeg"
+                putExtra(Intent.EXTRA_STREAM, uri)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            activity.startActivity(Intent.createChooser(intent, "Paylaş"))
+        }
+    }
+
     actual fun shareImage(fileName: String, image: androidx.compose.ui.graphics.ImageBitmap) {
         runCatching {
             val dir = File(activity.cacheDir, "backups").apply { mkdirs() }

@@ -24,6 +24,8 @@
 	<true/>
 	<key>NSCameraUsageDescription</key>
 	<string>Bebeğinizin anılarına fotoğraf eklemek için kamera kullanılır.</string>
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>Anı fotoğraflarını galerinize kaydetmek için kullanılır.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Anılara fotoğraf eklemek için galeriye erişilir.</string>
 	<key>NSSupportsLiveActivities</key>

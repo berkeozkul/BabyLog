@@ -95,7 +95,7 @@ fun MemoriesScreen(
     }
     if (filter == "İlkler") {
         FirstsPage(babyName, all, onBack = { filter = "Tümü" }, onAdd = { addingFirst = it ?: "" }, onOpen = { deleting = it }, modifier = modifier)
-        deleting?.let { m -> MemoryDialog(m, { deleting = null }) { scope.launch { repo.deleteMilestone(m.id) }; deleting = null } }
+        deleting?.let { m -> MemoryViewer(m, memoryKind(m), memoryNote(m), backupIo, { deleting = null }) { scope.launch { repo.deleteMilestone(m.id) }; deleting = null } }
         return
     }
     val shown = when (filter) {
@@ -174,7 +174,7 @@ fun MemoriesScreen(
         val tagged = when (kind) { "Aylık" -> "[Aylık] $note"; "Gündelik" -> "[Gündelik] $note"; else -> note }.trim().ifBlank { null }
         scope.launch { repo.addMilestone(title, date.toString(), tagged, photo); adding = false }
     }
-    deleting?.let { m -> MemoryDialog(m, { deleting = null }) { scope.launch { repo.deleteMilestone(m.id) }; deleting = null } }
+    deleting?.let { m -> MemoryViewer(m, memoryKind(m), memoryNote(m), backupIo, { deleting = null }) { scope.launch { repo.deleteMilestone(m.id) }; deleting = null } }
 }
 
 @Composable
