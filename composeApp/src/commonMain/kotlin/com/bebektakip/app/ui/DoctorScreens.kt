@@ -55,6 +55,7 @@ import kotlinx.datetime.LocalDate
 import kotlinx.datetime.daysUntil
 import kotlinx.datetime.minus
 import kotlinx.datetime.plus
+import kotlinx.datetime.toInstant
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
@@ -131,10 +132,26 @@ private suspend fun topicEvidence(repo: Repository, topic: String): Pair<String,
     }
 }
 
+internal fun scheduleApptReminders(n: com.bebektakip.app.notify.Notifier, babyName: String, a: DoctorItem) {
+    val d = a.day() ?: return
+    val m = a.m()
+    val (h, mi) = (m.time ?: "10:00").split(":").let { (it.getOrNull(0)?.toIntOrNull() ?: 10) to (it.getOrNull(1)?.toIntOrNull() ?: 0) }
+    val tz = kotlinx.datetime.TimeZone.currentSystemDefault()
+    fun ms(dt: kotlinx.datetime.LocalDateTime) = dt.toInstant(tz).toEpochMilliseconds()
+    val now = kotlinx.datetime.Clock.System.now().toEpochMilliseconds()
+    val eve = ms(kotlinx.datetime.LocalDateTime(d.minus(1, DateTimeUnit.DAY), kotlinx.datetime.LocalTime(19, 0)))
+    val before = ms(kotlinx.datetime.LocalDateTime(d, kotlinx.datetime.LocalTime(h, mi))) - 2 * 3_600_000L
+    if (eve > now) n.schedule("appt_eve_${a.id}", "Yarın doktor randevusu", "$babyName · ${apptLine(a)} · sorularınızı gözden geçirin", eve)
+    if (before > now) n.schedule("appt_soon_${a.id}", "Randevuya 2 saat var", "$babyName · ${apptLine(a)}", before)
+}
+
 // ---------------------------------------------------------------------------- ana sayfa
 
 @Composable
-internal fun DoctorPage(repo: Repository, baby: Baby, backupIo: BackupIo, onBack: () -> Unit, modifier: Modifier = Modifier) {
+internal fun DoctorPage(
+    repo: Repository, baby: Baby, backupIo: BackupIo, onBack: () -> Unit, modifier: Modifier = Modifier,
+    notifier: com.bebektakip.app.notify.Notifier? = null, onReport: () -> Unit = {}, onVaccines: () -> Unit = {},
+) {
     val c = LocalBebekColors.current
     val scope = rememberCoroutineScope()
     val items by repo.doctorItems().collectAsState(initial = emptyList())
@@ -159,7 +176,7 @@ internal fun DoctorPage(repo: Repository, baby: Baby, backupIo: BackupIo, onBack
             return
         }
         "summary" -> items.firstOrNull { it.id == pageId }?.let { a ->
-            VisitSummary(repo, baby, a, items.filter { it.kind == QUESTION && it.m().apptId == a.id }, backupIo, onBack = { page = null }, modifier = modifier)
+            VisitSummary(repo, baby, a, items.filter { it.kind == QUESTION && it.m().apptId == a.id }, backupIo, onBack = { page = null }, modifier = modifier, notifier = notifier)
             return
         }
         "notes" -> { DoctorNotesPage(items, onBack = { page = null }, onOpen = { pageId = it.id; page = "summary" }, modifier = modifier); return }
@@ -202,8 +219,8 @@ internal fun DoctorPage(repo: Repository, baby: Baby, backupIo: BackupIo, onBack
                     Text("HAZIRLIK", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.4.sp, color = c.textMuted, modifier = Modifier.padding(top = 14.dp))
                     Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         PrepChip(LineIcons.Question, "${open.count { it.m().apptId == null || it.m().apptId == next.id }} soru")
-                        PrepChip(LineIcons.Check, "Rapor hazır")
-                        PrepChip(LineIcons.Calendar, "Aşı defteri")
+                        PrepChip(LineIcons.Report, "Rapor hazır", onReport)
+                        PrepChip(LineIcons.Calendar, "Aşı defteri", onVaccines)
                     }
                     PrimaryAction("Muayene modunu başlat", modifier = Modifier.padding(top = 14.dp)) { pageId = next.id; page = "exam" }
                 }
@@ -251,13 +268,18 @@ internal fun DoctorPage(repo: Repository, baby: Baby, backupIo: BackupIo, onBack
         QuestionSheet(repo, editQ, addQ ?: "", upcoming, onDismiss = { addQ = null; editQ = null })
     }
     if (addAppt) AppointmentSheet(repo) { addAppt = false }
+    // Yaklaşan randevular için bir gün önce 19:00'da ve randevudan 2 saat önce hatırlat.
+    LaunchedEffect(upcoming.map { it.id to it.date + it.meta }) {
+        val n = notifier ?: return@LaunchedEffect
+        upcoming.forEach { a -> scheduleApptReminders(n, baby.name, a) }
+    }
 }
 
 @Composable
-private fun PrepChip(icon: androidx.compose.ui.graphics.vector.ImageVector, text: String) {
+private fun PrepChip(icon: androidx.compose.ui.graphics.vector.ImageVector, text: String, onClick: () -> Unit = {}) {
     val c = LocalBebekColors.current
     Row(
-        Modifier.clip(RoundedCornerShape(8.dp)).background(c.background).border(1.dp, c.border, RoundedCornerShape(8.dp)).padding(horizontal = 10.dp, vertical = 6.dp),
+        Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = onClick).background(c.background).border(1.dp, c.border, RoundedCornerShape(8.dp)).padding(horizontal = 10.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(icon, null, tint = c.textMuted, modifier = Modifier.size(14.dp))
@@ -511,7 +533,9 @@ private fun PrepButton(icon: androidx.compose.ui.graphics.vector.ImageVector, te
 // ---------------------------------------------------------------------------- randevu özeti
 
 @Composable
-private fun VisitSummary(repo: Repository, baby: Baby, appt: DoctorItem, questions: List<DoctorItem>, backupIo: BackupIo, onBack: () -> Unit, modifier: Modifier) {
+private fun VisitSummary(repo: Repository, baby: Baby, appt: DoctorItem, questions: List<DoctorItem>, backupIo: BackupIo, onBack: () -> Unit, modifier: Modifier, notifier: com.bebektakip.app.notify.Notifier? = null) {
+    var remindIdx by remember { mutableStateOf<Int?>(null) }
+    var nextVisit by remember { mutableStateOf(false) }
     val c = LocalBebekColors.current
     val scope = rememberCoroutineScope()
     val growth by repo.growth().collectAsState(initial = emptyList())
@@ -564,11 +588,21 @@ private fun VisitSummary(repo: Repository, baby: Baby, appt: DoctorItem, questio
                 ) { if (t.done) Icon(LineIcons.Check, null, tint = c.surface, modifier = Modifier.size(14.dp)) }
                 Spacer(Modifier.width(12.dp))
                 Text(t.text, fontSize = 16.sp, color = if (t.done) c.textMuted else c.textStrong, textDecoration = if (t.done) TextDecoration.LineThrough else null, modifier = Modifier.weight(1f))
+                if (!t.done && notifier != null) Text("Hatırlat", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = c.action, modifier = Modifier.clickable { remindIdx = i }.padding(start = 8.dp))
                 Text("Sil", fontSize = 13.sp, color = c.textMuted, modifier = Modifier.clickable {
                     scope.launch { save(repo, appt, m.copy(todos = m.todos.filterIndexed { j, _ -> j != i })) }
                 }.padding(start = 8.dp))
             }
             RowDivider(inset = 54)
+        }
+        Row(
+            Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp).fillMaxWidth().clip(RoundedCornerShape(10.dp))
+                .border(1.dp, c.border, RoundedCornerShape(10.dp)).clickable { nextVisit = true }.padding(14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(LineIcons.Calendar, null, tint = c.action, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(10.dp))
+            Text("Sonraki randevuyu ekle", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = c.action, modifier = Modifier.weight(1f))
         }
         Text("CEVAPLAR · ${answered.count { it.m().answer != null }} / ${answered.size}", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.4.sp, color = c.textMuted,
             modifier = Modifier.padding(start = 20.dp, top = 24.dp, bottom = 6.dp))
@@ -593,6 +627,17 @@ private fun VisitSummary(repo: Repository, baby: Baby, appt: DoctorItem, questio
             RowDivider(inset = 20)
         }
         Spacer(Modifier.height(24.dp))
+    }
+    if (nextVisit) AppointmentSheet(repo) { nextVisit = false }
+    remindIdx?.let { i ->
+        val t = m.todos.getOrNull(i)
+        if (t == null) remindIdx = null else FutureDatePicker(Repository.today().plus(7, DateTimeUnit.DAY), { remindIdx = null }) { d ->
+            val tz = kotlinx.datetime.TimeZone.currentSystemDefault()
+            val at = kotlinx.datetime.LocalDateTime(d, kotlinx.datetime.LocalTime(9, 0)).toInstant(tz).toEpochMilliseconds()
+            notifier?.schedule("todo_${appt.id}_$i", "Doktorun önerisi", "${baby.name} · ${t.text}", at)
+            scope.launch { save(repo, appt, m.copy(todos = m.todos.mapIndexed { j, x -> if (j == i) x.copy(text = x.text) else x })) }
+            remindIdx = null
+        }
     }
     todoText?.let { tt ->
         DesignSheet("Yapılacak ekle", { todoText = null }) {

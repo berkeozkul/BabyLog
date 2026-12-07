@@ -94,13 +94,13 @@ private val HEALTH_PRIMARY_TABS = listOf(
 )
 
 @Composable
-fun HealthScreen(repo: Repository, baby: Baby, backupIo: BackupIo, modifier: Modifier = Modifier) {
+fun HealthScreen(repo: Repository, baby: Baby, backupIo: BackupIo, modifier: Modifier = Modifier, notifier: com.bebektakip.app.notify.Notifier? = null) {
     var tab by remember { mutableStateOf(HealthTab.GENERAL) }
     val back = { tab = HealthTab.GENERAL }
     when (tab) {
         HealthTab.VACCINES -> { VaccineCalendarPage(repo, baby, back, modifier); return }
         HealthTab.ILLNESS -> { HealthRecordsPage(repo, back, modifier); return }
-        HealthTab.DOCTOR -> { DoctorPage(repo, baby, backupIo, back, modifier); return }
+        HealthTab.DOCTOR -> { DoctorPage(repo, baby, backupIo, back, modifier, notifier, onReport = { tab = HealthTab.REPORT }, onVaccines = { tab = HealthTab.VACCINES }); return }
         HealthTab.TEETH -> { TeethPage(repo, baby, back, modifier); return }
         HealthTab.DEV -> { DevelopmentPage(repo, baby, back, modifier); return }
         HealthTab.REPORT -> { DoctorReportPage(repo, baby, backupIo, back, modifier); return }
