@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -44,6 +45,7 @@ import com.bebektakip.app.data.Repository
 import com.bebektakip.app.db.Baby
 import com.bebektakip.app.model.DEV_ITEMS
 import com.bebektakip.app.model.VACCINE_SCHEDULE
+import com.bebektakip.app.model.NEWBORN_CARE
 import com.bebektakip.app.report.buildDoctorReport
 import kotlinx.coroutines.launch
 import kotlinx.datetime.DatePeriod
@@ -81,10 +83,10 @@ internal fun VaccineCalendarPage(repo: Repository, baby: Baby, onBack: () -> Uni
     val doneMap = done.associate { it.vaccineKey to it.doneDate }
     val birth = runCatching { LocalDate.parse(baby.birthDate) }.getOrNull()
     val today = Repository.today()
-    val groups = VACCINE_SCHEDULE.sortedBy { it.monthDue }.groupBy { it.monthDue }
+    val groups = (VACCINE_SCHEDULE + NEWBORN_CARE).sortedBy { it.monthDue }.groupBy { it.monthDue }
     val late = groups.entries.firstOrNull { (m, list) ->
         val due = birth?.plus(DatePeriod(months = m))
-        due != null && due < today && list.any { it.key !in doneMap }
+        due != null && due < today && list.any { it.kind == "Aşı" && it.key !in doneMap }
     }
 
     DetailPage("Aşı takvimi", onBack, modifier, subtitle = "T.C. Sağlık Bakanlığı rutin takvimi") {
@@ -100,29 +102,44 @@ internal fun VaccineCalendarPage(repo: Repository, baby: Baby, onBack: () -> Uni
             val due = birth?.plus(DatePeriod(months = month))
             val allDone = list.all { it.key in doneMap }
             val isLate = !allDone && due != null && due < today
-            val status = when { allDone -> "done"; isLate -> "late"; else -> "next" }
-            Row(Modifier.fillMaxWidth().clickable {
-                scope.launch { list.forEach { repo.setVaccineDone(it.key, !allDone) } }
-            }.padding(horizontal = 20.dp, vertical = 14.dp)) {
-                Box(Modifier.padding(top = 4.dp).size(10.dp).clip(CircleShape).background(
-                    when (status) { "done" -> c.action; "late" -> c.warning; else -> c.border },
-                ))
-                Spacer(Modifier.width(14.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(if (month == 0) "DOĞUM" else "$month. AY", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.4.sp, color = c.textMuted)
-                    Text(list.joinToString(" · ") { it.name }, fontSize = 16.sp, color = c.textStrong, modifier = Modifier.padding(top = 4.dp))
-                    val sub = when {
-                        allDone -> doneMap[list.first().key]?.let { runCatching { LocalDate.parse(it) }.getOrNull() }?.let { trShortDate(it) } ?: ""
-                        isLate -> "${due?.let { trShortDate(it) }} · ${due!!.daysUntil(today)} gün geçti"
-                        else -> due?.let { "~${trShortDate(it)}" } ?: ""
-                    }
-                    Text(sub, fontSize = 13.sp, color = c.textMuted, modifier = Modifier.padding(top = 2.dp))
-                }
-                StatusBadge(when (status) { "done" -> "Yapıldı"; "late" -> "Gecikti"; else -> "Sırada" }, status)
+            Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(if (month == 0) "DOĞUM" else "$month. AY", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.4.sp, color = c.textMuted)
+                Text(
+                    when { allDone -> "  · tamamlandı"; isLate -> "  · ${due?.let { trShortDate(it) }} · ${due!!.daysUntil(today)} gün geçti"; else -> due?.let { "  · ~${trShortDate(it)}" } ?: "" },
+                    fontSize = 12.sp, color = if (isLate) c.warning else c.textMuted, modifier = Modifier.weight(1f),
+                )
+                Text(
+                    if (allDone) "Hepsini kaldır" else "Hepsi yapıldı", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = c.action,
+                    modifier = Modifier.clickable { scope.launch { list.forEach { repo.setVaccineDone(it.key, !allDone) } } }.padding(4.dp),
+                )
             }
-            RowDivider(inset = 44)
+            list.forEach { v ->
+                val done = v.key in doneMap
+                val status = when { done -> "done"; due != null && due < today -> "late"; else -> "next" }
+                Row(
+                    Modifier.fillMaxWidth().clickable { scope.launch { repo.setVaccineDone(v.key, !done) } }.padding(horizontal = 20.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(
+                        Modifier.size(22.dp).clip(CircleShape).background(if (done) c.action else c.surface)
+                            .border(1.5.dp, when (status) { "done" -> c.action; "late" -> c.warning; else -> c.border }, CircleShape),
+                        contentAlignment = Alignment.Center,
+                    ) { if (done) Icon(LineIcons.Check, null, tint = c.surface, modifier = Modifier.size(14.dp)) }
+                    Spacer(Modifier.width(14.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(v.name, fontSize = 16.sp, color = c.textStrong)
+                        val sub = listOfNotNull(
+                            v.kind.takeIf { it != "Aşı" },
+                            if (done) doneMap[v.key]?.let { runCatching { LocalDate.parse(it) }.getOrNull() }?.let { "Yapıldı ${trShortDate(it)}" } else v.note,
+                        ).joinToString(" · ")
+                        if (sub.isNotEmpty()) Text(sub, fontSize = 13.sp, lineHeight = 18.sp, color = c.textMuted, modifier = Modifier.padding(top = 2.dp))
+                    }
+                    if (!done && v.kind == "Aşı") StatusBadge(if (status == "late") "Gecikti" else "Sırada", status)
+                }
+            }
+            RowDivider(inset = 20)
         }
-        FootNote("Takvim bilgilendirme amaçlıdır; özel aşılar ve tarihler için doktorunuza danışın. Bir aşı grubunu işaretlemek için satıra dokunun.")
+        FootNote("Takvim bilgilendirme amaçlıdır; özel aşılar ve tarihler için doktorunuza danışın. Tek tek işaretlemek için satıra, bir grubun tamamı için “Hepsi yapıldı”ya dokunun. K vitamini, taramalar ve destekler aşı sayısına dahil değildir.")
     }
 }
 
