@@ -51,12 +51,28 @@ class FamilySyncController(val repo: Repository) {
         val remote = authed(client) { it.fetchState() }
         val localVersion = repo.getSetting(SYNC_VERSION)?.toLongOrNull() ?: 0
 
+        var localState = sanitizeForCloud(repo.exportJson())
+        val lastAgreed = repo.getSetting(SYNC_LAST_STATE)
         if (remote.version > localVersion) {
-            importRemote(remote)
+            if (lastAgreed == null || localState == lastAgreed) {
+                importRemote(remote)
+                return true
+            }
+            // Bu cihazda gönderilmemiş değişiklik var: buluttakiyle birleştir, sonra gönder.
+            val merged = mergeStates(lastAgreed, localState, sanitizeForCloud(remote.state))
+            repo.importJson(restoreLocalSyncSettings(merged, syncSettings())).getOrThrow()
+            localState = sanitizeForCloud(repo.exportJson())
+            val version = runCatching { authed(client) { it.pushState(localState, remote.version) } }.getOrElse {
+                // Bu arada başka bir cihaz gönderdi; bir sonraki turda yeniden birleşir.
+                repo.setSetting(SYNC_VERSION, remote.version.toString())
+                repo.setSetting(SYNC_LAST_STATE, sanitizeForCloud(remote.state))
+                return true
+            }
+            repo.setSetting(SYNC_VERSION, version.toString())
+            repo.setSetting(SYNC_LAST_STATE, localState)
             return true
         }
 
-        val localState = sanitizeForCloud(repo.exportJson())
         if (localState != repo.getSetting(SYNC_LAST_STATE)) {
             val version = authed(client) { it.pushState(localState, remote.version) }
             repo.setSetting(SYNC_VERSION, version.toString())

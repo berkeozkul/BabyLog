@@ -13,11 +13,11 @@ class DoctorReportTest {
 
     @Test
     fun reportContainsReadableEventRows() {
-        val report = buildDoctorReport(
+        val report = buildDoctorReportText(
             babyName = "Ada",
             from = "2026-12-01",
             to = "2026-12-02",
-            events = listOf(Event(1, 1, "TEMP", "2026-12-02T09:30", "38.2 C")),
+            events = listOf(Event(1, 1, "TEMP", "2026-12-02T09:30", "38.2 C", null)),
         )
 
         assertContains(report.csv, "Ada")
