@@ -1,0 +1,201 @@
+package com.berkeozkul.babylog.sync
+
+import io.ktor.client.HttpClient
+import io.ktor.client.call.body
+import io.ktor.client.plugins.HttpTimeout
+import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
+import io.ktor.client.request.header
+import io.ktor.client.request.post
+import io.ktor.client.request.setBody
+import io.ktor.http.ContentType
+import io.ktor.http.contentType
+import io.ktor.http.isSuccess
+import io.ktor.serialization.kotlinx.json.json
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.long
+
+@Serializable
+private data class AnonymousSession(
+    @SerialName("access_token") val accessToken: String,
+    @SerialName("refresh_token") val refreshToken: String = "",
+)
+
+data class RemoteFamilyState(val state: String, val version: Long)
+
+class SupabaseSyncClient(
+    projectUrl: String,
+    private val anonKey: String,
+    private var accessToken: String? = null,
+) {
+    private val baseUrl = projectUrl.trim().removeSuffix("/")
+    private val json = Json { ignoreUnknownKeys = true }
+    private val http = HttpClient {
+        install(ContentNegotiation) { json(json) }
+        install(HttpTimeout) {
+            requestTimeoutMillis = 20_000
+            connectTimeoutMillis = 10_000
+            socketTimeoutMillis = 20_000
+        }
+    }
+
+    suspend fun signInAnonymously(): String {
+        val resp = http.post("$baseUrl/auth/v1/signup") {
+            header("apikey", anonKey)
+            contentType(ContentType.Application.Json)
+            setBody(JsonObject(emptyMap()))
+        }
+        if (!resp.status.isSuccess()) {
+            val raw = runCatching { resp.body<String>() }.getOrDefault("")
+            throw FamilyException(FamilyError.SERVER, "FAM-AUTH-${resp.status.value}", raw.take(300))
+        }
+        val session: AnonymousSession = resp.body()
+        accessToken = session.accessToken
+        refreshToken = session.refreshToken
+        return session.accessToken
+    }
+
+    /** Set after sign-in or refresh; persist it so the session survives the 1-hour access-token expiry. */
+    var refreshToken: String = ""
+        private set
+
+    /** Swaps a refresh token for a new access token (and a new refresh token). */
+    suspend fun refresh(token: String): String {
+        val resp = http.post("$baseUrl/auth/v1/token?grant_type=refresh_token") {
+            header("apikey", anonKey)
+            contentType(ContentType.Application.Json)
+            setBody(buildJsonObject { put("refresh_token", JsonPrimitive(token)) })
+        }
+        if (!resp.status.isSuccess()) {
+            val raw = runCatching { resp.body<String>() }.getOrDefault("")
+            throw FamilyException(FamilyError.SERVER, "FAM-REFRESH-${resp.status.value}", raw.take(300))
+        }
+        val session: AnonymousSession = resp.body()
+        accessToken = session.accessToken
+        refreshToken = session.refreshToken
+        return session.accessToken
+    }
+
+    suspend fun registerPushToken(deviceId: String, token: String, kind: String) {
+        rpc("register_push_token", buildJsonObject {
+            put("device_id", JsonPrimitive(deviceId))
+            put("push_token", JsonPrimitive(token))
+            put("token_kind", JsonPrimitive(kind))
+        })
+    }
+
+    /** Asks the live-push Edge Function to mirror this live state on the other family phones. */
+    suspend fun broadcastLive(body: JsonObject) {
+        val resp = http.post("$baseUrl/functions/v1/live-push") {
+            header("apikey", anonKey)
+            header("Authorization", "Bearer ${requireNotNull(accessToken) { "Oturum açılmadı." }}")
+            contentType(ContentType.Application.Json)
+            setBody(body)
+        }
+        if (!resp.status.isSuccess()) {
+            val raw = runCatching { resp.body<String>() }.getOrDefault("")
+            throw FamilyException(FamilyError.SERVER, "FAM-live-push-${resp.status.value}", raw.take(300))
+        }
+    }
+
+    suspend fun createFamily(displayName: String, babyNames: String): String = rpc(
+        "create_family",
+        buildJsonObject { put("display_name", JsonPrimitive(displayName)); put("baby_names", JsonPrimitive(babyNames)) },
+    ).jsonPrimitive.content
+
+    suspend fun previewInvite(code: String): InvitePreview {
+        val o = rpc("preview_invite", buildJsonObject { put("invite_code", JsonPrimitive(normalizeInviteCode(code))) }).jsonObject
+        return InvitePreview(o["inviter"]?.jsonPrimitive?.content.orEmpty(), o["babies"]?.jsonPrimitive?.content.orEmpty())
+    }
+
+    suspend fun joinFamily(code: String, displayName: String = ""): String = rpc(
+        "join_family",
+        buildJsonObject { put("invite_code", JsonPrimitive(normalizeInviteCode(code))); put("display_name", JsonPrimitive(displayName)) },
+    ).jsonPrimitive.content
+
+    suspend fun newInviteCode(): String = rpc("new_invite_code", JsonObject(emptyMap())).jsonPrimitive.content
+
+    suspend fun familyInfo(): FamilyInfo {
+        val o = rpc("get_family_info", JsonObject(emptyMap())).jsonObject
+        val members = (o["members"] as? kotlinx.serialization.json.JsonArray).orEmpty().map { el ->
+            val m = el.jsonObject
+            FamilyMember(
+                m["name"]?.jsonPrimitive?.content.orEmpty(), m["role"]?.jsonPrimitive?.content.orEmpty(),
+                m["joined_at"]?.jsonPrimitive?.content.orEmpty(),
+                m["online"]?.jsonPrimitive?.content == "true", m["me"]?.jsonPrimitive?.content == "true",
+            )
+        }
+        return FamilyInfo(o["code"]?.jsonPrimitive?.content.orEmpty(), o["expires_at"]?.jsonPrimitive?.content.orEmpty(), members)
+    }
+
+    suspend fun leaveFamily() { rpc("leave_family", JsonObject(emptyMap())) }
+
+    suspend fun fetchState(): RemoteFamilyState {
+        val value = rpc("get_family_state", JsonObject(emptyMap())).jsonObject
+        return RemoteFamilyState(
+            state = value.getValue("state").jsonPrimitive.content,
+            version = value.getValue("version").jsonPrimitive.long,
+        )
+    }
+
+    suspend fun pushState(state: String, expectedVersion: Long): Long = rpc(
+        "update_family_state",
+        buildJsonObject {
+            put("new_state", JsonPrimitive(state))
+            put("expected_version", JsonPrimitive(expectedVersion))
+        }
+    ).jsonPrimitive.long
+
+    private suspend fun rpc(name: String, body: JsonObject) = http.post("$baseUrl/rest/v1/rpc/$name") {
+        header("apikey", anonKey)
+        header("Authorization", "Bearer ${requireNotNull(accessToken) { "Oturum açılmadı." }}")
+        contentType(ContentType.Application.Json)
+        setBody(body)
+    }.let { resp ->
+        if (!resp.status.isSuccess()) {
+            val raw = runCatching { resp.body<String>() }.getOrDefault("")
+            val msg = runCatching { json.parseToJsonElement(raw).jsonObject["message"]?.jsonPrimitive?.content }.getOrNull().orEmpty()
+            throw FamilyException(FamilyError.from(msg, resp.status.value), "FAM-$name-${resp.status.value}", raw.take(300))
+        }
+        resp.body<kotlinx.serialization.json.JsonElement>()
+    }
+}
+
+data class InvitePreview(val inviter: String, val babies: String)
+data class FamilyMember(val name: String, val role: String, val joinedAt: String, val online: Boolean, val me: Boolean)
+data class FamilyInfo(val code: String, val expiresAt: String, val members: List<FamilyMember>)
+
+enum class FamilyError(val title: String, val message: String) {
+    INVALID("Kod bulunamadı", "Bu kod bulunamadı. Rakamları kontrol edin ya da yeni bir kod isteyin."),
+    EXPIRED("Süresi dolmuş kod", "Bu kodun süresi doldu. Aileyi oluşturan kişiden yeni bir kod isteyin."),
+    USED("Kullanılmış kod", "Bu kod başka biri tarafından kullanıldı. Kodlar tek kişiliktir."),
+    ALREADY("Zaten bu ailedesiniz", "Bu ailenin kayıtlarını zaten görüyorsunuz."),
+    OFFLINE("Bağlantı yok", "İnternete bağlanınca tekrar deneyin. Kod kaybolmaz."),
+    SERVER("Bir sorun oluştu", "Bir sorun oluştu, kayıtlarınız etkilenmedi. Birazdan tekrar deneyin.");
+
+    companion object {
+        fun from(msg: String, status: Int) = when {
+            "already_member" in msg -> ALREADY
+            "expired" in msg -> EXPIRED
+            msg.trim() == "used" -> USED
+            "invalid" in msg -> INVALID
+            else -> SERVER
+        }
+    }
+}
+
+class FamilyException(val error: FamilyError, val code: String = "FAM-${error.ordinal + 500}", val detail: String = "") : Exception(error.message)
+
+/** Maps any failure (network, server, parse) to a user-readable [FamilyError]. */
+fun Throwable.toFamilyError(): FamilyError = when (this) {
+    is FamilyException -> error
+    is io.ktor.client.plugins.HttpRequestTimeoutException -> FamilyError.OFFLINE
+    else -> if (this::class.simpleName.orEmpty().contains("IOException") || message.orEmpty().contains("resolve", true) ||
+        message.orEmpty().contains("connect", true) || message.orEmpty().contains("offline", true)) FamilyError.OFFLINE else FamilyError.SERVER
+}

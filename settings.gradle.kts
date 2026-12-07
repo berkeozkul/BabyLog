@@ -1,4 +1,4 @@
-rootProject.name = "BebekTakip"
+rootProject.name = "BabyLog"
 enableFeaturePreview("TYPESAFE_PROJECT_ACCESSORS")
 
 pluginManagement {

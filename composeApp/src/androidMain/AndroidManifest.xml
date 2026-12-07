@@ -13,7 +13,7 @@
         android:roundIcon="@mipmap/ic_launcher_round"
         android:label="BabyLog"
         android:supportsRtl="true"
-        android:theme="@style/Theme.BebekTakip">
+        android:theme="@style/Theme.BabyLog">
         <activity
             android:exported="true"
             android:name=".MainActivity"
@@ -26,16 +26,16 @@
         </activity>
 
         <receiver
-            android:name="com.bebektakip.app.notify.NotificationReceiver"
+            android:name="com.berkeozkul.babylog.notify.NotificationReceiver"
             android:exported="false" />
 
         <service
-            android:name="com.bebektakip.app.sound.NoiseService"
+            android:name="com.berkeozkul.babylog.sound.NoiseService"
             android:exported="false"
             android:foregroundServiceType="mediaPlayback" />
 
         <receiver
-            android:name="com.bebektakip.app.widget.BebekWidgetProvider"
+            android:name="com.berkeozkul.babylog.widget.BebekWidgetProvider"
             android:exported="true">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />

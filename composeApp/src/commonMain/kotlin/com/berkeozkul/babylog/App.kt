@@ -1,0 +1,414 @@
+package com.berkeozkul.babylog
+
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
+import com.berkeozkul.babylog.ui.dismissKeyboardOnTap
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ShowChart
+import androidx.compose.material.icons.outlined.FavoriteBorder
+import androidx.compose.material.icons.outlined.GridView
+import androidx.compose.material.icons.outlined.HealthAndSafety
+import androidx.compose.material.icons.outlined.WbSunny
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.unit.dp
+import com.berkeozkul.babylog.data.BackupIo
+import com.berkeozkul.babylog.data.Repository
+import com.berkeozkul.babylog.model.VACCINE_SCHEDULE
+import com.berkeozkul.babylog.notify.Notifier
+import com.berkeozkul.babylog.notify.NotifyIds
+import com.berkeozkul.babylog.notify.adjustForQuietHours
+import com.berkeozkul.babylog.notify.notificationPreferences
+import com.berkeozkul.babylog.photo.PhotoPicker
+import com.berkeozkul.babylog.sound.NoisePlayer
+import com.berkeozkul.babylog.ui.AssistantScreen
+import com.berkeozkul.babylog.ui.LineIcons
+import com.berkeozkul.babylog.ui.AppLoadingState
+import com.berkeozkul.babylog.ui.BabyProfilesScreen
+import com.berkeozkul.babylog.ui.BrandSplashScreen
+import com.berkeozkul.babylog.ui.BebekTheme
+import com.berkeozkul.babylog.ui.GrowthRedesignScreen
+import com.berkeozkul.babylog.ui.HealthScreen
+import com.berkeozkul.babylog.ui.FamilySyncScreen
+import com.berkeozkul.babylog.ui.DataAndBackupScreen
+import com.berkeozkul.babylog.ui.HelpScreen
+import com.berkeozkul.babylog.ui.WakeWindowSettingsScreen
+import com.berkeozkul.babylog.ui.HomeSettingsScreen
+import com.berkeozkul.babylog.ui.MemoriesScreen
+import com.berkeozkul.babylog.ui.MomScreen
+import com.berkeozkul.babylog.ui.MomRedesignScreen
+import com.berkeozkul.babylog.ui.MoreScreen
+import com.berkeozkul.babylog.ui.NotificationSettingsScreen
+import com.berkeozkul.babylog.ui.OnboardingScreen
+import com.berkeozkul.babylog.ui.OfflineStatusBanner
+import com.berkeozkul.babylog.ui.ProfileScreen
+import com.berkeozkul.babylog.ui.PrivacyInfoScreen
+import com.berkeozkul.babylog.ui.SoundsScreen
+import com.berkeozkul.babylog.ui.StartupErrorState
+import com.berkeozkul.babylog.ui.TodayAdaptiveScreen
+import com.berkeozkul.babylog.sync.FamilySyncController
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.catch
+import kotlinx.datetime.DatePeriod
+import kotlinx.datetime.DateTimeUnit
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.LocalDateTime
+import kotlinx.datetime.LocalTime
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.minus
+import kotlinx.datetime.plus
+import kotlinx.datetime.toInstant
+
+enum class Tab(val title: String) {
+    TODAY("Bugün"),
+    HEALTH("Sağlık"),
+    MOM("Anne"),
+    GROWTH("Büyüme"),
+    MORE("Diğer"),
+}
+
+private val SplashBackground = androidx.compose.ui.graphics.Color(0xFF3A594A)
+
+private enum class Overlay { NONE, PROFILE, ASSISTANT, MEMORIES, SOUNDS, FAMILY_SYNC, NOTIFICATIONS, HOME_SETTINGS, BABY_PROFILES, DATA_AND_BACKUP, PRIVACY, HELP, WAKE_WINDOW, SHIFT, VOICE }
+
+@Composable
+fun App(
+    repo: Repository,
+    notifier: Notifier,
+    noisePlayer: NoisePlayer,
+    photoPicker: PhotoPicker,
+    backupIo: BackupIo,
+    initialTab: Tab = Tab.TODAY,
+    showSplash: Boolean = true,
+) {
+    var showsBrandSplash by remember { mutableStateOf(showSplash) }
+    var startupError by remember { mutableStateOf<String?>(null) }
+    val baby by remember(repo) {
+        repo.baby().catch { throwable ->
+            startupError = throwable.message ?: throwable.toString()
+            emit(null)
+        }
+    }.collectAsState(initial = null)
+    var tab by remember { mutableStateOf(initialTab) }
+    var overlay by remember { mutableStateOf(Overlay.NONE) }
+    var notificationRevision by remember { mutableStateOf(0) }
+    var onboardingDone by remember { mutableStateOf<Boolean?>(null) }
+    com.berkeozkul.babylog.sound.NowPlaying.player = noisePlayer
+    var startupRevision by remember { mutableStateOf(0) }
+    var syncError by remember { mutableStateOf(false) }
+    var themeMode by remember { mutableStateOf("light") }
+    val systemDark = androidx.compose.foundation.isSystemInDarkTheme()
+    val darkMode = themeMode == "dark" || (themeMode == "system" && systemDark)
+    val appScope = rememberCoroutineScope()
+
+    LaunchedEffect(Unit) {
+        if (!showsBrandSplash) return@LaunchedEffect
+        delay(3_200)
+        showsBrandSplash = false
+    }
+
+    LaunchedEffect(repo, startupRevision) {
+        val completed = repo.getSetting("onboarding_completed") == "true"
+        val existingUser = repo.babies().first().isNotEmpty()
+        onboardingDone = completed || existingUser
+        if (existingUser && !completed) repo.setSetting("onboarding_completed", "true")
+    }
+
+    LaunchedEffect(repo) {
+        themeMode = when (repo.getSetting("appearance_dark")) { "true" -> "dark"; "system" -> "system"; else -> "light" }
+    }
+
+    // Bu telefonun push adreslerini (iOS canlı etkinlik) aileye kaydet
+    val pushTokens = com.berkeozkul.babylog.live.LivePush.tokens.toMap()
+    LaunchedEffect(repo, pushTokens) {
+        if (pushTokens.isNotEmpty()) com.berkeozkul.babylog.live.LivePush.registerAll(repo)
+    }
+
+    LaunchedEffect(repo) {
+        val sync = FamilySyncController(repo)
+        var tokensRegistered = false
+        while (true) {
+            runCatching { sync.syncOnce() }
+                .onSuccess {
+                    syncError = false
+                    if (!tokensRegistered && sync.familyCode()?.isNotBlank() == true && com.berkeozkul.babylog.live.LivePush.tokens.isNotEmpty()) {
+                        com.berkeozkul.babylog.live.LivePush.registerAll(repo)
+                        tokensRegistered = true
+                    }
+                }
+                .onFailure { syncError = true }
+            delay(5_000)
+        }
+    }
+
+    // Sıradaki aşı için bir gün önce 09:00'a hatırlatma kur
+    LaunchedEffect(baby?.id, notificationRevision) {
+        val b = baby ?: return@LaunchedEffect
+        val prefs = repo.notificationPreferences()
+        if (!prefs.vaccineEnabled) {
+            notifier.cancel(NotifyIds.VACCINE)
+            return@LaunchedEffect
+        }
+        val birth = runCatching { LocalDate.parse(b.birthDate) }.getOrNull() ?: return@LaunchedEffect
+        val doneKeys = repo.vaccinesDone().first().map { it.vaccineKey }.toSet()
+        val today = Repository.today()
+        val next = VACCINE_SCHEDULE
+            .filter { it.key !in doneKeys }
+            .map { it to birth.plus(DatePeriod(months = it.monthDue)) }
+            .filter { (_, due) -> due > today }
+            .minByOrNull { (_, due) -> due }
+        if (next != null) {
+            val (vaccine, due) = next
+            val remindDay = due.minus(prefs.vaccineLeadDays, DateTimeUnit.DAY)
+            val planned = LocalDateTime(remindDay, LocalTime(9, 0))
+            val at = (if (prefs.quietEnabled) adjustForQuietHours(planned, prefs.quietStartHour, prefs.quietEndHour) else planned)
+                .toInstant(TimeZone.currentSystemDefault())
+                .toEpochMilliseconds()
+            notifier.requestPermission()
+            notifier.schedule(
+                NotifyIds.VACCINE,
+                "💉 Aşı hatırlatması",
+                "${b.name} için ${vaccine.name} planlanan tarih: $due",
+                at
+            )
+        }
+    }
+
+    BebekTheme(darkOverride = darkMode) {
+      // Paint the whole window, including the areas under the status and home bars.
+      Box(Modifier.fillMaxSize().background(if (showsBrandSplash) SplashBackground else MaterialTheme.colorScheme.background)) {
+        if (showsBrandSplash) {
+            BrandSplashScreen()
+            return@BebekTheme
+        }
+
+        if (startupError != null) {
+            StartupErrorState(startupError ?: "Bilinmeyen hata", onRetry = {
+                startupError = null
+                onboardingDone = null
+                startupRevision++
+            })
+            return@BebekTheme
+        }
+
+        if (onboardingDone == null) {
+            AppLoadingState(baby?.name, Modifier.windowInsetsPadding(androidx.compose.foundation.layout.WindowInsets.Companion.safeDrawing))
+            return@BebekTheme
+        }
+
+        if (onboardingDone == false) {
+            OnboardingScreen(repo) {
+                onboardingDone = true
+                appScope.launch { repo.setSetting("onboarding_completed", "true") }
+            }
+            return@BebekTheme
+        }
+
+        if (baby == null) {
+            // İlk açılış: bebek profili oluşturulmadan diğer ekranların anlamı yok
+            Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).windowInsetsPadding(androidx.compose.foundation.layout.WindowInsets.Companion.safeDrawing).dismissKeyboardOnTap()) { ProfileScreen(repo = repo, baby = null) }
+            return@BebekTheme
+        }
+        com.berkeozkul.babylog.ui.HideKeyboardOn(overlay, tab)
+        Scaffold(
+            modifier = Modifier.dismissKeyboardOnTap(),
+            containerColor = MaterialTheme.colorScheme.background,
+            bottomBar = {
+                BabyLogBottomNavigation(
+                    selected = if (overlay == Overlay.NONE) tab else null,
+                    onSelect = {
+                        overlay = Overlay.NONE
+                        tab = it
+                    },
+                )
+            }
+        ) { padding ->
+            Column(Modifier.padding(padding).fillMaxSize()) {
+            if (syncError) OfflineStatusBanner(onRetry = { syncError = false })
+            val mod = Modifier.weight(1f)
+            when (overlay) {
+                Overlay.PROFILE -> BabyProfilesScreen(repo, photoPicker, mod, onBack = { overlay = Overlay.NONE })
+
+                Overlay.ASSISTANT -> AssistantScreen(repo, baby!!, mod, onBack = { overlay = Overlay.NONE })
+
+                Overlay.MEMORIES -> MemoriesScreen(repo, photoPicker, mod, onBack = { overlay = Overlay.NONE }, birthDate = baby?.birthDate, babyName = baby?.name.orEmpty(), backupIo = backupIo)
+
+                Overlay.SOUNDS -> SoundsScreen(noisePlayer, mod, onBack = { overlay = Overlay.NONE })
+
+                Overlay.FAMILY_SYNC -> FamilySyncScreen(repo, backupIo, mod, onBack = { overlay = Overlay.NONE })
+
+                Overlay.NOTIFICATIONS -> NotificationSettingsScreen(repo, notifier, mod, onBack = { notificationRevision++; overlay = Overlay.NONE }, onWakeWindow = { overlay = Overlay.WAKE_WINDOW })
+
+                Overlay.HOME_SETTINGS -> HomeSettingsScreen(repo, mod, onBack = { overlay = Overlay.NONE }, themeMode = themeMode, onThemeChange = { mode ->
+                    themeMode = mode
+                    appScope.launch { repo.setSetting("appearance_dark", when (mode) { "dark" -> "true"; "system" -> "system"; else -> "false" }) }
+                })
+
+                Overlay.BABY_PROFILES -> BabyProfilesScreen(repo, photoPicker, mod, onBack = { overlay = Overlay.NONE })
+
+                Overlay.DATA_AND_BACKUP -> DataAndBackupScreen(repo, backupIo, mod, onBack = { overlay = Overlay.NONE })
+
+                Overlay.PRIVACY -> PrivacyInfoScreen(repo, mod, onBack = { overlay = Overlay.NONE }, onExport = { overlay = Overlay.DATA_AND_BACKUP }, onWiped = { overlay = Overlay.NONE; onboardingDone = false })
+
+                Overlay.HELP -> HelpScreen(mod, onBack = { overlay = Overlay.NONE })
+                Overlay.SHIFT -> com.berkeozkul.babylog.ui.ShiftPlanPage(repo, baby?.name.orEmpty(), onBack = { overlay = Overlay.NONE }, onInvite = { overlay = Overlay.FAMILY_SYNC }, modifier = mod)
+                Overlay.VOICE -> com.berkeozkul.babylog.ui.VoiceSettingsPage(repo, baby?.name.orEmpty(), onBack = { overlay = Overlay.NONE }, modifier = mod)
+                Overlay.WAKE_WINDOW -> WakeWindowSettingsScreen(repo, notifier, mod, onBack = { overlay = Overlay.NOTIFICATIONS })
+
+                Overlay.NONE -> when (tab) {
+                    Tab.TODAY -> TodayAdaptiveScreen(
+                        repo, baby!!, notifier, mod,
+                        darkMode = darkMode,
+                        onOpenProfile = { overlay = Overlay.PROFILE },
+                        onOpenAssistant = { overlay = Overlay.ASSISTANT },
+                        onOpenMemories = { overlay = Overlay.MEMORIES },
+                        onOpenSounds = { overlay = Overlay.SOUNDS },
+                        onOpenShift = { overlay = Overlay.SHIFT },
+                    )
+                    Tab.HEALTH -> HealthScreen(repo, baby!!, backupIo, mod, notifier, photoPicker)
+                    Tab.MOM -> MomRedesignScreen(repo, baby!!, mod, notifier)
+                    Tab.GROWTH -> GrowthRedesignScreen(repo, baby!!, mod)
+                    Tab.MORE -> MoreScreen(
+                        modifier = mod,
+                        onMemories = { overlay = Overlay.MEMORIES },
+                        onSounds = { overlay = Overlay.SOUNDS },
+                        onAssistant = { overlay = Overlay.ASSISTANT },
+                        onFamilySync = { overlay = Overlay.FAMILY_SYNC },
+                        onDataAndBackup = { overlay = Overlay.DATA_AND_BACKUP },
+                        onPrivacy = { overlay = Overlay.PRIVACY },
+                        onHelp = { overlay = Overlay.HELP },
+                        onNotifications = { overlay = Overlay.NOTIFICATIONS },
+                        onHomeSettings = { overlay = Overlay.HOME_SETTINGS },
+                        onBabyProfiles = { overlay = Overlay.BABY_PROFILES },
+                        onShift = { overlay = Overlay.SHIFT },
+                        onVoice = { overlay = Overlay.VOICE },
+                        darkMode = darkMode,
+                        onDarkModeChange = { enabled ->
+                            themeMode = if (enabled) "dark" else "light"
+                            appScope.launch { repo.setSetting("appearance_dark", enabled.toString()) }
+                        },
+                    )
+                }
+            }
+            }
+        }
+    }
+  }
+    }
+
+@Composable
+private fun OverlayPage(
+    modifier: Modifier,
+    onBack: () -> Unit,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    Column(modifier) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
+            TextButton(onClick = onBack) { Text("← Geri", fontWeight = FontWeight.Bold) }
+        }
+        content()
+    }
+}
+
+@Composable
+private fun BabyLogBottomNavigation(selected: Tab?, onSelect: (Tab) -> Unit) {
+    val colors = com.berkeozkul.babylog.ui.LocalBebekColors.current
+    val dark = colors == com.berkeozkul.babylog.ui.BebekDarkColors
+    Column(Modifier.fillMaxWidth().background(colors.background).navigationBarsPadding()) {
+        Spacer(Modifier.fillMaxWidth().height(1.dp).background(colors.border))
+        Row(Modifier.fillMaxWidth().height(58.dp).padding(horizontal = 4.dp)) {
+            Tab.entries.forEach { item ->
+                val isSelected = selected == item
+                val color = when {
+                    !isSelected -> colors.textMuted
+                    dark -> colors.textStrong
+                    else -> com.berkeozkul.babylog.ui.BebekPrimitives.Teal700
+                }
+                val icon = when (item) {
+                    Tab.TODAY -> com.berkeozkul.babylog.ui.BebekIcons.Today
+                    Tab.HEALTH -> com.berkeozkul.babylog.ui.BebekIcons.Health
+                    Tab.MOM -> com.berkeozkul.babylog.ui.BebekIcons.Mom
+                    Tab.GROWTH -> com.berkeozkul.babylog.ui.BebekIcons.Growth
+                    Tab.MORE -> com.berkeozkul.babylog.ui.BebekIcons.More
+                }
+                Box(
+                    Modifier
+                        .weight(1f)
+                        .fillMaxSize()
+                        .semantics { this.selected = isSelected }
+                        .clickable(role = Role.Tab) { onSelect(item) },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (isSelected) {
+                        Spacer(
+                            Modifier
+                                .align(Alignment.TopCenter)
+                                .width(32.dp)
+                                .height(3.dp)
+                                .clip(RoundedCornerShape(bottomStart = 3.dp, bottomEnd = 3.dp))
+                                .background(colors.action)
+                        )
+                    }
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        com.berkeozkul.babylog.ui.BebekIcon(
+                            icon,
+                            size = 24.dp,
+                            tint = color,
+                            strokeWidth = if (isSelected) 2.25f else 1.5f,
+                        )
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            item.title,
+                            color = color,
+                            fontSize = 12.sp,
+                            lineHeight = 14.sp,
+                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}

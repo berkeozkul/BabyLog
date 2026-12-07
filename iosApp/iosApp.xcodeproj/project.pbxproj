@@ -48,7 +48,7 @@
 		A20000010000000000000015 /* BackupFamilyScreens.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BackupFamilyScreens.swift; sourceTree = "<group>"; };
 		A20000010000000000000016 /* BabyLogStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BabyLogStore.swift; sourceTree = "<group>"; };
 		A20000010000000000000003 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
-		A20000010000000000000004 /* BebekTakip.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = BebekTakip.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		A20000010000000000000004 /* BabyLog.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = BabyLog.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		A20000010000000000000005 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		B20000010000000000000001 /* BabyLogWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BabyLogWidget.swift; sourceTree = "<group>"; };
 		B20000010000000000000002 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
@@ -104,7 +104,7 @@
 		A40000010000000000000003 /* Products */ = {
 			isa = PBXGroup;
 			children = (
-				A20000010000000000000004 /* BebekTakip.app */,
+				A20000010000000000000004 /* BabyLog.app */,
 				B20000010000000000000004 /* BabyLogWidget.appex */,
 			);
 			name = Products;
@@ -129,7 +129,7 @@
 			dependencies = (B70000010000000000000001 /* PBXTargetDependency */, );
 			name = iosApp;
 			productName = iosApp;
-			productReference = A20000010000000000000004 /* BebekTakip.app */;
+			productReference = A20000010000000000000004 /* BabyLog.app */;
 			productType = "com.apple.product-type.application";
 		};
 		B50000010000000000000001 /* BabyLogWidget */ = {isa = PBXNativeTarget; buildConfigurationList = B80000010000000000000001 /* Build configuration list for PBXNativeTarget "BabyLogWidget" */; buildPhases = (B60000010000000000000001 /* Sources */, B30000010000000000000001 /* Frameworks */, B60000010000000000000002 /* Resources */, ); buildRules = (); dependencies = (); name = BabyLogWidget; productName = BabyLogWidget; productReference = B20000010000000000000004 /* BabyLogWidget.appex */; productType = "com.apple.product-type.app-extension"; };
@@ -362,7 +362,7 @@
 					ComposeApp,
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = com.berkeozkul.babylog;
-				PRODUCT_NAME = BebekTakip;
+				PRODUCT_NAME = BabyLog;
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = "1,2";
@@ -393,7 +393,7 @@
 					ComposeApp,
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = com.berkeozkul.babylog;
-				PRODUCT_NAME = BebekTakip;
+				PRODUCT_NAME = BabyLog;
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = "1,2";

@@ -66,11 +66,11 @@ kotlin {
 }
 
 android {
-    namespace = "com.bebektakip.app"
+    namespace = "com.berkeozkul.babylog"
     compileSdk = libs.versions.android.compileSdk.get().toInt()
 
     defaultConfig {
-        applicationId = "com.bebektakip.app"
+        applicationId = "com.berkeozkul.babylog"
         minSdk = libs.versions.android.minSdk.get().toInt()
         targetSdk = libs.versions.android.targetSdk.get().toInt()
         versionCode = 1
@@ -90,7 +90,7 @@ android {
 sqldelight {
     databases {
         create("BebekDb") {
-            packageName.set("com.bebektakip.app.db")
+            packageName.set("com.berkeozkul.babylog.db")
         }
     }
 }
