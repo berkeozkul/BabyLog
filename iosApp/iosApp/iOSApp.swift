@@ -169,6 +169,47 @@ struct VoiceFeedIntent: AppIntent {
     func perform() async throws -> some IntentResult { await runVoice("voice_feed_\(ml)"); return .result() }
 }
 
+/// Serbest cümle: "bebeğin bezini kaydet", "kaka yaptı", "120 ml mama"… Uygulama içindeki ayrıştırıcı anlamlandırır.
+/// Kısayollar uygulamasında kendi cümlenizle (BabyLog demeden) bir kısayol oluşturup bu eylemi bağlayabilirsiniz.
+@available(iOS 16.0, *)
+struct VoiceTextIntent: AppIntent {
+    static var title: LocalizedStringResource = "BabyLog'a kaydet"
+    static var description = IntentDescription("Söylediğiniz cümleyi kayda çevirir: çiş, kaka, mama, emzirme, uyku, ateş, ilaç, not…")
+    static var openAppWhenRun: Bool = true
+    @Parameter(title: "Ne oldu?", requestValueDialog: "Ne kaydedeyim?")
+    var text: String
+    func perform() async throws -> some IntentResult { await runVoice("voice_text:\(text)"); return .result() }
+}
+
+/// Uygulamayı açıp mikrofonu başlatır.
+@available(iOS 16.0, *)
+struct VoiceListenIntent: AppIntent {
+    static var title: LocalizedStringResource = "BabyLog dinlesin"
+    static var openAppWhenRun: Bool = true
+    func perform() async throws -> some IntentResult { await runVoice("listen"); return .result() }
+}
+
+@available(iOS 16.0, *)
+struct VoicePeeIntent: AppIntent {
+    static var title: LocalizedStringResource = "Çiş yaptı"
+    static var openAppWhenRun: Bool = true
+    func perform() async throws -> some IntentResult { await runVoice("voice_pee"); return .result() }
+}
+
+@available(iOS 16.0, *)
+struct VoicePoopIntent: AppIntent {
+    static var title: LocalizedStringResource = "Kaka yaptı"
+    static var openAppWhenRun: Bool = true
+    func perform() async throws -> some IntentResult { await runVoice("voice_poop"); return .result() }
+}
+
+@available(iOS 16.0, *)
+struct VoiceNurseRightIntent: AppIntent {
+    static var title: LocalizedStringResource = "Sağ emzirme başladı"
+    static var openAppWhenRun: Bool = true
+    func perform() async throws -> some IntentResult { await runVoice("voice_nurse_right"); return .result() }
+}
+
 @available(iOS 16.0, *)
 struct BebekShortcuts: AppShortcutsProvider {
     static var appShortcuts: [AppShortcut] {
@@ -176,8 +217,10 @@ struct BebekShortcuts: AppShortcutsProvider {
         AppShortcut(intent: VoiceNurseEndIntent(), phrases: ["\(.applicationName)'te emzirme bitti", "\(.applicationName) emzirme bitti"])
         AppShortcut(intent: VoiceSleepIntent(), phrases: ["\(.applicationName)'te bebek uyudu", "\(.applicationName) uyudu"])
         AppShortcut(intent: VoiceWakeIntent(), phrases: ["\(.applicationName)'te uyandı", "\(.applicationName) uyandı"])
-        AppShortcut(intent: VoiceDiaperWetIntent(), phrases: ["\(.applicationName)'te bez değişti ıslak", "\(.applicationName) ıslak bez"])
-        AppShortcut(intent: VoiceDiaperDirtyIntent(), phrases: ["\(.applicationName)'te bez değişti kakalı", "\(.applicationName) kakalı bez"])
+        AppShortcut(intent: VoiceListenIntent(), phrases: ["\(.applicationName) dinle", "\(.applicationName)'e kaydet", "\(.applicationName) kaydet"])
+        AppShortcut(intent: VoicePeeIntent(), phrases: ["\(.applicationName)'te çiş", "\(.applicationName) çiş yaptı", "\(.applicationName) bez değişti ıslak"])
+        AppShortcut(intent: VoicePoopIntent(), phrases: ["\(.applicationName)'te kaka", "\(.applicationName) kaka yaptı", "\(.applicationName) bez değişti kakalı"])
+        AppShortcut(intent: VoiceNurseRightIntent(), phrases: ["\(.applicationName)'te sağ emzirme başladı", "\(.applicationName) sağ emzirme"])
         AppShortcut(intent: VoiceFeedIntent(), phrases: ["\(.applicationName)'te mama", "\(.applicationName) mama verdim"])
     }
 }

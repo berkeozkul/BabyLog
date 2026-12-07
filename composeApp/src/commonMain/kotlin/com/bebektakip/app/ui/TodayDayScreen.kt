@@ -74,6 +74,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.bebektakip.app.data.Repository
+import com.bebektakip.app.voice.rememberSpeechInput
 import com.bebektakip.app.db.Baby
 import com.bebektakip.app.db.Event
 import com.bebektakip.app.model.wakeWindowForAge
@@ -138,7 +139,7 @@ private val DayHealth: Color
     @Composable @ReadOnlyComposable get() = LocalBebekColors.current.health
 
 private const val DAY_NURSING_KEY = "nursing_active"
-private val DAY_EVENT_TYPES = setOf("WAKE", "SLEEP", "NURSE", "FEED", "FOOD", "DIAPER", "TEMP", "PUMP")
+private val DAY_EVENT_TYPES = setOf("WAKE", "SLEEP", "NURSE", "FEED", "FOOD", "DIAPER", "TEMP", "PUMP", "MED", "SYMPTOM", "NOTE", "GROWTH", "MEMORY")
 private val DAY_MONTHS = listOf("Oca", "Şub", "Mar", "Nis", "May", "Haz", "Tem", "Ağu", "Eyl", "Eki", "Kas", "Ara")
 
 private fun dayTime(at: String): String = runCatching {
@@ -417,10 +418,21 @@ fun TodayDayScreen(
         val added = repo.lastEventOfType(type)
         showVoice(VoiceToast(label, " · ${sheetTime(Repository.now())}", "Geri al") { scope.launch { added?.let { repo.deleteEvent(it.id) }; voiceToast = null } })
     }
+    val speech = rememberSpeechInput { text ->
+        if (text != null) DeepLinks.pending = "voice_text:$text"
+        else showVoice(VoiceToast("", "Ses anlaşılamadı · mikrofon/konuşma izni açık mı?", "Tamam") { voiceToast = null })
+    }
     val pendingLink = DeepLinks.pending
     LaunchedEffect(pendingLink) {
-        val action = pendingLink ?: return@LaunchedEffect
+        val link = pendingLink ?: return@LaunchedEffect
         DeepLinks.pending = null
+        val action = if (link.startsWith("voice_text:")) {
+            val said = link.removePrefix("voice_text:")
+            parseVoiceCommand(said) ?: run {
+                showVoice(VoiceToast("", "“$said” anlaşılamadı · örn. “kaka yaptı”, “120 ml mama”", "Tamam") { voiceToast = null })
+                return@LaunchedEffect
+            }
+        } else link
         when (action) {
             "sleep" -> if (sleepingEvent == null) { repo.addEvent("SLEEP", null); notifier.cancel(NotifyIds.SLEEP_WINDOW) }
             "wake" -> endSleep()
@@ -430,6 +442,7 @@ fun TodayDayScreen(
             "nurse_left" -> switchNursingSide("Sol")
             "nurse_right" -> switchNursingSide("Sağ")
             "handover" -> if (shiftPlan != null) handover = true
+            "listen" -> speech.start()
             "voice_nurse_left", "voice_nurse_right" -> {
                 val side = if (action.endsWith("left")) "Sol" else "Sağ"
                 if (nursing != null) showVoice(VoiceToast("", "Emzirme zaten sürüyor · “Emzirme bitti” mi demek istediniz?", "Bitir") { endNursing(); voiceToast = null })
@@ -446,10 +459,19 @@ fun TodayDayScreen(
                 else { addAndConfirm("SLEEP", null, "Uyku başladı"); notifier.cancel(NotifyIds.SLEEP_WINDOW) }
             "voice_wake" -> if (sleepingEvent == null) showVoice(VoiceToast("", "${baby.name} zaten uyanık · “Bebek uyudu” mu demek istediniz?", "Uyudu") { scope.launch { repo.addEvent("SLEEP", null) }; voiceToast = null })
                 else { endSleep(); showVoice(VoiceToast("Uyandı", " · ${sheetTime(Repository.now())}", "Tamam") { voiceToast = null }) }
-            "voice_diaper_wet" -> addAndConfirm("DIAPER", "Islak", "Bez · ıslak")
-            "voice_diaper_dirty" -> addAndConfirm("DIAPER", "Kirli", "Bez · kakalı")
+            "voice_diaper_wet", "voice_pee" -> addAndConfirm("DIAPER", "Çiş", "Bez · çiş")
+            "voice_diaper_dirty", "voice_poop" -> addAndConfirm("DIAPER", "Kaka", "Bez · kaka")
+            "voice_diaper_both" -> addAndConfirm("DIAPER", "Çiş + kaka", "Bez · çiş + kaka")
+            "voice_diaper_dry" -> addAndConfirm("DIAPER", "Kuru", "Bez · kuru")
             "voice_feed" -> showVoice(VoiceToast("", "Mama miktarı anlaşılamadı · uygulamada tamamlayın", "Aç") { dialogFor = "FEED"; voiceToast = null })
-            else -> if (action.startsWith("voice_feed_")) {
+            else -> if (action.startsWith("voice_temp_")) {
+                val d = action.removePrefix("voice_temp_").toDoubleOrNull()
+                if (d == null) dialogFor = "TEMP"
+                else {
+                    val txt = ((d * 10).toInt() / 10.0).toString().replace('.', ',')
+                    addAndConfirm("TEMP", "$txt °C", "Ateş $txt °C")
+                }
+            } else if (action.startsWith("voice_feed_")) {
                 val ml = action.removePrefix("voice_feed_").toIntOrNull()
                 if (ml == null || ml <= 0) showVoice(VoiceToast("", "Mama miktarı anlaşılamadı · uygulamada tamamlayın", "Aç") { dialogFor = "FEED"; voiceToast = null })
                 else addAndConfirm("FEED", "$ml ml", "Mama $ml ml")
@@ -495,7 +517,7 @@ fun TodayDayScreen(
             Modifier.fillMaxSize(),
             contentPadding = PaddingValues(bottom = if (selectedAnalysis) 16.dp else 88.dp),
         ) {
-            item { DayTopBar(repo, baby, today) { switchingBaby = true } }
+            item { DayTopBar(repo, baby, today, onMic = { speech.start() }) { switchingBaby = true } }
             item {
                 WeekStrip(repo, today, viewDay ?: today, events.size, onPick = { d -> viewDay = if (d == today) null else d }, onCalendar = { showHistory = true })
             }
@@ -677,6 +699,30 @@ fun TodayDayScreen(
         if (handover) shiftPlan?.let { p ->
             HandoverSheet(repo, p, handoverEvents) { handover = false }
         }
+        if (speech.listening) {
+            Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.45f)).clickable { speech.stop() })
+            Column(
+                Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+                    .clip(RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp)).background(DaySurface)
+                    .padding(horizontal = 24.dp, vertical = 28.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Box(Modifier.size(64.dp).clip(CircleShape).background(DayInk), contentAlignment = Alignment.Center) {
+                    androidx.compose.material3.Icon(LineIcons.Mic, null, tint = DaySurface, modifier = Modifier.size(28.dp))
+                }
+                Text("Dinliyorum…", fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = DayInk, modifier = Modifier.padding(top = 16.dp))
+                Text(
+                    speech.partial.ifBlank { "Örn. “kaka yaptı”, “120 ml mama”, “sol emzirme”, “uyudu”, “ateş 38,2”" },
+                    fontSize = 15.sp, lineHeight = 21.sp, color = DayMuted, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                    modifier = Modifier.padding(top = 8.dp),
+                )
+                Text(
+                    "Bitti", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = DayInk,
+                    modifier = Modifier.padding(top = 20.dp).clip(RoundedCornerShape(10.dp)).border(1.dp, DayOutline, RoundedCornerShape(10.dp))
+                        .clickable { speech.stop() }.padding(horizontal = 32.dp, vertical = 12.dp),
+                )
+            }
+        }
         voiceToast?.let { t ->
             Row(
                 Modifier.align(Alignment.BottomCenter).padding(horizontal = 20.dp, vertical = 96.dp)
@@ -783,7 +829,7 @@ private fun dayTimeFromDate(dateTime: LocalDateTime): String =
     "${dateTime.hour.toString().padStart(2, '0')}:${dateTime.minute.toString().padStart(2, '0')}"
 
 @Composable
-private fun DayTopBar(repo: Repository, baby: Baby, today: LocalDate, onOpenProfile: () -> Unit) {
+private fun DayTopBar(repo: Repository, baby: Baby, today: LocalDate, onMic: () -> Unit, onOpenProfile: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().border(0.5.dp, DayOutline).padding(horizontal = 20.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -805,6 +851,11 @@ private fun DayTopBar(repo: Repository, baby: Baby, today: LocalDate, onOpenProf
         Icon(LineIcons.Check, contentDescription = null, tint = DaySuccess, modifier = Modifier.size(14.dp))
         Spacer(Modifier.width(4.dp))
         Text("Eşitlendi", fontSize = 12.sp, fontWeight = FontWeight.Medium, color = DaySuccess)
+        Spacer(Modifier.width(12.dp))
+        Box(
+            Modifier.size(36.dp).clip(CircleShape).border(1.dp, DayOutline, CircleShape).clickable(onClick = onMic),
+            contentAlignment = Alignment.Center,
+        ) { Icon(LineIcons.Mic, contentDescription = "Sesle kayıt", tint = DayInk, modifier = Modifier.size(18.dp)) }
     }
 }
 
@@ -1006,13 +1057,13 @@ private fun DayMetrics(events: List<Event>, sleepingEvent: Event?, now: LocalDat
         Regex("(\\d+)\\s*ml", RegexOption.IGNORE_CASE).find(it.detail.orEmpty())?.groupValues?.get(1)?.toIntOrNull() ?: 0
     }
     val diaperCount = events.count { it.type == "DIAPER" }
-    val wet = events.count { it.type == "DIAPER" && (it.detail?.contains("Islak", true) == true || it.detail?.contains("Karışık", true) == true) }
+    val wet = events.count { it.type == "DIAPER" && it.detail?.let { d -> listOf("Islak", "Çiş", "Karışık").any { k -> d.contains(k, true) } } == true }
     val dirty = events.count { it.type == "DIAPER" && (it.detail?.contains("Kaka", true) == true || it.detail?.contains("Kirli", true) == true || it.detail?.contains("Karışık", true) == true) }
 
     Row(Modifier.padding(horizontal = 20.dp).fillMaxWidth().border(top = 1.dp, bottom = 1.dp, color = DayOutline)) {
         DayMetric("UYKU", if (sleepMinutes > 0) compactMinutes(sleepMinutes) else "—", "bugünkü toplam", LineIcons.Sleep, DaySleep, Modifier.weight(1f))
         DayMetric("BESLENME", "$feedCount kez", "$nurseCount emzirme${if (ml > 0) " · $ml ml" else ""}", LineIcons.Nurse, DayNurse, Modifier.weight(1f).border(start = 1.dp, end = 1.dp, color = DayOutline))
-        DayMetric("BEZ", "$diaperCount", "$wet ıslak · $dirty kirli", LineIcons.Diaper, DayDiaper, Modifier.weight(1f))
+        DayMetric("BEZ", "$diaperCount", "$wet çiş · $dirty kaka", LineIcons.Diaper, DayDiaper, Modifier.weight(1f))
     }
 }
 

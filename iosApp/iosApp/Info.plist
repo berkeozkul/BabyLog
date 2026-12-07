@@ -24,6 +24,10 @@
 	<true/>
 	<key>NSCameraUsageDescription</key>
 	<string>Bebeğinizin anılarına fotoğraf eklemek için kamera kullanılır.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Sesle kayıt eklemek için (örn. “kaka yaptı”, “120 ml mama”) mikrofon kullanılır.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>Söylediklerinizi kayda çevirmek için konuşma tanıma kullanılır.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
 	<string>Anı fotoğraflarını galerinize kaydetmek için kullanılır.</string>
 	<key>NSPhotoLibraryUsageDescription</key>

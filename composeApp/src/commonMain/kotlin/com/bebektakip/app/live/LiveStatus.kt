@@ -35,6 +35,7 @@ object DeepLinks {
 
     /** Accepts "babylog://add/sleep" style URLs or a bare action. */
     fun handle(urlOrAction: String) {
+        if (urlOrAction.startsWith("voice_text:")) { pending = urlOrAction; return }
         pending = urlOrAction.substringAfterLast('/').substringBefore('?').lowercase().ifBlank { null }
     }
 }

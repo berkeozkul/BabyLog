@@ -402,12 +402,13 @@ fun EventBottomSheet(
     var note by remember { mutableStateOf("") }
     when (type) {
         "DIAPER" -> {
-            var kind by remember { mutableStateOf<String?>("İkisi") }
+            var kind by remember { mutableStateOf<String?>("Çiş") }
             var texture by remember { mutableStateOf<String?>(null) }
             var color by remember { mutableStateOf<String?>(null) }
             DesignSheet("Bez", onDismiss) {
                 FieldLabel("Ne vardı?")
-                ChoiceRow(listOf("Islak", "Kirli", "İkisi", "Kuru"), kind) { kind = it }
+                ChoiceRow(listOf("Çiş", "Kaka", "Çiş + kaka", "Kuru"), kind) { kind = it }
+                if (kind == "Kaka" || kind == "Çiş + kaka") {
                 FieldLabel("Kıvam (isteğe bağlı)")
                 ChoiceRow(listOf("Sıvı", "Yumuşak", "Normal", "Sert"), texture) { texture = if (texture == it) null else it }
                 FieldLabel("Renk (isteğe bağlı)")
@@ -430,12 +431,13 @@ fun EventBottomSheet(
                         }
                     }
                 }
+                }
                 FieldLabel("Saat")
                 NowTimeField()
                 NoteBox("Beyaz, kırmızı veya siyah dışkı fark ederseniz doktorunuza danışın.", warning = true)
                 PrimaryAction("Kaydet") {
-                    val label = when (kind) { "Islak" -> "Islak"; "Kirli" -> "Kirli"; "İkisi" -> "Islak + kirli"; "Kuru" -> "Kuru"; else -> null }
-                    onSave(listOfNotNull(label, texture, color).joinToString(" · ").ifBlank { null })
+                    val poop = kind == "Kaka" || kind == "Çiş + kaka"
+                    onSave(listOfNotNull(kind, texture?.takeIf { poop }, color?.takeIf { poop }).joinToString(" · ").ifBlank { null })
                 }
             }
         }

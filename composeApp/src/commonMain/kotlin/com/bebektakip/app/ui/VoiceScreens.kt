@@ -38,8 +38,8 @@ internal val VOICE_COMMANDS = listOf(
     Triple("voice_nurse_end", "Emzirme bitti", "nurse"),
     Triple("voice_sleep", "Bebek uyudu", "sleep"),
     Triple("voice_wake", "Uyandı", "sun"),
-    Triple("voice_diaper_wet", "Bez değişti ıslak", "diaper"),
-    Triple("voice_diaper_dirty", "Bez değişti kakalı", "diaper"),
+    Triple("voice_pee", "Çiş yaptı", "diaper"),
+    Triple("voice_poop", "Kaka yaptı", "diaper"),
     Triple("voice_feed", "Mama 120 ml", "feed"),
 )
 
@@ -60,7 +60,10 @@ internal fun VoiceSettingsPage(repo: Repository, babyName: String, onBack: () ->
                 } else {
                     append("Uygulama simgesine basılı tutun ya da kısayolu ana ekrana sürükleyin; tek dokunuşla kayıt eklenir. ")
                 }
-                append("Kayıt şu an seçili bebeğe ($babyName) eklenir.")
+                append("Kayıt şu an seçili bebeğe ($babyName) eklenir.\n\n")
+                withStyle(SpanStyle(color = c.textStrong, fontWeight = FontWeight.Bold)) { append("Uygulama adını söylemeden: ") }
+                append("Bugün ekranındaki mikrofona dokunup serbestçe konuşun — “bebeğin bezini kaydet”, “kaka yaptı”, “120 ml mama”, “sağ emzirme”, “uyudu”, “ateş 38,2”, “ilaç verdim”. ")
+                if (IS_IOS) append("Siri için Kısayollar uygulamasında kendi cümlenizle bir kısayol oluşturup “BabyLog'a kaydet” eylemini ekleyebilirsiniz; Apple yerleşik Siri cümlelerinde uygulama adını şart koşuyor.")
             },
             fontSize = 15.sp, lineHeight = 22.sp, color = c.textMuted, modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp),
         )
