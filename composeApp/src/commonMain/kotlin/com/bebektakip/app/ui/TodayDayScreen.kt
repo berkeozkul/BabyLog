@@ -659,8 +659,11 @@ fun TodayDayScreen(
                 types = quickBarTypes,
                 modifier = Modifier.align(Alignment.BottomCenter),
                 onAction = { type ->
-                    if (viewDay != null && type != "MORE" && type != "ALL") { pastType = type; addToPast = true; return@DayQuickDock }
+                    if (type == "VOICE") { speech.start(); return@DayQuickDock }
+                    if (viewDay != null && type != "MORE" && type != "ALL") { pastType = if (type == "PEE" || type == "POOP") "DIAPER" else type; addToPast = true; return@DayQuickDock }
                     when {
+                        type == "PEE" -> scope.launch { addAndConfirm("DIAPER", "Çiş", "Bez · çiş") }
+                        type == "POOP" -> scope.launch { addAndConfirm("DIAPER", "Kaka", "Bez · kaka") }
                         type == "NURSE" && nursing != null -> endNursing()
                         type == "SLEEP" && sleepingEvent != null -> endSleep()
                         else -> dialogFor = type
@@ -1208,6 +1211,9 @@ private data class DayEventStyle(val label: String, val icon: ImageVector, val c
 
 @Composable
 private fun dayEventStyle(type: String): DayEventStyle = when (type) {
+    "PEE" -> DayEventStyle("Çiş", LineIcons.Water, DayDiaper)
+    "POOP" -> DayEventStyle("Kaka", LineIcons.Diaper, DayDiaper)
+    "VOICE" -> DayEventStyle("Sesle", LineIcons.Mic, DayInk)
     "SLEEP" -> DayEventStyle("Uyku", LineIcons.Sleep, DaySleep)
     "WAKE" -> DayEventStyle("Uyandı", LineIcons.Today, DaySleep)
     "NURSE" -> DayEventStyle("Emzirme", LineIcons.Nurse, DayNurse)

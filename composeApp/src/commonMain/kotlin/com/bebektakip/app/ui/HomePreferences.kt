@@ -31,6 +31,7 @@ suspend fun Repository.setHomeSections(sections: Set<HomeSection>) =
 val QUICK_BAR_OPTIONS = listOf(
     "NURSE" to "Emzirme", "FEED" to "Formül", "DIAPER" to "Bez", "FOOD" to "Ek gıda",
     "SLEEP" to "Uyudu", "WAKE" to "Uyandı", "PUMP" to "Sağım", "TEMP" to "Ateş", "MED" to "İlaç",
+    "PEE" to "Çiş", "POOP" to "Kaka", "VOICE" to "Sesle",
 )
 val DEFAULT_QUICK_BAR = listOf("NURSE", "FEED", "DIAPER", "FOOD")
 private const val QUICK_BAR_KEY = "home_quick_bar"

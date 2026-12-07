@@ -53,6 +53,7 @@ struct BabyLogWidgetView: View {
                     WidgetAction(title: "Beslenme", icon: "heart.fill", url: "babylog://add/nurse", ink: ink, fill: tile, line: line)
                     WidgetAction(title: "Bez", icon: "figure.child", url: "babylog://add/diaper", ink: ink, fill: tile, line: line)
                     WidgetAction(title: "Uyku", icon: "moon.fill", url: "babylog://add/sleep", ink: ink, fill: tile, line: line)
+                    WidgetAction(title: "Sesle", icon: "mic.fill", url: "babylog://add/listen", ink: ink, fill: tile, line: line)
                 }
             } else {
                 Link(destination: URL(string: "babylog://add/nurse")!) { Label("Kayıt ekle", systemImage: "plus.circle.fill").font(.caption.bold()).foregroundStyle(accent) }
