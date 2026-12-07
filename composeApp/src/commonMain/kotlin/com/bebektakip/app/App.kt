@@ -83,7 +83,6 @@ import com.bebektakip.app.ui.ProfileScreen
 import com.bebektakip.app.ui.PrivacyInfoScreen
 import com.bebektakip.app.ui.SoundsScreen
 import com.bebektakip.app.ui.StartupErrorState
-import com.bebektakip.app.ui.TodayScreen
 import com.bebektakip.app.ui.TodayAdaptiveScreen
 import com.bebektakip.app.sync.FamilySyncController
 import kotlinx.coroutines.delay
