@@ -116,6 +116,8 @@ fun MomRedesignScreen(repo: Repository, baby: Baby, modifier: Modifier = Modifie
     val bags by repo.milkBags().collectAsState(initial = emptyList())
     var lastEpds by remember { mutableStateOf<Event?>(null) }
     var lastPeriod by remember { mutableStateOf<Event?>(null) }
+    var lastRecovery by remember { mutableStateOf<Event?>(null) }
+    var recoverySheet by remember { mutableStateOf<String?>(null) }
     var weekMoods by remember { mutableStateOf<List<Event>>(emptyList()) }
     var showEpds by remember { mutableStateOf(false) }
     var page by remember { mutableStateOf<String?>(null) }
@@ -126,6 +128,7 @@ fun MomRedesignScreen(repo: Repository, baby: Baby, modifier: Modifier = Modifie
     LaunchedEffect(events) {
         lastEpds = repo.lastEventOfType("EPDS")
         lastPeriod = repo.lastEventOfType("PERIOD")
+        lastRecovery = repo.lastEventOfType("RECOVERY")
         weekMoods = repo.eventsSince(today.minus(6, DateTimeUnit.DAY).toString()).filter { it.type == "MOOD" }
     }
 
@@ -173,9 +176,13 @@ fun MomRedesignScreen(repo: Repository, baby: Baby, modifier: Modifier = Modifie
                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
             )
         }
-        item { MomRecoverySection(lastPeriod) { detail -> scope.launch { repo.addEvent("PERIOD", detail) } } }
+        item { MomRecoverySection(lastPeriod, lastRecovery, onNotes = { recoverySheet = "notes" }, onPeriod = { recoverySheet = "period" }) }
     }
 
+    when (recoverySheet) {
+        "notes" -> RecoveryNotesSheet(repo) { recoverySheet = null; scope.launch { lastRecovery = repo.lastEventOfType("RECOVERY") } }
+        "period" -> PeriodSheet(repo) { recoverySheet = null; scope.launch { lastPeriod = repo.lastEventOfType("PERIOD") } }
+    }
     if (showEpds) {
         EpdsSheet(
             onDismiss = { showEpds = false },
@@ -437,11 +444,11 @@ private fun MomMilkRow(bag: MilkBag, today: LocalDate, onRemove: () -> Unit) {
 }
 
 @Composable
-private fun MomRecoverySection(lastPeriod: Event?, onPeriod: (String) -> Unit) {
+private fun MomRecoverySection(lastPeriod: Event?, lastRecovery: Event?, onNotes: () -> Unit, onPeriod: () -> Unit) {
     Column(Modifier.padding(top = 24.dp)) {
         Text("İyileşme ve döngü", fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = MomInk, modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
-        MomRecoveryRow("Doğum sonrası iyileşme notları", "Not ekle") {}
-        MomRecoveryRow("Adet döngüsü", lastPeriod?.let { "Son: ${trShortDateTime(it.at.take(10))}" } ?: "Henüz kayıt yok") { onPeriod("Regl başladı") }
+        MomRecoveryRow("Doğum sonrası iyileşme notları", lastRecovery?.let { "Son: ${trShortDateTime(it.at.take(10))}" } ?: "Not ekle", onNotes)
+        MomRecoveryRow("Adet döngüsü", lastPeriod?.let { "Son: ${trShortDateTime(it.at.take(10))}" } ?: "Henüz kayıt yok", onPeriod)
     }
 }
 
