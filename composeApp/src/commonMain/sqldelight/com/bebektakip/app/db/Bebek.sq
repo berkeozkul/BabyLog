@@ -77,7 +77,8 @@ CREATE TABLE doctorItem (
   kind TEXT NOT NULL,
   text TEXT NOT NULL,
   date TEXT NOT NULL,
-  done INTEGER NOT NULL DEFAULT 0
+  done INTEGER NOT NULL DEFAULT 0,
+  meta TEXT
 );
 
 selectBaby:
@@ -195,7 +196,13 @@ allDoctorItems:
 SELECT * FROM doctorItem WHERE babyId = ? ORDER BY date DESC, id DESC;
 
 insertDoctorItem:
-INSERT INTO doctorItem(babyId, kind, text, date, done) VALUES (?, ?, ?, ?, 0);
+INSERT INTO doctorItem(babyId, kind, text, date, done, meta) VALUES (?, ?, ?, ?, 0, ?);
+
+updateDoctorItem:
+UPDATE doctorItem SET text = ?, date = ?, done = ?, meta = ? WHERE id = ?;
+
+lastInsertId:
+SELECT last_insert_rowid();
 
 setDoctorDone:
 UPDATE doctorItem SET done = ? WHERE id = ?;
@@ -264,4 +271,4 @@ insertMilkBagWithId:
 INSERT OR IGNORE INTO milkBag(id, ml, storedAt, location) VALUES (?, ?, ?, ?);
 
 insertDoctorItemWithId:
-INSERT OR IGNORE INTO doctorItem(id, babyId, kind, text, date, done) VALUES (?, ?, ?, ?, ?, ?);
+INSERT OR IGNORE INTO doctorItem(id, babyId, kind, text, date, done, meta) VALUES (?, ?, ?, ?, ?, ?, ?);

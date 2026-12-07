@@ -31,6 +31,7 @@ data class DoctorItemDto(
     val text: String,
     val date: String,
     val done: Long,
+    val meta: String? = null,
 )
 
 @Serializable

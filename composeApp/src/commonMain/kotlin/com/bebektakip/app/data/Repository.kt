@@ -173,10 +173,16 @@ class Repository(private val driverFactory: DriverFactory) {
     fun doctorItems(): Flow<List<DoctorItem>> =
         activeBabyId.flatMapLatest { q.allDoctorItems(it).asFlow().mapToList(Dispatchers.Default) }
 
-    suspend fun addDoctorItem(kind: String, text: String, date: String) =
+    suspend fun addDoctorItem(kind: String, text: String, date: String, meta: String? = null): Long =
         withContext(Dispatchers.Default) {
-            q.insertDoctorItem(activeBabyId.value, kind, text, date)
+            q.transactionWithResult {
+                q.insertDoctorItem(activeBabyId.value, kind, text, date, meta)
+                q.lastInsertId().executeAsOne()
+            }
         }
+
+    suspend fun updateDoctorItem(id: Long, text: String, date: String, done: Boolean, meta: String?) =
+        withContext(Dispatchers.Default) { q.updateDoctorItem(text, date, if (done) 1L else 0L, meta, id) }
 
     suspend fun setDoctorDone(id: Long, done: Boolean) = withContext(Dispatchers.Default) {
         q.setDoctorDone(if (done) 1L else 0L, id)
@@ -236,7 +242,7 @@ class Repository(private val driverFactory: DriverFactory) {
             milkBags = q.allMilkBags().executeAsList()
                 .map { MilkBagDto(it.id, it.ml, it.storedAt, it.location) },
             doctorItems = q.allDoctorRaw().executeAsList()
-                .map { DoctorItemDto(it.id, it.babyId, it.kind, it.text, it.date, it.done) },
+                .map { DoctorItemDto(it.id, it.babyId, it.kind, it.text, it.date, it.done, it.meta) },
         )
         Json { encodeDefaults = true }.encodeToString(BackupData.serializer(), data)
     }
@@ -270,7 +276,7 @@ class Repository(private val driverFactory: DriverFactory) {
                 data.dev.forEach { q.markDev(it.key, it.date, it.babyId.takeIf { id -> id != 0L } ?: fallbackBabyId) }
                 data.milkBags.forEach { q.insertMilkBagWithId(it.id, it.ml, it.storedAt, it.location) }
                 data.doctorItems.forEach {
-                    q.insertDoctorItemWithId(it.id, it.babyId.takeIf { id -> id != 0L } ?: fallbackBabyId, it.kind, it.text, it.date, it.done)
+                    q.insertDoctorItemWithId(it.id, it.babyId.takeIf { id -> id != 0L } ?: fallbackBabyId, it.kind, it.text, it.date, it.done, it.meta)
                 }
             }
             activeBabyId.value = q.getSetting("active_baby_id").executeAsOneOrNull()?.toLongOrNull()

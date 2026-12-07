@@ -1,0 +1,1 @@
+ALTER TABLE doctorItem ADD COLUMN meta TEXT;

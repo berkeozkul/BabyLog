@@ -100,7 +100,7 @@ fun HealthScreen(repo: Repository, baby: Baby, backupIo: BackupIo, modifier: Mod
     when (tab) {
         HealthTab.VACCINES -> { VaccineCalendarPage(repo, baby, back, modifier); return }
         HealthTab.ILLNESS -> { HealthRecordsPage(repo, back, modifier); return }
-        HealthTab.DOCTOR -> { DoctorPage(repo, back, modifier); return }
+        HealthTab.DOCTOR -> { DoctorPage(repo, baby, backupIo, back, modifier); return }
         HealthTab.TEETH -> { TeethPage(repo, baby, back, modifier); return }
         HealthTab.DEV -> { DevelopmentPage(repo, baby, back, modifier); return }
         HealthTab.REPORT -> { DoctorReportPage(repo, baby, backupIo, back, modifier); return }
