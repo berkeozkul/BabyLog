@@ -306,7 +306,7 @@ fun App(
                         onOpenSounds = { overlay = Overlay.SOUNDS },
                         onOpenShift = { overlay = Overlay.SHIFT },
                     )
-                    Tab.HEALTH -> HealthScreen(repo, baby!!, backupIo, mod, notifier)
+                    Tab.HEALTH -> HealthScreen(repo, baby!!, backupIo, mod, notifier, photoPicker)
                     Tab.MOM -> MomRedesignScreen(repo, baby!!, mod)
                     Tab.GROWTH -> GrowthRedesignScreen(repo, baby!!, mod)
                     Tab.MORE -> MoreScreen(

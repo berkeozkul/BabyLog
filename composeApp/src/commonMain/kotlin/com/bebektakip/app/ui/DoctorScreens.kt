@@ -87,6 +87,7 @@ internal data class DocMeta(
     val attach: String? = null,
     val answer: String? = null,
     val skipped: Boolean = false,
+    val photos: List<String> = emptyList(),
 )
 
 private val json = Json { ignoreUnknownKeys = true; encodeDefaults = false }
@@ -156,6 +157,7 @@ internal suspend fun addDoctorQuestion(repo: Repository, text: String, topic: St
 internal fun DoctorPage(
     repo: Repository, baby: Baby, backupIo: BackupIo, onBack: () -> Unit, modifier: Modifier = Modifier,
     notifier: com.bebektakip.app.notify.Notifier? = null, onReport: () -> Unit = {}, onVaccines: () -> Unit = {},
+    photoPicker: com.bebektakip.app.photo.PhotoPicker? = null,
 ) {
     val c = LocalBebekColors.current
     val scope = rememberCoroutineScope()
@@ -270,7 +272,7 @@ internal fun DoctorPage(
     }
 
     if (addQ != null || editQ != null) {
-        QuestionSheet(repo, editQ, addQ ?: "", upcoming, onDismiss = { addQ = null; editQ = null })
+        QuestionSheet(repo, editQ, addQ ?: "", upcoming, photoPicker, onDismiss = { addQ = null; editQ = null })
     }
     if (addAppt) AppointmentSheet(repo) { addAppt = false }
     // Yaklaşan randevular için bir gün önce 19:00'da ve randevudan 2 saat önce hatırlat.
@@ -314,6 +316,7 @@ private fun QuestionRow(q: DoctorItem, onClick: () -> Unit) {
             FlowRow(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 m.topic?.let { Tag(it) }
                 m.attach?.let { a -> Tag("📎 ${a.substringBefore(" — ")}") }
+                if (m.photos.isNotEmpty()) Tag("Fotoğraf · ${m.photos.size}")
             }
         }
     }
@@ -324,7 +327,8 @@ private fun QuestionRow(q: DoctorItem, onClick: () -> Unit) {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun QuestionSheet(repo: Repository, editing: DoctorItem?, initial: String, upcoming: List<DoctorItem>, onDismiss: () -> Unit) {
+private fun QuestionSheet(repo: Repository, editing: DoctorItem?, initial: String, upcoming: List<DoctorItem>, picker: com.bebektakip.app.photo.PhotoPicker?, onDismiss: () -> Unit) {
+    var photos by remember { mutableStateOf(editing?.m()?.photos ?: emptyList()) }
     val c = LocalBebekColors.current
     val scope = rememberCoroutineScope()
     val m0 = editing?.m() ?: DocMeta()
@@ -364,6 +368,19 @@ private fun QuestionSheet(repo: Repository, editing: DoctorItem?, initial: Strin
                 DesignSwitch(attachOn) { attachOn = it }
             }
         } else Text("Bu konu için son 7 günde kayıt yok.", fontSize = 14.sp, color = c.textMuted)
+        if (picker != null) {
+            Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                photos.forEach { p ->
+                    Box(Modifier.size(56.dp).clip(RoundedCornerShape(8.dp)).clickable { photos = photos - p }) {
+                        coil3.compose.AsyncImage("file://$p", null, contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.size(56.dp))
+                    }
+                }
+                if (photos.size < 4) PrepButton(LineIcons.Image, "Fotoğraf") {
+                    picker.pick(com.bebektakip.app.photo.PhotoSource.GALLERY) { path -> if (path != null) photos = photos + path }
+                }
+            }
+            if (photos.isNotEmpty()) Text("Kaldırmak için fotoğrafa dokunun", fontSize = 12.sp, color = c.textMuted, modifier = Modifier.padding(top = 4.dp))
+        }
         Row(Modifier.fillMaxWidth().padding(top = 16.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("Önemli olarak işaretle", fontSize = 16.sp, color = c.textStrong, modifier = Modifier.weight(1f))
             DesignSwitch(important) { important = it }
@@ -378,7 +395,7 @@ private fun QuestionSheet(repo: Repository, editing: DoctorItem?, initial: Strin
         }
         PrimaryAction(if (editing == null) "Ekle" else "Kaydet", enabled = text.isNotBlank(), modifier = Modifier.padding(top = 16.dp)) {
             val meta = m0.copy(topic = topic, important = important, apptId = upcoming.getOrNull(apptIdx)?.id,
-                attach = if (attachOn && ev != null) "${ev.first} — ${ev.second}" else null)
+                attach = if (attachOn && ev != null) "${ev.first} — ${ev.second}" else null, photos = photos)
             scope.launch {
                 if (editing == null) repo.addDoctorItem(QUESTION, text.trim(), Repository.today().toString(), meta.enc())
                 else save(repo, editing, meta, text = text.trim())
@@ -494,6 +511,12 @@ private fun ExamMode(repo: Repository, appt: DoctorItem, questions: List<DoctorI
                     Text("DOKTORA GÖSTER", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.4.sp, color = c.textMuted)
                     Text(a.substringBefore(" — "), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong, modifier = Modifier.padding(top = 6.dp))
                     Text(a.substringAfter(" — ", ""), fontSize = 15.sp, color = c.textStrong, modifier = Modifier.padding(top = 2.dp))
+                }
+            }
+            if (m.photos.isNotEmpty()) Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                m.photos.forEach { p ->
+                    coil3.compose.AsyncImage("file://$p", null, contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                        modifier = Modifier.weight(1f).height(140.dp).clip(RoundedCornerShape(10.dp)))
                 }
             }
             FieldLabel("Doktorun cevabı")
