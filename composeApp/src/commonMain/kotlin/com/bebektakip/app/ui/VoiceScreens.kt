@@ -1,6 +1,10 @@
 package com.bebektakip.app.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -68,6 +72,22 @@ internal fun VoiceSettingsPage(repo: Repository, babyName: String, onBack: () ->
             fontSize = 15.sp, lineHeight = 22.sp, color = c.textMuted, modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp),
         )
         SectionCaps("Hazır komutlar · ${added.size} / ${VOICE_COMMANDS.size} eklendi", top = 24)
+        if (added.size < VOICE_COMMANDS.size) Row(
+            Modifier.padding(horizontal = 20.dp, vertical = 8.dp).fillMaxWidth().heightIn(min = 48.dp)
+                .clip(RoundedCornerShape(10.dp)).background(c.textStrong)
+                .clickable {
+                    val all = VOICE_COMMANDS.map { it.first }.toSet()
+                    added = all
+                    scope.launch { repo.setSetting("voice_added", all.joinToString(",")) }
+                    if (IS_IOS) runCatching { uri.openUri("shortcuts://") }
+                },
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(LineIcons.Plus, null, tint = c.background, modifier = Modifier.size(16.dp))
+            Spacer(Modifier.width(6.dp))
+            Text(if (IS_IOS) "Tümünü Siri'ye ekle" else "Tümünü ekle", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = c.background)
+        }
         VOICE_COMMANDS.forEach { (id, phrase, icon) ->
             ListRow(
                 "“$phrase”", chevron = false,
