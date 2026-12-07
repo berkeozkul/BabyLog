@@ -307,7 +307,7 @@ fun App(
                         onOpenShift = { overlay = Overlay.SHIFT },
                     )
                     Tab.HEALTH -> HealthScreen(repo, baby!!, backupIo, mod, notifier, photoPicker)
-                    Tab.MOM -> MomRedesignScreen(repo, baby!!, mod)
+                    Tab.MOM -> MomRedesignScreen(repo, baby!!, mod, notifier)
                     Tab.GROWTH -> GrowthRedesignScreen(repo, baby!!, mod)
                     Tab.MORE -> MoreScreen(
                         modifier = mod,

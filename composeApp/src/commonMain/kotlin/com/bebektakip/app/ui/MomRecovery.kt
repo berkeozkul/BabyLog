@@ -25,6 +25,7 @@ import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.daysUntil
 import kotlinx.datetime.plus
+import kotlinx.datetime.toInstant
 
 private val TR_MONTHS_SHORT = listOf("Oca", "Şub", "Mar", "Nis", "May", "Haz", "Tem", "Ağu", "Eyl", "Eki", "Kas", "Ara")
 private fun shortDate(d: LocalDate) = "${d.dayOfMonth} ${TR_MONTHS_SHORT[d.monthNumber - 1]}"
@@ -64,7 +65,7 @@ internal fun RecoveryNotesSheet(repo: Repository, onDismiss: () -> Unit) {
 
 /** Adet döngüsü: başlangıç/bitiş kaydı (geçmiş tarih seçilebilir), ortalama döngü ve tahmini sonraki. */
 @Composable
-internal fun PeriodSheet(repo: Repository, onDismiss: () -> Unit) {
+internal fun PeriodSheet(repo: Repository, notifier: com.bebektakip.app.notify.Notifier? = null, onDismiss: () -> Unit) {
     val c = LocalBebekColors.current
     val scope = rememberCoroutineScope()
     val all by repo.eventsOfType("PERIOD", 40).collectAsState(initial = emptyList())
@@ -74,7 +75,23 @@ internal fun PeriodSheet(repo: Repository, onDismiss: () -> Unit) {
     val starts = all.filter { it.detail?.contains("başla", true) != false }.mapNotNull { dateOf(it.at) }.distinct().sortedDescending()
     val gaps = starts.zipWithNext { a, b -> b.daysUntil(a) }.filter { it in 15..60 }
     val avg = if (gaps.isNotEmpty()) gaps.sum() / gaps.size else null
+    var remind by remember { mutableStateOf(false) }
+    androidx.compose.runtime.LaunchedEffect(Unit) { remind = repo.getSetting("period_remind") == "1" }
+    // Tahmini başlangıçtan 2 gün önce 09:00'da hatırlat.
+    androidx.compose.runtime.LaunchedEffect(remind, starts.firstOrNull(), avg) {
+        val n = notifier ?: return@LaunchedEffect
+        val last = starts.firstOrNull()
+        if (!remind || last == null) { n.cancel("period_next"); return@LaunchedEffect }
+        val at = last.plus((avg ?: 28) - 2, DateTimeUnit.DAY)
+        val ms = LocalDateTime(at, kotlinx.datetime.LocalTime(9, 0)).toInstant(kotlinx.datetime.TimeZone.currentSystemDefault()).toEpochMilliseconds()
+        if (ms > kotlinx.datetime.Clock.System.now().toEpochMilliseconds())
+            n.schedule("period_next", "Adet döngüsü", "Tahmini başlangıç 2 gün sonra (${shortDate(at.plus(2, DateTimeUnit.DAY))})", ms)
+    }
     DesignSheet("Adet döngüsü", onDismiss) {
+        if (notifier != null && starts.isNotEmpty()) Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("2 gün önce hatırlat", fontSize = 16.sp, color = c.textStrong, modifier = Modifier.weight(1f))
+            DesignSwitch(remind) { remind = it; scope.launch { repo.setSetting("period_remind", if (it) "1" else "0") } }
+        }
         if (starts.isNotEmpty()) {
             val next = starts.first().plus(avg ?: 28, DateTimeUnit.DAY)
             NoteBox(

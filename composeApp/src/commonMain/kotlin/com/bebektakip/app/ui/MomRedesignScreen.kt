@@ -108,7 +108,7 @@ private val MOM_MOODS = listOf(
 )
 
 @Composable
-fun MomRedesignScreen(repo: Repository, baby: Baby, modifier: Modifier = Modifier) {
+fun MomRedesignScreen(repo: Repository, baby: Baby, modifier: Modifier = Modifier, notifier: com.bebektakip.app.notify.Notifier? = null) {
     val scope = rememberCoroutineScope()
     val today = Repository.today()
     val events by repo.eventsForDay(today).collectAsState(initial = emptyList())
@@ -181,7 +181,7 @@ fun MomRedesignScreen(repo: Repository, baby: Baby, modifier: Modifier = Modifie
 
     when (recoverySheet) {
         "notes" -> RecoveryNotesSheet(repo) { recoverySheet = null; scope.launch { lastRecovery = repo.lastEventOfType("RECOVERY") } }
-        "period" -> PeriodSheet(repo) { recoverySheet = null; scope.launch { lastPeriod = repo.lastEventOfType("PERIOD") } }
+        "period" -> PeriodSheet(repo, notifier) { recoverySheet = null; scope.launch { lastPeriod = repo.lastEventOfType("PERIOD") } }
     }
     if (showEpds) {
         EpdsSheet(
