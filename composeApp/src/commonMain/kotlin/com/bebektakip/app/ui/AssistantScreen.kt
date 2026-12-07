@@ -160,6 +160,18 @@ fun AssistantScreen(repo: Repository, baby: Baby, modifier: Modifier = Modifier,
                                     .border(1.dp, c.border, RoundedCornerShape(12.dp)).padding(14.dp),
                             )
                             m.source?.let { Text(it, fontSize = 11.sp, color = c.textMuted, modifier = Modifier.padding(top = 4.dp)) }
+                            val asked = messages.getOrNull(messages.indexOf(m) - 1)?.takeIf { it.fromUser }?.text
+                            if (asked != null) {
+                                var added by remember(m) { mutableStateOf(false) }
+                                Text(
+                                    if (added) "✓ Doktora sorulacaklara eklendi" else "+ Doktora sor",
+                                    fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = if (added) c.success else c.action,
+                                    modifier = Modifier.padding(top = 6.dp).clickable(enabled = !added) {
+                                        added = true
+                                        scope.launch { addDoctorQuestion(repo, asked, null, "Asistandan eklendi — ${m.text.take(180)}") }
+                                    },
+                                )
+                            }
                         }
                     }
                 }

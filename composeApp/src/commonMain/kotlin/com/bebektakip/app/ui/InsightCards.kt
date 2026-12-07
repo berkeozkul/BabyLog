@@ -167,7 +167,7 @@ internal fun EarlyDoseDialog(sinceMinutes: Int, intervalHours: Int, onCancel: ()
 // ---------------------------------------------------------------------------
 
 @Composable
-internal fun InsightsCard(insights: List<Insight>, recordedDays: Int, onHide: (Insight) -> Unit) {
+internal fun InsightsCard(insights: List<Insight>, recordedDays: Int, onAsk: ((Insight) -> Unit)? = null, onHide: (Insight) -> Unit) {
     val c = LocalBebekColors.current
     if (recordedDays >= 5 && insights.isEmpty()) return
     NewCard {
@@ -196,6 +196,10 @@ internal fun InsightsCard(insights: List<Insight>, recordedDays: Int, onHide: (I
                 Column(Modifier.weight(1f)) {
                     Text(ins.title, fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong)
                     Text(ins.body, fontSize = 14.sp, lineHeight = 19.6.sp, color = c.textMuted, modifier = Modifier.padding(top = 2.dp))
+                    if (onAsk != null) Text(
+                        "Doktora sor", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = c.action,
+                        modifier = Modifier.padding(top = 6.dp).clickable { onAsk(ins) }.heightIn(min = 32.dp),
+                    )
                 }
                 Text(
                     "Gizle", fontSize = 14.sp, fontWeight = FontWeight.Medium, color = c.textMuted,

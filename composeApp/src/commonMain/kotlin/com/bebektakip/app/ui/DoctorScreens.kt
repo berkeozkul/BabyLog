@@ -145,6 +145,11 @@ internal fun scheduleApptReminders(n: com.bebektakip.app.notify.Notifier, babyNa
     if (before > now) n.schedule("appt_soon_${a.id}", "Randevuya 2 saat var", "$babyName · ${apptLine(a)}", before)
 }
 
+/** Başka ekranlardan (Fark ettiklerimiz, asistan) doktora soru ekler. */
+internal suspend fun addDoctorQuestion(repo: Repository, text: String, topic: String? = null, attach: String? = null) {
+    repo.addDoctorItem(QUESTION, text, Repository.today().toString(), DocMeta(topic = topic, attach = attach).enc())
+}
+
 // ---------------------------------------------------------------------------- ana sayfa
 
 @Composable

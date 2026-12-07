@@ -617,7 +617,12 @@ fun TodayDayScreen(
                     }
                 }
                 item {
-                    InsightsCard(insights, insightDays) { ins ->
+                    InsightsCard(insights, insightDays, onAsk = { ins ->
+                        scope.launch {
+                            addDoctorQuestion(repo, "${ins.title} — normal mi?", when (ins.icon) { "sleep", "day" -> "Uyku"; "feed" -> "Beslenme"; else -> "Gelişim" }, "Fark ettiklerimiz — ${ins.body}")
+                            showVoice(VoiceToast("Doktora sorulacaklara eklendi", "", "Tamam") { voiceToast = null })
+                        }
+                    }) { ins ->
                         scope.launch {
                             repo.setSetting("insight_hide_${ins.id}", today.toString())
                             hiddenInsight = ins
