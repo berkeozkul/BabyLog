@@ -28,6 +28,9 @@
         <receiver
             android:name="com.berkeozkul.babylog.notify.NotificationReceiver"
             android:exported="false" />
+        <receiver
+            android:name="com.berkeozkul.babylog.live.LiveActionReceiver"
+            android:exported="false" />
 
         <service
             android:name="com.berkeozkul.babylog.sound.NoiseService"

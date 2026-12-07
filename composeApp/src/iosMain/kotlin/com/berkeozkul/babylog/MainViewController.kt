@@ -21,6 +21,7 @@ import com.berkeozkul.babylog.notify.Notifier
 import com.berkeozkul.babylog.photo.PhotoPicker
 import com.berkeozkul.babylog.sound.NoisePlayer
 import com.berkeozkul.babylog.ui.BebekTheme
+import kotlinx.coroutines.launch
 
 private val repository by lazy { Repository(DriverFactory()) }
 
@@ -56,5 +57,13 @@ fun MainViewController() = ComposeUIViewController {
             initialTab = demoTab ?: Tab.TODAY,
             showSplash = demoTab == null,
         )
+    }
+}
+
+/** Kilit ekranı / Dynamic Island düğmesi (LiveActivityIntent): uygulamayı açmadan işlemi yapar. */
+fun performLiveAction(action: String, done: () -> Unit) {
+    kotlinx.coroutines.MainScope().launch {
+        runCatching { com.berkeozkul.babylog.live.LiveBackground.handle(repository, action.substringAfterLast('/')) }
+        done()
     }
 }

@@ -1,6 +1,20 @@
 import WidgetKit
 import SwiftUI
 import ActivityKit
+import AppIntents
+
+/// Kilit ekranı düğmeleri: uygulamayı açmadan çalışır. Aynı adlı tür uygulama hedefinde de tanımlı;
+/// LiveActivityIntent sistem tarafından uygulamanın sürecinde çalıştırılır (buradaki perform kullanılmaz).
+struct LiveActionIntent: LiveActivityIntent {
+    static var title: LocalizedStringResource = "BabyLog işlemi"
+    static var isDiscoverable: Bool = false
+    @Parameter(title: "İşlem") var action: String
+    init() {}
+    init(action: String) { self.action = action }
+    func perform() async throws -> some IntentResult { .result() }
+}
+
+private let backgroundActions: Set<String> = ["nurse_pause", "nurse_left", "nurse_right", "nurse_end", "wake", "sleep"]
 
 struct BabyLogEntry: TimelineEntry {
     let date: Date
@@ -248,11 +262,15 @@ private struct ActionTile: View {
     var height: CGFloat = 44
     var secondaryFill: Color = LA.secondary
     var body: some View {
-        Link(destination: URL(string: url)!) {
-            Text(title).font(.system(size: 16, weight: .semibold))
-                .foregroundStyle(primary ? LA.onPrimary : LA.ink)
-                .frame(maxWidth: .infinity, minHeight: height)
-                .background(primary ? LA.primary : secondaryFill, in: RoundedRectangle(cornerRadius: radius))
+        let action = url.components(separatedBy: "/").last ?? ""
+        let label = Text(title).font(.system(size: 16, weight: .semibold))
+            .foregroundStyle(primary ? LA.onPrimary : LA.ink)
+            .frame(maxWidth: .infinity, minHeight: height)
+            .background(primary ? LA.primary : secondaryFill, in: RoundedRectangle(cornerRadius: radius))
+        if url.hasPrefix("babylog://live/"), backgroundActions.contains(action) {
+            Button(intent: LiveActionIntent(action: action)) { label }.buttonStyle(.plain)
+        } else {
+            Link(destination: URL(string: url)!) { label }
         }
     }
 }

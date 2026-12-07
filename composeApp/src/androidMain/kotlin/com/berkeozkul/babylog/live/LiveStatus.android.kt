@@ -26,7 +26,10 @@ actual object LiveStatus {
         )
         fun action(label: String, action: String, req: Int) = Notification.Action.Builder(
             null, label,
-            PendingIntent.getActivity(
+            if (action in LiveBackground.ACTIONS) PendingIntent.getBroadcast(
+                ctx, req, Intent(ctx, LiveActionReceiver::class.java).putExtra(LiveActionReceiver.EXTRA, action),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            ) else PendingIntent.getActivity(
                 ctx, req, Intent(ctx, MainActivity::class.java).putExtra(MainActivity.EXTRA_ACTION, action)
                     .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP),
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,

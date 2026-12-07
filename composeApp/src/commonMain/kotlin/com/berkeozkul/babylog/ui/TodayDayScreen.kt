@@ -74,6 +74,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.berkeozkul.babylog.data.Repository
+import com.berkeozkul.babylog.live.LiveBackground
+import com.berkeozkul.babylog.live.NURSING_PAUSED_KEY
 import com.berkeozkul.babylog.voice.rememberSpeechInput
 import com.berkeozkul.babylog.db.Baby
 import com.berkeozkul.babylog.db.Event
@@ -222,11 +224,13 @@ fun TodayDayScreen(
         while (wakeResult != null) { now = Repository.now(); delay(30_000) }
     }
 
-    LaunchedEffect(Unit) {
-        notificationPrefs = repo.notificationPreferences()
-        repo.getSetting(DAY_NURSING_KEY)?.takeIf(String::isNotBlank)?.split("|")?.let { parts ->
-            if (parts.size == 2) runCatching { LocalDateTime.parse(parts[0]) }.getOrNull()?.let { nursing = it to parts[1] }
+    LaunchedEffect(Unit) { notificationPrefs = repo.notificationPreferences() }
+    // Emzirme durumu ayarlarda; kilit ekranından yapılan değişikliklerde (tick) yeniden oku.
+    LaunchedEffect(LiveBackground.tick) {
+        nursing = repo.getSetting(DAY_NURSING_KEY)?.takeIf(String::isNotBlank)?.split("|")?.takeIf { it.size == 2 }?.let { parts ->
+            runCatching { LocalDateTime.parse(parts[0]) }.getOrNull()?.let { it to parts[1] }
         }
+        nursingPausedAt = repo.getSetting(NURSING_PAUSED_KEY)?.takeIf(String::isNotBlank)?.let { runCatching { LocalDateTime.parse(it) }.getOrNull() }
     }
     LaunchedEffect(sleepingEvent?.id, nursing) {
         now = Repository.now()
@@ -270,42 +274,16 @@ fun TodayDayScreen(
         scope.launch {
             val started = Repository.now()
             repo.setSetting(DAY_NURSING_KEY, "$started|$side")
+            repo.setSetting(NURSING_PAUSED_KEY, "")
+            nursingPausedAt = null
             nursing = started to side
             dialogFor = null
         }
     }
 
-    fun endNursing() {
-        val active = nursing ?: return
-        scope.launch {
-            val end = nursingPausedAt ?: Repository.now()
-            val elapsed = (daySecondsBetween(active.first, end) / 60).toInt().coerceAtLeast(1)
-            repo.addEvent("NURSE", "${active.second} · ${formatMinutes(elapsed)}")
-            repo.setSetting(DAY_NURSING_KEY, "")
-            nursing = null
-            nursingPausedAt = null
-        }
-    }
-
-    fun switchNursingSide(side: String) {
-        val active = nursing ?: return
-        nursing = active.first to side
-        scope.launch { repo.setSetting(DAY_NURSING_KEY, "${active.first}|$side") }
-    }
-
-    fun toggleNursingPause() {
-        val active = nursing ?: return
-        val pausedAt = nursingPausedAt
-        if (pausedAt == null) {
-            nursingPausedAt = Repository.now()
-        } else {
-            val resumed = Repository.now()
-            val start = resumedNursingStart(active.first, pausedAt, resumed, TimeZone.currentSystemDefault())
-            nursing = start to active.second
-            nursingPausedAt = null
-            scope.launch { repo.setSetting(DAY_NURSING_KEY, "$start|${active.second}") }
-        }
-    }
+    fun endNursing() { scope.launch { LiveBackground.handle(repo, "nurse_end") } }
+    fun switchNursingSide(side: String) { scope.launch { LiveBackground.handle(repo, if (side == "Sol") "nurse_left" else "nurse_right") } }
+    fun toggleNursingPause() { scope.launch { LiveBackground.handle(repo, "nurse_pause") } }
 
     // Yeni özellikler: ilaç sayacı, fark ettiklerimiz, gelişim dönemi
     val medEvents by remember(repo) { repo.eventsOfType("MED", 40) }.collectAsState(initial = emptyList())
@@ -403,6 +381,7 @@ fun TodayDayScreen(
             else -> null
         }
         liveState = state
+        LiveBackground.lastState = state
         runCatching { LiveStatus.update(state) }
         // İlk değerler yüklenirken (olaylar henüz gelmemişken) yayın yapma
         if (allEvents.isEmpty() && state == null) return@LaunchedEffect

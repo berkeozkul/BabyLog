@@ -111,6 +111,23 @@ final class BabyLiveActivityHost: NSObject, LiveActivityHost {
     }
 }
 
+// MARK: - Kilit ekranı düğmeleri (uygulamayı açmadan)
+/// Widget hedefindeki aynı adlı türle eşleşir; sistem bunu uygulamanın sürecinde, arka planda çalıştırır.
+@available(iOS 17.0, *)
+struct LiveActionIntent: LiveActivityIntent {
+    static var title: LocalizedStringResource = "BabyLog işlemi"
+    static var isDiscoverable: Bool = false
+    @Parameter(title: "İşlem") var action: String
+    init() {}
+    init(action: String) { self.action = action }
+    func perform() async throws -> some IntentResult {
+        await withCheckedContinuation { (c: CheckedContinuation<Void, Never>) in
+            DispatchQueue.main.async { MainViewControllerKt.performLiveAction(action: action) { c.resume() } }
+        }
+        return .result()
+    }
+}
+
 // MARK: - Sesle kayıt (Siri / Kısayollar)
 // Her komut uygulamayı açar ve eylemi Bugün ekranına iletir; ekranda onay ve "Geri al" görünür.
 @available(iOS 16.0, *)
