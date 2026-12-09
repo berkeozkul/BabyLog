@@ -90,7 +90,7 @@ internal fun MilkStockPage(repo: Repository, onBack: () -> Unit, modifier: Modif
                         "Sağım kaydettiğinizde ya da poşet eklediğinizde burada en eskisi en üstte görünür.",
                         fontSize = 16.sp, lineHeight = 24.sp, color = c.textMuted, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 8.dp),
                     )
-                    PrimaryAction("Poşet ekle", modifier = Modifier.padding(top = 20.dp)) { adding = true }
+                    PrimaryAction("Poşet ekle", top = 20.dp) { adding = true }
                 }
             } else {
                 val shown = if (loc == FREEZER && !expandFreezer && bags.size > 4) bags.take(4) else bags
@@ -221,7 +221,7 @@ private fun AddMilkBagSheet(initialLoc: String, onDismiss: () -> Unit, onSave: (
             "Son kullanma: ${trShortDate(exp)}${if (loc == FREEZER) " ${exp.year}" else ""} (${if (loc == FREEZER) "6 ay" else "4 gün"})",
             fontSize = 14.sp, color = c.textMuted, modifier = Modifier.padding(top = 10.dp),
         )
-        PrimaryAction("Stoğa ekle", modifier = Modifier.padding(top = 20.dp)) {
+        PrimaryAction("Stoğa ekle", top = 20.dp) {
             onSave(ml, LocalDateTime(today, time).toString(), loc)
         }
     }

@@ -137,7 +137,7 @@ internal fun MonthlyCard(
             }
         }
         Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            PrimaryAction("Önizle ve paylaş", modifier = Modifier.weight(1f), onClick = onPreview)
+            PrimaryAction("Önizle ve paylaş", modifier = Modifier.weight(1f), top = 0.dp, onClick = onPreview)
             SecondaryAction(if (saved) "Kaydedildi" else "Kaydet", onClick = onSave)
         }
     }
@@ -222,7 +222,7 @@ internal fun FirstsPage(babyName: String, all: List<Milestone>, onBack: () -> Un
                     "İlk gülüş, ilk diş, ilk adım… Tarihini ve isterseniz bir fotoğrafını ekleyin.",
                     fontSize = 16.sp, lineHeight = 24.sp, color = c.textMuted, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 8.dp),
                 )
-                PrimaryAction("İlk ekle", modifier = Modifier.padding(top = 20.dp)) { onAdd(null) }
+                PrimaryAction("İlk ekle", top = 20.dp) { onAdd(null) }
             }
             @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
             FlowRow(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) {
@@ -310,7 +310,7 @@ internal fun AddFirstSheet(picker: PhotoPicker, preset: String?, onDismiss: () -
             }
         }
         val title = if (kind == "Diğer") custom.trim() else kind
-        PrimaryAction("Kaydet", enabled = title.isNotBlank(), modifier = Modifier.padding(top = 16.dp)) {
+        PrimaryAction("Kaydet", enabled = title.isNotBlank()) {
             onSave(title, date, note.trim(), photo, kind == "İlk diş" && tooth)
         }
     }

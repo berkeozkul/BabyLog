@@ -125,14 +125,14 @@ internal fun MomSleepCard(repo: Repository, modifier: Modifier = Modifier) {
         }
         Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (start != null) {
-                PrimaryAction("Uyandım", modifier = Modifier.weight(1f)) {
+                PrimaryAction("Uyandım", modifier = Modifier.weight(1f), top = 0.dp) {
                     scope.launch {
                         repo.addEvent("MOMSLEEP", hm(ongoing ?: 0))
                         repo.setSetting(SLEEP_START_KEY, ""); tick++
                     }
                 }
             } else {
-                PrimaryAction("Uyudum", modifier = Modifier.weight(1f)) {
+                PrimaryAction("Uyudum", modifier = Modifier.weight(1f), top = 0.dp) {
                     scope.launch { repo.setSetting(SLEEP_START_KEY, Repository.now().toString()); tick++ }
                 }
                 SecondaryAction("Sonradan ekle", modifier = Modifier.weight(1f)) { adding = true }
@@ -196,7 +196,7 @@ internal fun MomSleepCard(repo: Repository, modifier: Modifier = Modifier) {
         DesignSheet("Uyku ekle", { adding = false }) {
             FieldLabel("Süre")
             Stepper(hm(min), "", onMinus = { min = (min - 15).coerceAtLeast(15) }, onPlus = { min = (min + 15).coerceAtMost(14 * 60) })
-            PrimaryAction("Kaydet", modifier = Modifier.padding(top = 20.dp)) {
+            PrimaryAction("Kaydet", top = 20.dp) {
                 scope.launch { repo.addEvent("MOMSLEEP", hm(min)); tick++ }
                 adding = false
             }
@@ -223,7 +223,7 @@ internal fun PartnerShiftRequestCard(repo: Repository) {
         Text("${r[3]} bu gece ilk nöbeti sizden istiyor", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong)
         Text("Bugün ${r[5]} uyuyabildi. ${r[4]} nöbetini alır mısınız?", fontSize = 14.sp, lineHeight = 20.sp, color = c.textMuted, modifier = Modifier.padding(top = 4.dp))
         Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            PrimaryAction("Alıyorum", modifier = Modifier.weight(1f)) {
+            PrimaryAction("Alıyorum", modifier = Modifier.weight(1f), top = 0.dp) {
                 scope.launch {
                     ShiftPlan.decode(repo.getSetting(ShiftPlan.KEY))?.let { p ->
                         val t = p.tonight.toCharArray().also { for (h in 0..2) it[h] = '1' }.concatToString()

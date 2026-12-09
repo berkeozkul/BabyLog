@@ -200,7 +200,7 @@ internal fun DoctorPage(
                     "Aklınıza gelen soruları biriktirin; muayenede tek tek sorun, cevapları ve yapılacakları kaydedin.",
                     fontSize = 15.sp, lineHeight = 22.sp, color = c.textMuted, textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.padding(top = 8.dp),
                 )
-                PrimaryAction("Randevu ekle", modifier = Modifier.padding(top = 20.dp)) { addAppt = true }
+                PrimaryAction("Randevu ekle", top = 20.dp) { addAppt = true }
                 SecondaryAction("Önce soru ekle", modifier = Modifier.padding(top = 8.dp)) { addQ = "" }
             }
             FootNote("“Fark ettiklerimiz” kartındaki bir gözlemi de tek dokunuşla soruya çevirebilirsiniz.")
@@ -229,7 +229,7 @@ internal fun DoctorPage(
                         PrepChip(LineIcons.Report, "Rapor hazır", onReport)
                         PrepChip(LineIcons.Calendar, "Aşı defteri", onVaccines)
                     }
-                    PrimaryAction("Muayene modunu başlat", modifier = Modifier.padding(top = 14.dp)) { pageId = next.id; page = "exam" }
+                    PrimaryAction("Muayene modunu başlat", top = 14.dp) { pageId = next.id; page = "exam" }
                 }
             } else {
                 Row(
@@ -393,7 +393,7 @@ private fun QuestionSheet(repo: Repository, editing: DoctorItem?, initial: Strin
                     modifier = Modifier.clickable { apptIdx = (apptIdx + 1) % upcoming.size }.padding(4.dp))
             }
         }
-        PrimaryAction(if (editing == null) "Ekle" else "Kaydet", enabled = text.isNotBlank(), modifier = Modifier.padding(top = 16.dp)) {
+        PrimaryAction(if (editing == null) "Ekle" else "Kaydet", enabled = text.isNotBlank()) {
             val meta = m0.copy(topic = topic, important = important, apptId = upcoming.getOrNull(apptIdx)?.id,
                 attach = if (attachOn && ev != null) "${ev.first} — ${ev.second}" else null, photos = photos)
             scope.launch {
@@ -434,7 +434,7 @@ private fun AppointmentSheet(repo: Repository, onDismiss: () -> Unit) {
         DesignInput(doctor, { doctor = it }, "Dr. adı")
         FieldLabel("Yer (isteğe bağlı)")
         DesignInput(place, { place = it }, "Klinik / hastane")
-        PrimaryAction("Kaydet", enabled = text.isNotBlank(), modifier = Modifier.padding(top = 16.dp)) {
+        PrimaryAction("Kaydet", enabled = text.isNotBlank()) {
             scope.launch {
                 repo.addDoctorItem(APPT, text.trim(), date.toString(),
                     DocMeta(time = time, type = type, doctor = doctor.trim().ifBlank { null }, place = place.trim().ifBlank { null }).enc())
@@ -481,7 +481,7 @@ private fun ExamMode(repo: Repository, appt: DoctorItem, questions: List<DoctorI
                 SecondaryAction("Geç", modifier = Modifier.weight(1f)) {
                     scope.launch { save(repo, q, q.m().copy(apptId = appt.id, skipped = true)); if (idx + 1 >= list.size) finish() else idx++ }
                 }
-                PrimaryAction("Kaydet ve sonraki", modifier = Modifier.weight(2f)) {
+                PrimaryAction("Kaydet ve sonraki", modifier = Modifier.weight(2f), top = 0.dp) {
                     scope.launch {
                         save(repo, q, q.m().copy(apptId = appt.id, answer = answer.trim().ifBlank { null }, skipped = false), done = true)
                         save(repo, appt, appt.m().copy(todos = todos))
@@ -495,7 +495,7 @@ private fun ExamMode(repo: Repository, appt: DoctorItem, questions: List<DoctorI
             Column(Modifier.padding(20.dp)) {
                 Text("Sorulacak soru yok", fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong)
                 Text("Randevu özetine geçip ölçümleri ve yapılacakları kaydedebilirsiniz.", fontSize = 15.sp, lineHeight = 22.sp, color = c.textMuted, modifier = Modifier.padding(top = 8.dp))
-                PrimaryAction("Özete geç", modifier = Modifier.padding(top = 20.dp)) { scope.launch { finish() } }
+                PrimaryAction("Özete geç", top = 20.dp) { scope.launch { finish() } }
             }
             return@DetailPage
         }
@@ -540,7 +540,7 @@ private fun ExamMode(repo: Repository, appt: DoctorItem, questions: List<DoctorI
     todoText?.let { tt ->
         DesignSheet("Yapılacak ekle", { todoText = null }) {
             DesignInput(tt, { todoText = it }, "Örn. D vitamini 400 IU devam", focused = true)
-            PrimaryAction("Ekle", enabled = tt.isNotBlank(), modifier = Modifier.padding(top = 16.dp)) { todos = todos + Todo(tt.trim()); todoText = null }
+            PrimaryAction("Ekle", enabled = tt.isNotBlank()) { todos = todos + Todo(tt.trim()); todoText = null }
         }
     }
 }
@@ -670,7 +670,7 @@ private fun VisitSummary(repo: Repository, baby: Baby, appt: DoctorItem, questio
     todoText?.let { tt ->
         DesignSheet("Yapılacak ekle", { todoText = null }) {
             DesignInput(tt, { todoText = it }, "Örn. Gece uyanmalarını 3 hafta izle", focused = true)
-            PrimaryAction("Ekle", enabled = tt.isNotBlank(), modifier = Modifier.padding(top = 16.dp)) {
+            PrimaryAction("Ekle", enabled = tt.isNotBlank()) {
                 scope.launch { save(repo, appt, m.copy(todos = m.todos + Todo(tt.trim()))) }
                 todoText = null
             }

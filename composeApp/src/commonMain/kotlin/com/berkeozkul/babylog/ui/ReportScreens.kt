@@ -86,7 +86,7 @@ internal fun DoctorReportPage(repo: Repository, baby: Baby, backupIo: BackupIo, 
                     "En az birkaç günlük uyku, beslenme veya sağlık kaydı girdiğinizde doktorunuzla paylaşabileceğiniz tek sayfalık bir özet hazırlarız.",
                     fontSize = 16.sp, lineHeight = 24.sp, color = c.textMuted, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 8.dp),
                 )
-                PrimaryAction("Bugün'e git", modifier = Modifier.padding(top = 20.dp)) { onBack() }
+                PrimaryAction("Bugün'e git", top = 20.dp) { onBack() }
             }
         }
         return
@@ -152,7 +152,7 @@ private fun ReportPreviewPage(doc: PdfDoc, fileName: String, onBack: () -> Unit,
                     .clickable(onClick = onEdit).padding(horizontal = 16.dp),
                 contentAlignment = Alignment.Center,
             ) { Text("Düzenle", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong) }
-            PrimaryAction("Paylaş", modifier = Modifier.weight(1f), onClick = onShare)
+            PrimaryAction("Paylaş", modifier = Modifier.weight(1f), top = 0.dp, onClick = onShare)
         }
     }) {
         BoxWithConstraints(Modifier.fillMaxSize().background(Color(0xFF20292A)).padding(top = 16.dp), contentAlignment = Alignment.TopCenter) {

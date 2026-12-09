@@ -225,11 +225,11 @@ internal fun NoteBox(text: String, warning: Boolean = false, modifier: Modifier 
 }
 
 @Composable
-internal fun PrimaryAction(text: String, enabled: Boolean = true, modifier: Modifier = Modifier, onClick: () -> Unit) {
+internal fun PrimaryAction(text: String, enabled: Boolean = true, modifier: Modifier = Modifier, top: androidx.compose.ui.unit.Dp = 16.dp, onClick: () -> Unit) {
     val c = LocalBebekColors.current
     Button(
         onClick = onClick, enabled = enabled,
-        modifier = modifier.fillMaxWidth().padding(top = 16.dp).height(52.dp),
+        modifier = modifier.fillMaxWidth().padding(top = top).height(52.dp),
         shape = RoundedCornerShape(10.dp),
         colors = ButtonDefaults.buttonColors(containerColor = c.action, contentColor = c.actionContent),
     ) { Text(text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold) }

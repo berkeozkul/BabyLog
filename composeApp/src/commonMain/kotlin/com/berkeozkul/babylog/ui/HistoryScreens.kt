@@ -579,7 +579,7 @@ internal fun DayDetailPage(repo: Repository, baby: Baby, day: LocalDate, onBack:
                     "Unutulan bir şey varsa sonradan ekleyebilirsiniz; saatini istediğiniz gibi ayarlayın.",
                     fontSize = 16.sp, lineHeight = 24.sp, color = c.textMuted, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 8.dp),
                 )
-                PrimaryAction("Kayıt ekle", modifier = Modifier.padding(top = 20.dp)) { adding = true }
+                PrimaryAction("Kayıt ekle", top = 20.dp) { adding = true }
             }
         } else {
             SummaryRow(summarize(ev))
@@ -682,7 +682,7 @@ internal fun AddToDaySheet(day: LocalDate, initialType: String? = null, onDismis
         TimeField("${day.dayOfMonth} ${MONTHS[day.monthNumber - 1]} · ${time.hour.toString().padStart(2, '0')}:${time.minute.toString().padStart(2, '0')}") { pick = true }
         FieldLabel(if (type == "Uyku") "Süre (ör. 1 sa 20 dk)" else "Ayrıntı (isteğe bağlı)", top = 16)
         DesignInput(detail, { detail = it }, when (type) { "Uyku" -> "1 sa 20 dk"; "Bez" -> "Çiş + kaka"; "Formül" -> "120 ml"; "Ateş" -> "37,8 °C"; else -> "" })
-        PrimaryAction("Kaydet", modifier = Modifier.padding(top = 20.dp)) {
+        PrimaryAction("Kaydet", top = 20.dp) {
             onSave(ADD_TYPES.first { it.first == type }.second, time, detail.trim().ifBlank { if (type == "Uyku") "1 sa" else null })
         }
     }

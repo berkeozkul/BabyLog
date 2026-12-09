@@ -44,7 +44,7 @@ internal fun RecoveryNotesSheet(repo: Repository, onDismiss: () -> Unit) {
         ChoiceRow(listOf("İyi", "Orta", "Zor"), mood) { mood = if (mood == it) null else it }
         FieldLabel("Not")
         DesignInput(text, { text = it }, "örn. dikiş ağrısı azaldı, kanama az")
-        PrimaryAction("Kaydet", enabled = text.isNotBlank() || mood != null, modifier = Modifier.padding(top = 16.dp)) {
+        PrimaryAction("Kaydet", enabled = text.isNotBlank() || mood != null) {
             val detail = listOfNotNull(mood, text.trim().ifBlank { null }).joinToString(" · ")
             scope.launch { repo.addEvent("RECOVERY", detail); text = ""; mood = null }
         }
@@ -105,7 +105,7 @@ internal fun PeriodSheet(repo: Repository, notifier: com.berkeozkul.babylog.noti
         ChoiceRow(listOf("Başladı", "Bitti"), kind) { kind = it }
         FieldLabel("Tarih")
         TimeField(if (date == Repository.today()) "Bugün · ${shortDate(date)}" else shortDate(date)) { pick = true }
-        PrimaryAction("Kaydet", modifier = Modifier.padding(top = 16.dp)) {
+        PrimaryAction("Kaydet") {
             val n = Repository.now()
             if (date != n.date) EventClock.set(LocalDateTime(date, n.time))
             scope.launch { repo.addEvent("PERIOD", if (kind == "Bitti") "Regl bitti" else "Regl başladı"); onDismiss() }

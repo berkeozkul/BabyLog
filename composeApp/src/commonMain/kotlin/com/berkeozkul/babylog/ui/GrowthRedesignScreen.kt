@@ -528,7 +528,7 @@ private fun GrowthEditSheet(row: Growth, birth: LocalDate?, onDismiss: () -> Uni
         DecimalInput(weight, { weight = it }, "örn. 3,45")
         FieldLabel("Boy (cm)")
         DecimalInput(height, { height = it }, "örn. 50,5")
-        PrimaryAction("Kaydet", enabled = parse(weight) != null || parse(height) != null, modifier = Modifier.padding(top = 16.dp)) {
+        PrimaryAction("Kaydet", enabled = parse(weight) != null || parse(height) != null) {
             onSave(date.toString(), parse(height), parse(weight))
         }
         SecondaryAction(if (confirm) "Silmek için tekrar dokunun" else "Ölçümü sil", modifier = Modifier.padding(top = 8.dp)) {
