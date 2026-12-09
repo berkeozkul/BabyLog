@@ -372,8 +372,12 @@ internal fun DevelopmentPage(repo: Repository, baby: Baby, onBack: () -> Unit, m
     val doneKeys = done.associate { it.itemKey to it.date }
     val ageMonths = runCatching { LocalDate.parse(baby.birthDate).monthsUntil(Repository.today()) }.getOrNull() ?: 0
     var cat by remember { mutableStateOf("Hareket") }
+    var mode by remember { mutableStateOf(0) }
+    val doneSteps = doneKeys.keys.count { k -> DEV_ITEMS.any { it.key == k } }
 
-    DetailPage("Gelişim adımları", onBack, modifier, subtitle = "$ageMonths ay · ${doneKeys.size} / ${DEV_ITEMS.size} adım") {
+    DetailPage("Gelişim", onBack, modifier, subtitle = "$ageMonths ay · $doneSteps / ${DEV_ITEMS.size} adım") {
+        DevSegment(listOf("Yolculuk", "Adımlar"), mode, Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp)) { mode = it }
+        if (mode == 0) { DevJourney(repo, baby, doneKeys.keys); return@DetailPage }
         Row(Modifier.padding(20.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf("Hareket", "Dil", "Sosyal", "Bilişsel").forEach { k ->
                 val sel = k == cat

@@ -245,7 +245,7 @@ private fun HealthOverview(repo: Repository, baby: Baby, onNavigate: (HealthTab)
         item { HealthEntryRow(LineIcons.Calendar, "Doktor randevuları", doctorItems.firstOrNull { it.kind == "APPT" }?.date.orEmpty()) { onNavigate(HealthTab.DOCTOR) } }
         item { HealthEntryRow(LineIcons.Question, "Doktora sorularım", "${doctorItems.count { it.kind == "QUESTION" }} soru") { onNavigate(HealthTab.DOCTOR) } }
         item { HealthEntryRow(LineIcons.Tooth, "Diş takibi", if (teeth.isEmpty()) "Henüz diş yok" else "${teeth.size} diş") { onNavigate(HealthTab.TEETH) } }
-        item { HealthEntryRow(LineIcons.Steps, "Gelişim adımları", "${devDone.size} / ${DEV_ITEMS.size}") { onNavigate(HealthTab.DEV) } }
+        item { HealthEntryRow(LineIcons.Steps, "Gelişim adımları", "${devDone.count { d -> DEV_ITEMS.any { it.key == d.itemKey } }} / ${DEV_ITEMS.size}") { onNavigate(HealthTab.DEV) } }
         item { HealthEntryRow(LineIcons.Report, "Doktor raporu oluştur", "PDF") { onNavigate(HealthTab.REPORT) } }
         item {
             Text(
