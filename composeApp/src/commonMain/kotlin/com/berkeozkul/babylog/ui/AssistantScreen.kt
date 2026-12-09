@@ -1,5 +1,7 @@
 package com.berkeozkul.babylog.ui
 
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -48,6 +50,13 @@ private val PRESETS = listOf(
     "Son bir haftada gece kaç kez uyandı?",
     "Beslenmesi yeterli mi?",
     "Bu yaşta neler beklemeliyim?",
+)
+
+private val TOPIC_PROMPTS = mapOf(
+    "Uyku" to listOf("Son bir haftada gece kaç kez uyandı?", "Bugün bir sonraki uykusu ne zaman olmalı?", "Gündüz uykuları yaşına göre yeterli mi?"),
+    "Beslenme" to listOf("Beslenmesi yeterli mi?", "Son 3 günde beslenme aralıkları nasıl değişti?", "Islak bez sayısı normal mi?"),
+    "Gelişim" to listOf("Bu yaşta neler beklemeliyim?", "Bu hafta hangi oyunları oynayabiliriz?", "Hangi gelişim adımlarını doktora sormalıyım?"),
+    "Oyun fikri" to listOf("Bugün 10 dakikalık bir oyun önerir misin?", "Karın üstü zamanını nasıl daha keyifli yaparız?", "Evdeki eşyalarla hangi oyunu oynayabiliriz?"),
 )
 
 private data class ChatMessage(val fromUser: Boolean, val text: String, val source: String? = null)
@@ -136,12 +145,23 @@ fun AssistantScreen(repo: Repository, baby: Baby, modifier: Modifier = Modifier,
         } else {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (messages.isEmpty()) {
-                    Text("Örnek sorular", fontSize = 13.sp, color = c.textMuted)
-                    PRESETS.forEach { p ->
+                    var topic by remember { mutableStateOf("Uyku") }
+                    Text("Merhaba,", fontSize = 15.sp, color = c.textMuted, modifier = Modifier.padding(top = 12.dp))
+                    Text("${baby.name} hakkında bugün neyi merak ediyorsunuz?", fontSize = 22.sp, lineHeight = 28.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong)
+                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        TOPIC_PROMPTS.keys.forEach { k ->
+                            val sel = k == topic
+                            Text(k, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = if (sel) c.actionContent else c.textStrong,
+                                modifier = Modifier.clip(RoundedCornerShape(20.dp)).background(if (sel) c.action else c.surface)
+                                    .border(1.dp, if (sel) c.action else c.border, RoundedCornerShape(20.dp)).clickable { topic = k }
+                                    .padding(horizontal = 14.dp, vertical = 9.dp))
+                        }
+                    }
+                    (TOPIC_PROMPTS[topic] ?: PRESETS).forEach { p ->
                         Box(
-                            Modifier.clip(RoundedCornerShape(10.dp)).border(1.dp, c.border, RoundedCornerShape(10.dp))
-                                .clickable { ask(p) }.padding(horizontal = 14.dp, vertical = 10.dp),
-                        ) { Text(p, fontSize = 14.sp, color = c.textStrong) }
+                            Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).border(1.dp, c.border, RoundedCornerShape(10.dp))
+                                .clickable { ask(p) }.padding(horizontal = 14.dp, vertical = 12.dp),
+                        ) { Text(p, fontSize = 15.sp, color = c.textStrong) }
                     }
                 }
                 messages.forEach { m ->
