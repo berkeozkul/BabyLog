@@ -294,6 +294,7 @@ fun TodayDayScreen(
     var insightDays by remember { mutableStateOf(5) }
     var hiddenInsight by remember { mutableStateOf<com.berkeozkul.babylog.model.Insight?>(null) }
     var showPhases by remember { mutableStateOf(false) }
+    var showDev by remember { mutableStateOf(false) }
     val birth = remember(baby.birthDate) { runCatching { LocalDate.parse(baby.birthDate) }.getOrNull() }
     LaunchedEffect(allEvents.size, hiddenInsight) {
         val recent = repo.eventsSince(today.minus(DatePeriod(days = 14)).toString())
@@ -486,6 +487,10 @@ fun TodayDayScreen(
         viewFilter, viewWho, (pastEvents + events).mapNotNull { it.author }.distinct(), me, { viewFilterOpen = false },
     ) { f, w -> viewFilter = f; viewWho = w; viewFilterOpen = false }
 
+    if (showDev) {
+        DevelopmentPage(repo, baby, onBack = { showDev = false }, modifier = modifier)
+        return
+    }
     if (showPhases && birth != null) {
         GrowthPhasesPage(birth, baby.name, onBack = { showPhases = false }, modifier = modifier)
         return
@@ -610,6 +615,7 @@ fun TodayDayScreen(
                         }
                     }
                 }
+                birth?.let { b -> item { WeekDevCard(b, today, baby.name.uppercase()) { showDev = true } } }
                 birth?.let { b -> com.berkeozkul.babylog.model.currentOrSoonPhase(b, today)?.let { ph ->
                     item { GrowthPhaseCard(b, today, ph) { showPhases = true } }
                 } }

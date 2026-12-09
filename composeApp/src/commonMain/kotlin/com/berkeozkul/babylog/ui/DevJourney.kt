@@ -187,3 +187,20 @@ internal fun DevJourney(repo: Repository, baby: Baby, doneKeys: Set<String>) {
         modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp))
     Spacer(Modifier.height(20.dp))
 }
+
+@Composable
+internal fun WeekDevCard(birth: LocalDate, today: LocalDate, babyName: String, onOpen: () -> Unit) {
+    val c = LocalBebekColors.current
+    val week = (ageInDays(birth, today) / 7 + 1).coerceIn(1, 53)
+    val stage = devStageForWeek(week)
+    val tip = stage.notes[(today.toEpochDays() % stage.notes.size).toInt()]
+    NewCard(Modifier.clickable(onClick = onOpen)) {
+        CardCaps("$babyName İÇİN HAFTA $week · ${stage.headline.uppercase()}", NewIcons.Spark, c.action)
+        Text("${tip.domain}: ${tip.text}", fontSize = 15.sp, lineHeight = 22.sp, color = c.textStrong,
+            maxLines = 3, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp))
+        Row(Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("${stage.games.size} oyun önerisi", fontSize = 13.sp, color = c.textMuted, modifier = Modifier.weight(1f))
+            Text("Haftayı gör ›", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = c.action)
+        }
+    }
+}
