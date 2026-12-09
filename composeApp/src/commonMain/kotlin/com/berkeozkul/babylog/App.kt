@@ -26,6 +26,7 @@ import androidx.compose.material.icons.outlined.WbSunny
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -264,7 +265,7 @@ fun App(
                 )
             }
         ) { padding ->
-            Column(Modifier.padding(padding).fillMaxSize()) {
+            Column(Modifier.padding(padding).consumeWindowInsets(padding).fillMaxSize()) {
             if (syncError) OfflineStatusBanner(onRetry = { syncError = false })
             val mod = Modifier.weight(1f)
             when (overlay) {

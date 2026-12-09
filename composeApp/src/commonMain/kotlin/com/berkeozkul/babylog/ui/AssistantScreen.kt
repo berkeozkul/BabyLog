@@ -52,6 +52,8 @@ private val PRESETS = listOf(
     "Bu yaşta neler beklemeliyim?",
 )
 
+private const val CHAT_KEY = "assistant_chat"
+
 private val TOPIC_PROMPTS = mapOf(
     "Uyku" to listOf("Son bir haftada gece kaç kez uyandı?", "Bugün bir sonraki uykusu ne zaman olmalı?", "Gündüz uykuları yaşına göre yeterli mi?"),
     "Beslenme" to listOf("Beslenmesi yeterli mi?", "Son 3 günde beslenme aralıkları nasıl değişti?", "Islak bez sayısı normal mi?"),
@@ -59,6 +61,7 @@ private val TOPIC_PROMPTS = mapOf(
     "Oyun fikri" to listOf("Bugün 10 dakikalık bir oyun önerir misin?", "Karın üstü zamanını nasıl daha keyifli yaparız?", "Evdeki eşyalarla hangi oyunu oynayabiliriz?"),
 )
 
+@kotlinx.serialization.Serializable
 private data class ChatMessage(val fromUser: Boolean, val text: String, val source: String? = null)
 
 @Composable
@@ -76,6 +79,14 @@ fun AssistantScreen(repo: Repository, baby: Baby, modifier: Modifier = Modifier,
     LaunchedEffect(Unit) {
         apiKey = repo.getSetting(KEY_GEMINI)?.ifBlank { null }
         keyLoaded = true
+        repo.getSetting(CHAT_KEY)?.let { raw ->
+            runCatching { kotlinx.serialization.json.Json.decodeFromString<List<ChatMessage>>(raw) }.getOrNull()?.let { messages.addAll(it) }
+        }
+    }
+
+    fun persist() {
+        val snapshot = messages.toList().takeLast(60)
+        scope.launch { repo.setSetting(CHAT_KEY, kotlinx.serialization.json.Json.encodeToString(snapshot)) }
     }
 
     fun ask(q: String) {
@@ -94,12 +105,15 @@ fun AssistantScreen(repo: Repository, baby: Baby, modifier: Modifier = Modifier,
             }.onSuccess { messages += ChatMessage(false, it, "Kaynak: ${trShortDate(since)} – ${trShortDate(today)} kayıtları") }
                 .onFailure { messages += ChatMessage(false, it.message ?: "Bir şeyler ters gitti.") }
             loading = false
+            persist()
         }
     }
 
     DetailPage(
         "Asistan", onBack, modifier.imePadding(),
         subtitle = "${baby.name}'in kayıtlarını kullanır",
+        action = if (messages.isNotEmpty()) "Yeni sohbet" else null,
+        onAction = { messages.clear(); persist() },
         bottom = if (apiKey != null) ({
             Text("Asistan tıbbi tavsiye vermez. Acil durumda 112.", fontSize = 12.sp, color = c.textMuted, modifier = Modifier.padding(bottom = 8.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
