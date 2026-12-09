@@ -183,6 +183,7 @@ fun TodayDayScreen(
     onOpenMemories: () -> Unit = {},
     onOpenSounds: () -> Unit = {},
     onOpenShift: () -> Unit = {},
+    onOpenExplore: () -> Unit = {},
 ) {
     val scope = rememberCoroutineScope()
     val today = Repository.today()
@@ -516,6 +517,10 @@ fun TodayDayScreen(
                 }
                 item { SecondaryAction("Bu güne kayıt ekle", modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp)) { addToPast = true } }
                 return@LazyColumn
+            }
+            item {
+                val wk = birth?.let { (com.berkeozkul.babylog.model.ageInDays(it, today) / 7 + 1).coerceIn(1, 53) }
+                TodayShortcuts(wk, onAssistant = onOpenAssistant, onDev = { showDev = true }, onExplore = onOpenExplore)
             }
             shiftPlan?.let { p -> item { ShiftStrip(p, now) { handover = true } } }
             item { PartnerShiftRequestCard(repo) }

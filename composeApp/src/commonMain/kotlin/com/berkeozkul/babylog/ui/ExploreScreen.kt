@@ -35,7 +35,7 @@ import kotlinx.datetime.LocalDate
 import kotlinx.datetime.monthsUntil
 
 @Composable
-fun ExploreScreen(baby: Baby, modifier: Modifier = Modifier, onBack: () -> Unit, onDevelopment: () -> Unit = {}) {
+fun ExploreScreen(baby: Baby, modifier: Modifier = Modifier, onBack: () -> Unit, onDevelopment: () -> Unit = {}, showDevLink: Boolean = true) {
     val c = LocalBebekColors.current
     val age = runCatching { LocalDate.parse(baby.birthDate).monthsUntil(Repository.today()) }.getOrDefault(0)
     var query by remember { mutableStateOf("") }
@@ -73,7 +73,7 @@ fun ExploreScreen(baby: Baby, modifier: Modifier = Modifier, onBack: () -> Unit,
                 }
             }
         }
-        if (query.isBlank() && cat == null) {
+        if (showDevLink && query.isBlank() && cat == null) {
             SectionCaps("BU HAFTA")
             ListRow("Haftalık gelişim ve oyunlar", "Yolculuk", onClick = onDevelopment)
         }

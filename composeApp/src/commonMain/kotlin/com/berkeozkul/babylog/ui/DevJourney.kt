@@ -204,3 +204,25 @@ internal fun WeekDevCard(birth: LocalDate, today: LocalDate, babyName: String, o
         }
     }
 }
+
+/** Bugün ekranı kısayolları: Asistan, haftalık gelişim, Keşfet. */
+@Composable
+internal fun TodayShortcuts(week: Int?, onAssistant: () -> Unit, onDev: () -> Unit, onExplore: () -> Unit) {
+    val c = LocalBebekColors.current
+    Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        listOf(
+            Triple("💬", "Asistan", "Sor") to onAssistant,
+            Triple("🌱", "Gelişim", week?.let { "Hafta $it" } ?: "Bu hafta") to onDev,
+            Triple("🔍", "Keşfet", "Rehberler") to onExplore,
+        ).forEach { (t, action) ->
+            Column(
+                Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).background(c.surface)
+                    .border(1.dp, c.border, RoundedCornerShape(16.dp)).clickable(onClick = action).padding(12.dp),
+            ) {
+                Text(t.first, fontSize = 20.sp)
+                Text(t.second, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong, modifier = Modifier.padding(top = 6.dp))
+                Text(t.third, fontSize = 12.sp, color = c.textMuted)
+            }
+        }
+    }
+}
