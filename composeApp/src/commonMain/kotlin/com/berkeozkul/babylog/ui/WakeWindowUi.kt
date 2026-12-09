@@ -122,7 +122,7 @@ internal fun WakeWindowCard(
             PrimaryAction("Uyudu", modifier = Modifier.weight(1f), top = 0.dp, onClick = onSlept)
             Box(Modifier.weight(1f).padding(top = 16.dp)) {
                 if (closed) SecondaryAction("Uyku sesi", Modifier.fillMaxWidth(), onSound)
-                else SecondaryAction("Ayrıntı", Modifier.fillMaxWidth(), onExplain)
+                else SecondaryAction("Günün planı", Modifier.fillMaxWidth(), onExplain)
             }
         }
     }
@@ -188,7 +188,7 @@ internal fun WakeWindowExplainSheet(
     onDismiss: () -> Unit,
 ) {
     val c = LocalBebekColors.current
-    DesignSheet("Uyku penceresi nasıl hesaplandı?", onDismiss) {
+    DesignSheet("Uyku planı", onDismiss) {
         Text(
             buildAnnotatedString {
                 append("$babyName ")
@@ -208,6 +208,20 @@ internal fun WakeWindowExplainSheet(
             Box(Modifier.fillMaxWidth().height(1.dp).background(c.border))
             ExplainRow("Bugünkü pencere", if (r.usesPersonal) "Kişisel veriye ağırlık verilir" else "Yaşa göre aralık kullanılır", "${hhmm(r.start)} – ${hhmm(r.end)}", strong = true)
         }
+        val plan = com.berkeozkul.babylog.model.projectDayPlan(r, ageMonths)
+        FieldLabel("Günün uyku planı")
+        Column(Modifier.padding(top = 4.dp).fillMaxWidth().clip(RoundedCornerShape(10.dp)).border(1.dp, c.border, RoundedCornerShape(10.dp))) {
+            plan.forEachIndexed { i, p ->
+                if (i > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(c.border))
+                ExplainRow(
+                    if (p.night) "Gece uykusu" else "${i + 1}. şekerleme",
+                    if (p.night) "Yatış rutinine ~30 dk önce başlayın" else "~${wwDuration(com.berkeozkul.babylog.model.minutesBetween(p.start, p.end!!))}",
+                    if (p.night) hhmm(p.start) else "${hhmm(p.start)} – ${hhmm(p.end!!)}",
+                    strong = i == 0 || p.night,
+                )
+            }
+        }
+        if (ageMonths < 2) NoteBox("İlk 6–8 haftada gece-gündüz ritmi henüz oturmamıştır; plan çok esnektir. Bebeğinizin işaretlerini öne alın.")
         NoteBox("Bu bir tahmindir. Bebeğiniz daha erken yorgun görünüyorsa beklemenize gerek yok; tahmin, kaydettiğiniz uykularla her gün güncellenir.")
         FieldLabel("Bugün için ayarla")
         val opts = listOf(-15 to "15 dk erken", 0 to "Önerilen", 15 to "15 dk geç")

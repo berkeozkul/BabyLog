@@ -70,3 +70,39 @@ fun computeWakeWindow(
     val start = wakeAt.plusMin(center - 15 + offsetMinutes)
     return WakeWindowResult(wakeAt, age, personal, start, start.plusMin(30), mode == "personal" && personal != null)
 }
+
+data class PlannedSleep(val start: LocalDateTime, val end: LocalDateTime?, val night: Boolean)
+
+/** Yaşa göre ortalama gündüz uykusu (dakika). */
+fun napLengthForAge(ageMonths: Int): Int = when {
+    ageMonths < 3 -> 50
+    ageMonths < 6 -> 75
+    ageMonths < 9 -> 80
+    ageMonths < 12 -> 90
+    else -> 100
+}
+
+/** Günün geri kalanı için tahmini uyku planı: sıradaki pencereden gece uykusuna kadar. */
+fun projectDayPlan(r: WakeWindowResult, ageMonths: Int): List<PlannedSleep> {
+    val ww = minutesBetween(r.wakeAt, r.start) + 15
+    val nap = napLengthForAge(ageMonths)
+    val bedHour = if (ageMonths < 3) 21 else 20
+    val out = mutableListOf<PlannedSleep>()
+    var sleepAt = r.start.plusMin(15)
+    repeat(8) {
+        val bedCut = LocalDateTime(sleepAt.date, kotlinx.datetime.LocalTime(bedHour, 0))
+        if (sleepAt.date != r.wakeAt.date || sleepAt.plusMin(nap + ww / 2) > bedCut) {
+            val bed = when {
+                sleepAt < bedCut.plusMin(-60) -> bedCut.plusMin(-30)
+                sleepAt > bedCut.plusMin(30) -> bedCut.plusMin(30)
+                else -> sleepAt
+            }
+            out += PlannedSleep(bed, null, true)
+            return out
+        }
+        val end = sleepAt.plusMin(nap)
+        out += PlannedSleep(sleepAt, end, false)
+        sleepAt = end.plusMin(ww + 10 * out.size.coerceAtMost(3))
+    }
+    return out
+}
