@@ -466,9 +466,9 @@ private fun SizeCard(repo: Repository) {
     ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text("Beden", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-            SizeRow("👕 Kıyafet", CLOTHES_SIZES, current("Kıyafet")) { set("Kıyafet", it) }
-            SizeRow("🧷 Bez", DIAPER_SIZES, current("Bez")) { set("Bez", it) }
-            SizeRow("👟 Ayakkabı", SHOE_SIZES, current("Ayakkabı")) { set("Ayakkabı", it) }
+            SizeRow("Kıyafet", CLOTHES_SIZES, current("Kıyafet")) { set("Kıyafet", it) }
+            SizeRow("Bez", DIAPER_SIZES, current("Bez")) { set("Bez", it) }
+            SizeRow("Ayakkabı", SHOE_SIZES, current("Ayakkabı")) { set("Ayakkabı", it) }
             Text(
                 "Alışverişte işine yarar: güncel beden en üstte, değiştikçe seç.",
                 style = MaterialTheme.typography.labelSmall,

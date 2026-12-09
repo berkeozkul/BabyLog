@@ -194,7 +194,7 @@ fun MomScreen(repo: Repository, modifier: Modifier = Modifier) {
                             colors = CardDefaults.cardColors(containerColor = BebekColors.NurseBg)
                         ) {
                             Text(
-                                "Bu hafta zor geçiyor gibi görünüyor 💗 Doğum sonrası dönemde böyle hissetmek çok yaygın ve senin suçun değil. Güvendiğin biriyle ya da bir uzmanla konuşmak gerçekten iyi gelebilir.",
+                                "Bu hafta zor geçiyor gibi görünüyor Doğum sonrası dönemde böyle hissetmek çok yaygın ve senin suçun değil. Güvendiğin biriyle ya da bir uzmanla konuşmak gerçekten iyi gelebilir.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = BebekColors.NurseFg,
                                 modifier = Modifier.padding(12.dp)
@@ -246,7 +246,7 @@ fun MomScreen(repo: Repository, modifier: Modifier = Modifier) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text(
-                                "💧 Su: $waterCount / $WATER_GOAL bardak",
+                                "Su: $waterCount / $WATER_GOAL bardak",
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold
                             )
@@ -285,7 +285,7 @@ fun MomScreen(repo: Repository, modifier: Modifier = Modifier) {
             ) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
-                        "🛌 Dün gece kaç saat uyudun?" + (todaySleep?.let { "  ·  $it ✓" } ?: ""),
+                        "Dün gece kaç saat uyudun?" + (todaySleep?.let { "  ·  $it ✓" } ?: ""),
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold
                     )
@@ -359,7 +359,7 @@ fun MomScreen(repo: Repository, modifier: Modifier = Modifier) {
             ) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
-                        "🌸 Döngü / toparlanma",
+                        "Döngü / toparlanma",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold
                     )
@@ -419,7 +419,7 @@ private const val FREEZER = "FREEZER"
 private const val FRIDGE_DAYS = 4      // anne sütü buzdolabında ~4 gün
 private const val FREEZER_DAYS = 180   // dondurucuda ~6 ay
 
-private fun locEmoji(loc: String) = if (loc == FREEZER) "❄️" else "🧊"
+private fun locEmoji(loc: String) = ""
 private fun locName(loc: String) = if (loc == FREEZER) "Dondurucu" else "Buzdolabı"
 
 @androidx.compose.runtime.Composable
@@ -447,12 +447,12 @@ private fun MilkStockCard(repo: Repository) {
         // Özet
         androidx.compose.foundation.layout.Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             StockSummary(
-                "🧊 Buzdolabı",
+                "Buzdolabı",
                 "${fridgeBags.size} poşet · ${fridgeBags.sumOf { it.ml }} ml",
                 BebekColors.SleepBg, BebekColors.SleepFg, Modifier.weight(1f)
             )
             StockSummary(
-                "❄️ Dondurucu",
+                "Dondurucu",
                 "${freezerBags.size} poşet · ${freezerBags.sumOf { it.ml }} ml",
                 BebekColors.DiaperBg, BebekColors.DiaperFg, Modifier.weight(1f)
             )
@@ -471,7 +471,7 @@ private fun MilkStockCard(repo: Repository) {
         }
         androidx.compose.foundation.layout.Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf(FRIDGE, FREEZER).forEach { loc ->
-                MomChip("${locEmoji(loc)} ${locName(loc)}", location == loc, BebekColors.NurseFg, BebekColors.NurseBg) {
+                MomChip(locName(loc), location == loc, BebekColors.NurseFg, BebekColors.NurseBg) {
                     location = loc
                 }
             }
@@ -517,7 +517,6 @@ private fun MilkStockCard(repo: Repository) {
                     .padding(horizontal = 12.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(locEmoji(bag.location), fontSize = 20.sp)
                 androidx.compose.foundation.layout.Spacer(Modifier.size(10.dp))
                 androidx.compose.foundation.layout.Column(Modifier.weight(1f)) {
                     Text(

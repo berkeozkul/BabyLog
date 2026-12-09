@@ -65,8 +65,16 @@ internal fun DevSegment(options: List<String>, selected: Int, modifier: Modifier
     }
 }
 
-private fun domainEmoji(d: String) = when (d) {
-    "Zihinsel" -> "🧠"; "Sosyal" -> "😊"; "Hareket" -> "🤸"; "Dil" -> "💬"; else -> "👀"
+private fun domainIcon(d: String) = when (d) {
+    "Zihinsel" -> LineIcons.Bulb; "Sosyal" -> LineIcons.Smile; "Hareket" -> LineIcons.Move; "Dil" -> LineIcons.Chat; else -> LineIcons.Eye
+}
+
+@Composable
+private fun IconBadge(icon: androidx.compose.ui.graphics.vector.ImageVector, size: androidx.compose.ui.unit.Dp = 36.dp, tint: androidx.compose.ui.graphics.Color? = null, bg: androidx.compose.ui.graphics.Color? = null) {
+    val c = LocalBebekColors.current
+    Box(Modifier.size(size).clip(CircleShape).background(bg ?: c.actionContainer), contentAlignment = Alignment.Center) {
+        androidx.compose.material3.Icon(icon, null, tint = tint ?: c.action, modifier = Modifier.size(size * 0.52f))
+    }
 }
 
 @Composable
@@ -110,7 +118,7 @@ internal fun DevJourney(repo: Repository, baby: Baby, doneKeys: Set<String>) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(Modifier.size(44.dp).clip(CircleShape).background(if (phase != null) c.warningContainer else c.actionContainer), contentAlignment = Alignment.Center) {
-            Text(if (phase != null) "🌊" else "🌤", fontSize = 20.sp)
+            androidx.compose.material3.Icon(if (phase != null) LineIcons.Wave else NewIcons.Sun, null, tint = if (phase != null) c.warning else c.action, modifier = Modifier.size(22.dp))
         }
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
@@ -137,7 +145,11 @@ internal fun DevJourney(repo: Repository, baby: Baby, doneKeys: Set<String>) {
                     Modifier.width(280.dp).heightIn(min = 220.dp).clip(RoundedCornerShape(18.dp)).background(c.surface)
                         .border(1.dp, c.border, RoundedCornerShape(18.dp)).padding(18.dp),
                 ) {
-                    Text("${domainEmoji(d)}  $d gelişim", fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        IconBadge(domainIcon(d))
+                        Spacer(Modifier.width(10.dp))
+                        Text("$d gelişim", fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong)
+                    }
                     Text(note.text, fontSize = 15.sp, lineHeight = 22.sp, color = c.textStrong, modifier = Modifier.padding(top = 10.dp))
                 }
             }
@@ -157,7 +169,11 @@ internal fun DevJourney(repo: Repository, baby: Baby, doneKeys: Set<String>) {
                     .padding(16.dp),
             ) {
                 Column(Modifier.weight(1f)) {
-                    Text("${domainEmoji(g.domain)} ${g.domain.uppercase()}", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = c.action)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        androidx.compose.material3.Icon(domainIcon(g.domain), null, tint = c.action, modifier = Modifier.size(14.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(g.domain.uppercase(), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = c.action)
+                    }
                     Text(g.title, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong, modifier = Modifier.padding(top = 2.dp))
                     Text(g.how, fontSize = 14.sp, lineHeight = 20.sp, color = c.textMuted, modifier = Modifier.padding(top = 4.dp))
                 }
@@ -211,15 +227,15 @@ internal fun TodayShortcuts(week: Int?, onAssistant: () -> Unit, onDev: () -> Un
     val c = LocalBebekColors.current
     Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         listOf(
-            Triple("💬", "Asistan", "Sor") to onAssistant,
-            Triple("🌱", "Gelişim", week?.let { "Hafta $it" } ?: "Bu hafta") to onDev,
-            Triple("🔍", "Keşfet", "Rehberler") to onExplore,
+            Triple(LineIcons.Chat, "Asistan", "Sor") to onAssistant,
+            Triple(LineIcons.Sprout, "Gelişim", week?.let { "Hafta $it" } ?: "Bu hafta") to onDev,
+            Triple(LineIcons.Search, "Keşfet", "Rehberler") to onExplore,
         ).forEach { (t, action) ->
             Column(
                 Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).background(c.surface)
                     .border(1.dp, c.border, RoundedCornerShape(16.dp)).clickable(onClick = action).padding(12.dp),
             ) {
-                Text(t.first, fontSize = 20.sp)
+                IconBadge(t.first, size = 34.dp)
                 Text(t.second, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong, modifier = Modifier.padding(top = 6.dp))
                 Text(t.third, fontSize = 12.sp, color = c.textMuted)
             }

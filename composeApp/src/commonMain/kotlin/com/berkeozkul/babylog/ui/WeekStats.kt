@@ -156,7 +156,7 @@ fun WeekStatsSection(repo: Repository) {
         ) {
             Column(Modifier.padding(16.dp)) {
                 Text(
-                    "🌙 Günlük toplam uyku",
+                    "Günlük toplam uyku",
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold
                 )
@@ -223,7 +223,7 @@ fun WeekStatsSection(repo: Repository) {
         ) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
-                    "📋 Gün gün",
+                    "Gün gün",
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold
                 )
@@ -239,11 +239,11 @@ fun WeekStatsSection(repo: Repository) {
                             if (day.sleepCount + day.feedCount + day.diaperCount == 0) "Kayıt yok"
                             else buildList {
                                 if (day.sleepCount > 0) add(
-                                    "🌙 ${day.sleepCount}" +
+                                    "Uyku ${day.sleepCount}" +
                                         if (day.sleepMin > 0) " (${formatMinutes(day.sleepMin)})" else ""
                                 )
-                                if (day.feedCount > 0) add("🍼 ${day.feedCount}")
-                                if (day.diaperCount > 0) add("🧷 ${day.diaperCount}")
+                                if (day.feedCount > 0) add("Beslenme ${day.feedCount}")
+                                if (day.diaperCount > 0) add("Bez ${day.diaperCount}")
                             }.joinToString(" · "),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant

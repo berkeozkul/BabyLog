@@ -315,7 +315,7 @@ private fun QuestionRow(q: DoctorItem, onClick: () -> Unit) {
             }
             FlowRow(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 m.topic?.let { Tag(it) }
-                m.attach?.let { a -> Tag("📎 ${a.substringBefore(" — ")}") }
+                m.attach?.let { a -> Tag("Ek: ${a.substringBefore(" — ")}") }
                 if (m.photos.isNotEmpty()) Tag("Fotoğraf · ${m.photos.size}")
             }
         }

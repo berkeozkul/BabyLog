@@ -209,7 +209,7 @@ fun App(
             notifier.requestPermission()
             notifier.schedule(
                 NotifyIds.VACCINE,
-                "💉 Aşı hatırlatması",
+                "Aşı hatırlatması",
                 "${b.name} için ${vaccine.name} planlanan tarih: $due",
                 at
             )

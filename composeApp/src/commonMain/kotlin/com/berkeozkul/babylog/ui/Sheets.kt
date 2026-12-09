@@ -177,7 +177,7 @@ fun GrowthBottomSheet(
                 )
             ) {
                 Text(
-                    "🌟 Kaydet",
+                    "Kaydet",
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold
                 )

@@ -516,7 +516,7 @@ private fun CareSection(repo: Repository, baby: Baby) {
                     Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(item.emoji, fontSize = 24.sp)
+                    Icon(LineIcons.Pill, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp))
                     Spacer(Modifier.size(12.dp))
                     Column(Modifier.weight(1f)) {
                         Text(
@@ -566,8 +566,8 @@ private fun CareSection(repo: Repository, baby: Baby) {
 private val MED_CHIPS = listOf("Parasetamol", "İbuprofen", "Antibiyotik", "Serum fizyolojik")
 private val DOSE_CHIPS = listOf("2,5 ml", "5 ml", "7,5 ml", "10 ml", "1 ölçek", "1 damla")
 private val SYMPTOM_CHIPS = listOf(
-    "🤧 Burun akıntısı", "😮‍💨 Öksürük", "🤮 Kusma", "💩 İshal",
-    "🔴 Döküntü", "😣 Huzursuzluk", "🍽 İştahsızlık",
+    "Burun akıntısı", "Öksürük", "Kusma", "İshal",
+    "Döküntü", "Huzursuzluk", "İştahsızlık",
 )
 
 /** İlaç adına göre en erken tekrar aralığı (saat). 0 = bilinen aralık yok. */
@@ -635,7 +635,7 @@ private fun IllnessSection(repo: Repository) {
                     Modifier.padding(14.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(if (tooSoon) "⏳" else "✅", fontSize = 22.sp)
+                    Icon(if (tooSoon) LineIcons.Clock else LineIcons.Check, null, tint = if (tooSoon) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp))
                     Spacer(Modifier.size(12.dp))
                     Column {
                         Text(
@@ -885,7 +885,7 @@ private fun TeethSection(repo: Repository) {
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Text(
-                        "${done.size} / 20 diş çıktı 🦷",
+                        "${done.size} / 20 diş çıktı",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold
                     )

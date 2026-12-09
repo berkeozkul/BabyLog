@@ -135,6 +135,14 @@ fun BebekIcon(
 
 /** ImageVector accessors for the line icon set, named by meaning. */
 object LineIcons {
+    val Clock: ImageVector get() = BebekIcons.line("M12 21a9 9 0 100-18 9 9 0 000 18zM12 7v5l3 2")
+    val Chat: ImageVector get() = BebekIcons.line("M21 12a8 8 0 01-11.6 7.1L4 20l1-4.6A8 8 0 1121 12zM8.5 12h.01M12 12h.01M15.5 12h.01")
+    val Sprout: ImageVector get() = BebekIcons.line("M12 21v-9M12 12c0-4 3-7 8-7 0 4-3 7-8 7zM12 14c0-3-2.5-5.5-7-5.5 0 3.5 2.5 5.5 7 5.5")
+    val Search: ImageVector get() = BebekIcons.line("M11 18a7 7 0 100-14 7 7 0 000 14zM20 20l-4-4")
+    val Eye: ImageVector get() = BebekIcons.line("M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12zM12 15a3 3 0 100-6 3 3 0 000 6z")
+    val Smile: ImageVector get() = BebekIcons.line("M12 21a9 9 0 100-18 9 9 0 000 18zM8.5 14a4.5 4.5 0 007 0M9 9.5h.01M15 9.5h.01")
+    val Bulb: ImageVector get() = BebekIcons.line("M9 18h6M10 21h4M12 3a6 6 0 00-3.5 10.9c.6.5 1 1.2 1 2V16h5v-.1c0-.8.4-1.5 1-2A6 6 0 0012 3z")
+    val Move: ImageVector get() = BebekIcons.line("M13 4.5a1.5 1.5 0 100-3 1.5 1.5 0 000 3zM7 21l3-6 3 2v5M9.5 11l2-3 3 2.5 3 .5M11.5 8l-3 1-2 3")
     val Question: ImageVector get() = BebekIcons.line(BebekIcons.Question)
     val Tooth: ImageVector get() = BebekIcons.line(BebekIcons.Tooth)
     val Fridge: ImageVector get() = BebekIcons.line(BebekIcons.Fridge)

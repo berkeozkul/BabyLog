@@ -118,7 +118,7 @@ fun VaccineSection(repo: Repository, baby: Baby, modifier: Modifier = Modifier) 
                             when {
                                 isDone -> "✓"
                                 isOverdue -> "!"
-                                else -> "💉"
+                                else -> "•"
                             },
                             fontSize = if (isDone || isOverdue) 20.sp else 18.sp,
                             fontWeight = FontWeight.Bold,
