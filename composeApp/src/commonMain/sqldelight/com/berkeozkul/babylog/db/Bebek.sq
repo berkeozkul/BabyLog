@@ -129,6 +129,9 @@ INSERT INTO growth(babyId, date, heightCm, weightKg) VALUES (?, ?, ?, ?);
 deleteGrowth:
 DELETE FROM growth WHERE id = ?;
 
+updateGrowth:
+UPDATE growth SET date = ?, heightCm = ?, weightKg = ? WHERE id = ?;
+
 allVaccinesDone:
 SELECT * FROM vaccineDone WHERE babyId = ?;
 

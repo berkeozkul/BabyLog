@@ -90,8 +90,17 @@ fun GrowthRedesignScreen(repo: Repository, baby: Baby, modifier: Modifier = Modi
     val sizes by repo.eventsOfType("SIZE", 60).collectAsState(initial = emptyList())
     var selected by remember { mutableStateOf(GrowthTab.WEIGHT) }
     var showSheet by remember { mutableStateOf(false) }
+    var editRow by remember { mutableStateOf<Growth?>(null) }
+    var tableOpen by remember { mutableStateOf(false) }
     val birth = remember(baby.birthDate) { runCatching { LocalDate.parse(baby.birthDate) }.getOrNull() }
     val sex = when (baby.gender) { "BOY" -> Sex.BOY; "GIRL" -> Sex.GIRL; else -> null }
+    if (tableOpen) {
+        GrowthTablePage(entries, birth, sex, onBack = { tableOpen = false }, onEdit = { editRow = it }, modifier = modifier)
+        editRow?.let { r -> GrowthEditSheet(r, birth, onDismiss = { editRow = null },
+            onSave = { d, h, w -> scope.launch { repo.updateGrowth(r.id, d, h, w); editRow = null } },
+            onDelete = { scope.launch { repo.deleteGrowth(r.id); editRow = null } }) }
+        return
+    }
     fun ageMonths(date: String): Float? {
         val measured = runCatching { LocalDate.parse(date) }.getOrNull() ?: return null
         return birth?.daysUntil(measured)?.div(30.44f)
@@ -124,17 +133,21 @@ fun GrowthRedesignScreen(repo: Repository, baby: Baby, modifier: Modifier = Modi
             if (selected != GrowthTab.HEAD && points.size >= 4) {
                 item { GrowthTrend(points, selected) }
             }
-            item { GrowthMeasurements(entries, birth) }
+            item { GrowthMeasurements(entries, birth, onTable = { tableOpen = true }, onEdit = { editRow = it }) }
             item {
                 GrowthSizes(
                     clothes = latestSize(sizes.mapNotNull { it.detail }, "Kıyafet"),
                     diaper = latestSize(sizes.mapNotNull { it.detail }, "Bez"),
                     shoe = latestSize(sizes.mapNotNull { it.detail }, "Ayakkabı"),
+                    onEdit = { showSheet = true },
                 )
             }
         }
     }
 
+    editRow?.let { r -> GrowthEditSheet(r, birth, onDismiss = { editRow = null },
+        onSave = { d, h, w -> scope.launch { repo.updateGrowth(r.id, d, h, w); editRow = null } },
+        onDelete = { scope.launch { repo.deleteGrowth(r.id); editRow = null } }) }
     if (showSheet) {
         GrowthBottomSheet(
             onDismiss = { showSheet = false },
@@ -383,11 +396,11 @@ private fun GrowthTrend(points: List<Pair<Float, Float>>, tab: GrowthTab) {
 }
 
 @Composable
-private fun GrowthMeasurements(entries: List<Growth>, birth: LocalDate?) {
+private fun GrowthMeasurements(entries: List<Growth>, birth: LocalDate?, onTable: () -> Unit, onEdit: (Growth) -> Unit) {
     Column(Modifier.padding(top = 4.dp)) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("Ölçümler", fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = GrowthInk, modifier = Modifier.weight(1f))
-            Text("Tablo görünümü", fontSize = 14.sp, fontWeight = FontWeight.Medium, color = GrowthTeal, modifier = Modifier.padding(vertical = 14.dp))
+            Text("Tablo görünümü", fontSize = 14.sp, fontWeight = FontWeight.Medium, color = GrowthTeal, modifier = Modifier.clickable(onClick = onTable).padding(vertical = 14.dp, horizontal = 4.dp))
         }
         Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp)) {
             TableCell("Tarih", Modifier.weight(1.15f), header = true)
@@ -401,7 +414,7 @@ private fun GrowthMeasurements(entries: List<Growth>, birth: LocalDate?) {
             entries.asReversed().take(8).forEach { row ->
                 val measured = runCatching { LocalDate.parse(row.date) }.getOrNull()
                 val days = if (birth != null && measured != null) birth.daysUntil(measured).coerceAtLeast(0) else null
-                Row(Modifier.fillMaxWidth().growthTopDivider().padding(horizontal = 20.dp, vertical = 12.dp)) {
+                Row(Modifier.fillMaxWidth().growthTopDivider().clickable { onEdit(row) }.padding(horizontal = 20.dp, vertical = 12.dp)) {
                     TableCell(trShortDateTime(row.date), Modifier.weight(1.15f))
                     TableCell(days?.let { if (it < 30) "$it gün" else "${it / 30}a ${it % 30}g" } ?: "—", Modifier.weight(.85f), muted = true)
                     TableCell(row.weightKg?.let(::growthNumber) ?: "—", Modifier.weight(.8f), end = true)
@@ -429,10 +442,13 @@ private fun TableCell(text: String, modifier: Modifier, header: Boolean = false,
 }
 
 @Composable
-private fun GrowthSizes(clothes: String?, diaper: String?, shoe: String?) {
+private fun GrowthSizes(clothes: String?, diaper: String?, shoe: String?, onEdit: () -> Unit = {}) {
     val dGrowthOutline = GrowthOutline
     Column(Modifier.padding(top = 24.dp, bottom = 8.dp)) {
-        Text("Bedenler", fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = GrowthInk, modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
+        Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("Bedenler", fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = GrowthInk, modifier = Modifier.weight(1f).padding(vertical = 8.dp))
+            Text("Güncelle", fontSize = 14.sp, fontWeight = FontWeight.Medium, color = GrowthTeal, modifier = Modifier.clickable(onClick = onEdit).padding(vertical = 12.dp, horizontal = 4.dp))
+        }
         Row(Modifier.padding(horizontal = 20.dp).fillMaxWidth().height(IntrinsicSize.Min).drawBehind {
             drawLine(dGrowthOutline, Offset(0f, 0.5f), Offset(size.width, 0.5f), 1.dp.toPx())
             drawLine(dGrowthOutline, Offset(0f, size.height - 0.5f), Offset(size.width, size.height - 0.5f), 1.dp.toPx())
@@ -450,5 +466,92 @@ private fun SizeMetric(label: String, value: String, meta: String, modifier: Mod
         Text(label, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = GrowthMuted, maxLines = 1)
         Text(value, fontSize = if (value.length > 8) 15.sp else 17.sp, fontWeight = FontWeight.SemiBold, color = GrowthInk, modifier = Modifier.padding(top = 3.dp), maxLines = 1)
         Text(if (warning) "Sınıra yakın" else meta, fontSize = 12.sp, color = if (warning) GrowthWarning else GrowthMuted, modifier = Modifier.padding(top = 2.dp), maxLines = 1)
+    }
+}
+
+
+private fun ageLabel(birth: LocalDate?, date: String): String {
+    val measured = runCatching { LocalDate.parse(date) }.getOrNull() ?: return "—"
+    val days = birth?.daysUntil(measured)?.coerceAtLeast(0) ?: return "—"
+    return if (days < 30) "$days gün" else "${days / 30} ay ${days % 30} gün"
+}
+
+/** Tüm ölçümler: tarih, yaş, kilo, boy ve persentil; satıra dokununca düzenlenir. */
+@Composable
+private fun GrowthTablePage(entries: List<Growth>, birth: LocalDate?, sex: Sex?, onBack: () -> Unit, onEdit: (Growth) -> Unit, modifier: Modifier) {
+    val c = LocalBebekColors.current
+    DetailPage("Ölçüm tablosu", onBack, modifier, subtitle = "${entries.size} ölçüm · düzenlemek için dokunun") {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp)) {
+            TableCell("Tarih", Modifier.weight(1f), header = true)
+            TableCell("Yaş", Modifier.weight(1.1f), header = true)
+            TableCell("Kilo", Modifier.weight(.9f), header = true, end = true)
+            TableCell("Boy", Modifier.weight(.9f), header = true, end = true)
+        }
+        entries.asReversed().forEach { row ->
+            val measured = runCatching { LocalDate.parse(row.date) }.getOrNull()
+            val age = if (birth != null && measured != null) birth.daysUntil(measured).coerceAtLeast(0) / 30.44f else null
+            fun pct(metric: GrowthMetric, v: Double?) = if (v == null || age == null || sex == null) null
+                else runCatching { com.berkeozkul.babylog.model.whoPercentile(metric, sex, age, v.toFloat()) }.getOrNull()
+            Column(Modifier.fillMaxWidth().growthTopDivider().clickable { onEdit(row) }.padding(horizontal = 20.dp, vertical = 12.dp)) {
+                Row {
+                    TableCell(trShortDateTime(row.date), Modifier.weight(1f))
+                    TableCell(ageLabel(birth, row.date), Modifier.weight(1.1f), muted = true)
+                    TableCell(row.weightKg?.let { "${growthNumber(it)} kg" } ?: "—", Modifier.weight(.9f), end = true)
+                    TableCell(row.heightCm?.let { "${growthNumber(it)} cm" } ?: "—", Modifier.weight(.9f), end = true)
+                }
+                val pw = pct(GrowthMetric.WEIGHT, row.weightKg); val ph = pct(GrowthMetric.HEIGHT, row.heightCm)
+                if (pw != null || ph != null) Row(Modifier.padding(top = 2.dp)) {
+                    Spacer(Modifier.weight(2.1f))
+                    TableCell(pw?.let { "~$it. p" } ?: "", Modifier.weight(.9f), muted = true, end = true)
+                    TableCell(ph?.let { "~$it. p" } ?: "", Modifier.weight(.9f), muted = true, end = true)
+                }
+            }
+        }
+        FootNote("Persentiller DSÖ büyüme eğrilerine göre yaklaşıktır.")
+    }
+}
+
+/** Ölçümü düzenle: tarih, kilo, boy; sil. */
+@Composable
+private fun GrowthEditSheet(row: Growth, birth: LocalDate?, onDismiss: () -> Unit, onSave: (String, Double?, Double?) -> Unit, onDelete: () -> Unit) {
+    fun num(d: Double?) = d?.let(::growthNumber) ?: ""
+    var date by remember(row.id) { mutableStateOf(runCatching { LocalDate.parse(row.date) }.getOrNull() ?: Repository.today()) }
+    var weight by remember(row.id) { mutableStateOf(num(row.weightKg)) }
+    var height by remember(row.id) { mutableStateOf(num(row.heightCm)) }
+    var pick by remember { mutableStateOf(false) }
+    var confirm by remember { mutableStateOf(false) }
+    fun parse(s: String) = s.replace(',', '.').trim().toDoubleOrNull()
+    DesignSheet("Ölçümü düzenle", onDismiss, subtitle = ageLabel(birth, date.toString())) {
+        FieldLabel("Tarih")
+        TimeField(trLongDate(date) + " " + date.year) { pick = true }
+        FieldLabel("Kilo (kg)")
+        DecimalInput(weight, { weight = it }, "örn. 3,45")
+        FieldLabel("Boy (cm)")
+        DecimalInput(height, { height = it }, "örn. 50,5")
+        PrimaryAction("Kaydet", enabled = parse(weight) != null || parse(height) != null, modifier = Modifier.padding(top = 16.dp)) {
+            onSave(date.toString(), parse(height), parse(weight))
+        }
+        SecondaryAction(if (confirm) "Silmek için tekrar dokunun" else "Ölçümü sil", modifier = Modifier.padding(top = 8.dp)) {
+            if (confirm) onDelete() else confirm = true
+        }
+    }
+    if (pick) PastDatePicker(date, { pick = false }) { date = it }
+}
+
+@Composable
+private fun DecimalInput(value: String, onChange: (String) -> Unit, placeholder: String) {
+    val c = LocalBebekColors.current
+    Box(
+        Modifier.fillMaxWidth().height(50.dp).clip(RoundedCornerShape(10.dp)).background(c.surface)
+            .border(1.dp, c.border, RoundedCornerShape(10.dp)).padding(horizontal = 14.dp),
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        if (value.isEmpty()) Text(placeholder, fontSize = 16.sp, color = c.textMuted)
+        androidx.compose.foundation.text.BasicTextField(
+            value, { v -> onChange(v.filter { it.isDigit() || it == ',' || it == '.' }) }, singleLine = true,
+            textStyle = androidx.compose.ui.text.TextStyle(fontSize = 16.sp, color = c.textStrong),
+            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Decimal, imeAction = androidx.compose.ui.text.input.ImeAction.Done),
+            cursorBrush = androidx.compose.ui.graphics.SolidColor(c.action), modifier = Modifier.fillMaxWidth(),
+        )
     }
 }

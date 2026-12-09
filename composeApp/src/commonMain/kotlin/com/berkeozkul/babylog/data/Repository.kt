@@ -106,6 +106,10 @@ class Repository(private val driverFactory: DriverFactory) {
         q.insertGrowth(activeBabyId.value, today().toString(), heightCm, weightKg)
     }
 
+    suspend fun updateGrowth(id: Long, date: String, heightCm: Double?, weightKg: Double?) = withContext(Dispatchers.Default) {
+        q.updateGrowth(date, heightCm, weightKg, id)
+    }
+
     suspend fun deleteGrowth(id: Long) = withContext(Dispatchers.Default) {
         q.deleteGrowth(id)
     }
