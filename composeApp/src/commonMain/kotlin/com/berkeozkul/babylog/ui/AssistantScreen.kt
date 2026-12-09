@@ -71,6 +71,7 @@ fun AssistantScreen(repo: Repository, baby: Baby, modifier: Modifier = Modifier,
     var question by remember { mutableStateOf("") }
     var loading by remember { mutableStateOf(false) }
     val messages = remember { mutableStateListOf<ChatMessage>() }
+    @Suppress("DEPRECATION") val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
 
     LaunchedEffect(Unit) {
         apiKey = repo.getSetting(KEY_GEMINI)?.ifBlank { null }
@@ -174,10 +175,19 @@ fun AssistantScreen(repo: Repository, baby: Baby, modifier: Modifier = Modifier,
                         }
                     } else {
                         Column {
+                            androidx.compose.foundation.text.selection.SelectionContainer {
+                                Text(
+                                    m.text, fontSize = 14.sp, lineHeight = 20.sp, color = c.textStrong,
+                                    modifier = Modifier.widthIn(max = 300.dp).clip(RoundedCornerShape(12.dp)).background(c.surface)
+                                        .border(1.dp, c.border, RoundedCornerShape(12.dp)).padding(14.dp),
+                                )
+                            }
+                            var copied by remember(m) { mutableStateOf(false) }
                             Text(
-                                m.text, fontSize = 14.sp, lineHeight = 20.sp, color = c.textStrong,
-                                modifier = Modifier.widthIn(max = 300.dp).clip(RoundedCornerShape(12.dp)).background(c.surface)
-                                    .border(1.dp, c.border, RoundedCornerShape(12.dp)).padding(14.dp),
+                                if (copied) "✓ Kopyalandı" else "Kopyala", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = c.action,
+                                modifier = Modifier.padding(top = 6.dp).clickable {
+                                    clipboard.setText(androidx.compose.ui.text.AnnotatedString(m.text)); copied = true
+                                },
                             )
                             m.source?.let { Text(it, fontSize = 11.sp, color = c.textMuted, modifier = Modifier.padding(top = 4.dp)) }
                             val asked = messages.getOrNull(messages.indexOf(m) - 1)?.takeIf { it.fromUser }?.text

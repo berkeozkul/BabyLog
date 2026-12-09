@@ -52,8 +52,22 @@ class GeminiClient(private val apiKey: String) {
     }
 
     suspend fun generate(prompt: String): String {
+        var last: Exception? = null
+        for (model in MODELS) {
+            try {
+                return generateWith(model, prompt)
+            } catch (e: ModelUnavailable) {
+                last = e
+            }
+        }
+        throw IllegalStateException("Asistan modeline şu an ulaşılamıyor. Lütfen daha sonra tekrar deneyin.", last)
+    }
+
+    private class ModelUnavailable(msg: String) : Exception(msg)
+
+    private suspend fun generateWith(model: String, prompt: String): String {
         val response: GeminiResponse = http.post(
-            "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent"
+            "https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent"
         ) {
             header("x-goog-api-key", apiKey)
             contentType(ContentType.Application.Json)
@@ -61,11 +75,20 @@ class GeminiClient(private val apiKey: String) {
         }.body()
 
         response.error?.let { err ->
-            throw IllegalStateException(err.message ?: "Gemini isteği başarısız oldu.")
+            val m = err.message.orEmpty()
+            if (m.contains("no longer available", true) || m.contains("not found", true) || m.contains("not supported", true)) {
+                throw ModelUnavailable(m)
+            }
+            throw IllegalStateException(m.ifBlank { "Asistan isteği başarısız oldu." })
         }
         return response.candidates.firstOrNull()
             ?.content?.parts?.firstOrNull()?.text
             ?.trim()
-            ?: throw IllegalStateException("Gemini'den boş yanıt geldi.")
+            ?: throw IllegalStateException("Asistandan boş yanıt geldi.")
+    }
+
+    private companion object {
+        /** Sırayla denenir; biri kaldırılırsa bir sonrakine geçilir. */
+        val MODELS = listOf("gemini-3.5-flash-lite", "gemini-flash-lite-latest", "gemini-flash-latest")
     }
 }
