@@ -82,6 +82,7 @@ import com.berkeozkul.babylog.ui.OfflineStatusBanner
 import com.berkeozkul.babylog.ui.ProfileScreen
 import com.berkeozkul.babylog.ui.PrivacyInfoScreen
 import com.berkeozkul.babylog.ui.SoundsScreen
+import com.berkeozkul.babylog.ui.ExploreScreen
 import com.berkeozkul.babylog.ui.StartupErrorState
 import com.berkeozkul.babylog.ui.TodayAdaptiveScreen
 import com.berkeozkul.babylog.sync.FamilySyncController
@@ -109,7 +110,7 @@ enum class Tab(val title: String) {
 
 private val SplashBackground = androidx.compose.ui.graphics.Color(0xFF3A594A)
 
-private enum class Overlay { NONE, PROFILE, ASSISTANT, MEMORIES, SOUNDS, FAMILY_SYNC, NOTIFICATIONS, HOME_SETTINGS, BABY_PROFILES, DATA_AND_BACKUP, PRIVACY, HELP, WAKE_WINDOW, SHIFT, VOICE }
+private enum class Overlay { NONE, PROFILE, ASSISTANT, MEMORIES, SOUNDS, FAMILY_SYNC, NOTIFICATIONS, HOME_SETTINGS, BABY_PROFILES, DATA_AND_BACKUP, PRIVACY, HELP, WAKE_WINDOW, SHIFT, VOICE, EXPLORE, DEV }
 
 @Composable
 fun App(
@@ -273,6 +274,8 @@ fun App(
 
                 Overlay.MEMORIES -> MemoriesScreen(repo, photoPicker, mod, onBack = { overlay = Overlay.NONE }, birthDate = baby?.birthDate, babyName = baby?.name.orEmpty(), backupIo = backupIo)
 
+                Overlay.EXPLORE -> ExploreScreen(baby!!, mod, onBack = { overlay = Overlay.NONE }, onDevelopment = { overlay = Overlay.DEV })
+                Overlay.DEV -> com.berkeozkul.babylog.ui.DevelopmentPage(repo, baby!!, onBack = { overlay = Overlay.EXPLORE }, modifier = mod)
                 Overlay.SOUNDS -> SoundsScreen(noisePlayer, mod, onBack = { overlay = Overlay.NONE })
 
                 Overlay.FAMILY_SYNC -> FamilySyncScreen(repo, backupIo, mod, onBack = { overlay = Overlay.NONE })
@@ -312,6 +315,7 @@ fun App(
                         modifier = mod,
                         onMemories = { overlay = Overlay.MEMORIES },
                         onSounds = { overlay = Overlay.SOUNDS },
+                        onExplore = { overlay = Overlay.EXPLORE },
                         onAssistant = { overlay = Overlay.ASSISTANT },
                         onFamilySync = { overlay = Overlay.FAMILY_SYNC },
                         onDataAndBackup = { overlay = Overlay.DATA_AND_BACKUP },
