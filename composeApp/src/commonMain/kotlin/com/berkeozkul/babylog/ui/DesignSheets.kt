@@ -402,43 +402,13 @@ fun EventBottomSheet(
     var note by remember { mutableStateOf("") }
     when (type) {
         "DIAPER" -> {
-            var kind by remember { mutableStateOf<String?>("Çiş") }
-            var texture by remember { mutableStateOf<String?>(null) }
-            var color by remember { mutableStateOf<String?>(null) }
+            var diaperDetail by remember { mutableStateOf<String?>("Çiş") }
             DesignSheet("Bez", onDismiss) {
-                FieldLabel("Ne vardı?")
-                ChoiceRow(listOf("Çiş", "Kaka", "Çiş + kaka", "Kuru"), kind) { kind = it }
-                if (kind == "Kaka" || kind == "Çiş + kaka") {
-                FieldLabel("Kıvam (isteğe bağlı)")
-                ChoiceRow(listOf("Sıvı", "Yumuşak", "Normal", "Sert"), texture) { texture = if (texture == it) null else it }
-                FieldLabel("Renk (isteğe bağlı)")
-                val colors = listOf(
-                    "Sarı" to Color(0xFFE2B33C), "Hardal" to Color(0xFFC8962E), "Yeşil" to Color(0xFF6F8A3A),
-                    "Kahve" to Color(0xFF6B4A2E), "Diğer" to Color(0xFFD5D5D0),
-                )
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    colors.forEach { (name, swatch) ->
-                        val sel = color == name
-                        Column(
-                            Modifier.weight(1f).height(56.dp).clip(RoundedCornerShape(10.dp))
-                                .border(if (sel) 1.5.dp else 1.dp, if (sel) c.textStrong else c.border, RoundedCornerShape(10.dp))
-                                .clickable { color = if (sel) null else name },
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.Center,
-                        ) {
-                            Box(Modifier.size(16.dp).clip(CircleShape).background(swatch))
-                            Text(name, fontSize = 11.sp, color = c.textStrong, modifier = Modifier.padding(top = 4.dp))
-                        }
-                    }
-                }
-                }
+                DiaperPicker(null) { diaperDetail = it }
                 FieldLabel("Saat")
                 NowTimeField()
                 NoteBox("Beyaz, kırmızı veya siyah dışkı fark ederseniz doktorunuza danışın.", warning = true)
-                PrimaryAction("Kaydet") {
-                    val poop = kind == "Kaka" || kind == "Çiş + kaka"
-                    onSave(listOfNotNull(kind, texture?.takeIf { poop }, color?.takeIf { poop }).joinToString(" · ").ifBlank { null })
-                }
+                PrimaryAction("Kaydet") { onSave(diaperDetail) }
             }
         }
         "SLEEP" -> {
@@ -644,7 +614,8 @@ fun EditEventSheet(
             FieldLabel("Sağ")
             Stepper("$right", "dk", { right = (right - 1).coerceAtLeast(0) }, { right += 1 })
         }
-        if (!isSleep) {
+        if (event.type == "DIAPER") DiaperPicker(event.detail) { detail = it ?: "" }
+        else if (!isSleep) {
             FieldLabel("Not")
             DesignInput(detail, { detail = it }, "Detay veya not")
         }
@@ -692,5 +663,59 @@ internal fun DeleteConfirmDialog(summary: String, onCancel: () -> Unit, onConfir
                 shape = RoundedCornerShape(10.dp), border = androidx.compose.foundation.BorderStroke(1.dp, c.error),
             ) { Text("Kaydı sil", fontSize = 15.sp, fontWeight = FontWeight.Medium, color = c.error) }
         }
+    }
+}
+
+
+private val DIAPER_KINDS = listOf("Çiş", "Kaka", "Çiş + kaka", "Kuru")
+private val DIAPER_TEXTURES = listOf("Sıvı", "Yumuşak", "Normal", "Sert")
+private val DIAPER_COLORS = listOf("Sarı", "Hardal", "Yeşil", "Kahve", "Diğer")
+
+/** Bez seçimi: Çiş / Kaka / Çiş + kaka / Kuru; kaka varsa kıvam ve renk. Eski "Islak/Kirli" kayıtlarını da okur. */
+@Composable
+internal fun DiaperPicker(initial: String?, onChange: (String?) -> Unit) {
+    val c = LocalBebekColors.current
+    val parts = initial.orEmpty().split("·").map { it.trim() }
+    val init = parts.firstOrNull()?.let { p ->
+        when {
+            p in DIAPER_KINDS -> p
+            p.contains("Islak", true) && p.contains("kirli", true) -> "Çiş + kaka"
+            p.contains("Islak", true) -> "Çiş"
+            p.contains("Kirli", true) -> "Kaka"
+            else -> null
+        }
+    } ?: "Çiş"
+    var kind by remember { mutableStateOf<String?>(init) }
+    var texture by remember { mutableStateOf(parts.firstOrNull { it in DIAPER_TEXTURES }) }
+    var color by remember { mutableStateOf(parts.firstOrNull { it in DIAPER_COLORS }) }
+    androidx.compose.runtime.LaunchedEffect(kind, texture, color) {
+        val poop = kind == "Kaka" || kind == "Çiş + kaka"
+        onChange(listOfNotNull(kind, texture?.takeIf { poop }, color?.takeIf { poop }).joinToString(" · ").ifBlank { null })
+    }
+    FieldLabel("Ne vardı?")
+    ChoiceRow(listOf("Çiş", "Kaka", "Çiş + kaka", "Kuru"), kind) { kind = it }
+    if (kind == "Kaka" || kind == "Çiş + kaka") {
+    FieldLabel("Kıvam (isteğe bağlı)")
+    ChoiceRow(listOf("Sıvı", "Yumuşak", "Normal", "Sert"), texture) { texture = if (texture == it) null else it }
+    FieldLabel("Renk (isteğe bağlı)")
+    val colors = listOf(
+        "Sarı" to Color(0xFFE2B33C), "Hardal" to Color(0xFFC8962E), "Yeşil" to Color(0xFF6F8A3A),
+        "Kahve" to Color(0xFF6B4A2E), "Diğer" to Color(0xFFD5D5D0),
+    )
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        colors.forEach { (name, swatch) ->
+            val sel = color == name
+            Column(
+                Modifier.weight(1f).height(56.dp).clip(RoundedCornerShape(10.dp))
+                    .border(if (sel) 1.5.dp else 1.dp, if (sel) c.textStrong else c.border, RoundedCornerShape(10.dp))
+                    .clickable { color = if (sel) null else name },
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
+            ) {
+                Box(Modifier.size(16.dp).clip(CircleShape).background(swatch))
+                Text(name, fontSize = 11.sp, color = c.textStrong, modifier = Modifier.padding(top = 4.dp))
+            }
+        }
+    }
     }
 }

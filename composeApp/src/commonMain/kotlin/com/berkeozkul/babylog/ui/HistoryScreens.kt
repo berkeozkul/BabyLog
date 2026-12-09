@@ -680,8 +680,10 @@ internal fun AddToDaySheet(day: LocalDate, initialType: String? = null, onDismis
         }
         FieldLabel("Saat", top = 16)
         TimeField("${day.dayOfMonth} ${MONTHS[day.monthNumber - 1]} · ${time.hour.toString().padStart(2, '0')}:${time.minute.toString().padStart(2, '0')}") { pick = true }
-        FieldLabel(if (type == "Uyku") "Süre (ör. 1 sa 20 dk)" else "Ayrıntı (isteğe bağlı)", top = 16)
-        DesignInput(detail, { detail = it }, when (type) { "Uyku" -> "1 sa 20 dk"; "Bez" -> "Çiş + kaka"; "Formül" -> "120 ml"; "Ateş" -> "37,8 °C"; else -> "" })
+        if (type == "Bez") DiaperPicker(null) { detail = it ?: "" } else {
+            FieldLabel(if (type == "Uyku") "Süre (ör. 1 sa 20 dk)" else "Ayrıntı (isteğe bağlı)", top = 16)
+            DesignInput(detail, { detail = it }, when (type) { "Uyku" -> "1 sa 20 dk"; "Formül" -> "120 ml"; "Ateş" -> "37,8 °C"; else -> "" })
+        }
         PrimaryAction("Kaydet", top = 20.dp) {
             onSave(ADD_TYPES.first { it.first == type }.second, time, detail.trim().ifBlank { if (type == "Uyku") "1 sa" else null })
         }
