@@ -101,12 +101,12 @@ internal fun MemoryViewer(
                 note?.let { Text(it, fontSize = 15.sp, lineHeight = 22.sp, color = ink.copy(alpha = .9f), modifier = Modifier.padding(top = 8.dp, bottom = 12.dp)) }
                 Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (photo != null && backupIo != null) {
-                        ViewerAction(BebekIcons.line("M12 4v11M7 10l5 5 5-5M5 20h14"), "İndir", photo != null, Modifier.weight(1f)) {
+                        ViewerAction(BebekIcons.line("M12 4 v11M7 10 l5 5 5 -5M5 20 h14"), "İndir", photo != null, Modifier.weight(1f)) {
                             backupIo.savePhotoToGallery(photo) { ok -> toast = if (ok) "Galeriye kaydedildi" else "Kaydedilemedi · izinleri kontrol edin" }
                         }
                         ViewerAction(BebekIcons.line(BebekIcons.Upload), "Paylaş", photo != null, Modifier.weight(1f)) { backupIo.sharePhoto(photo) }
                     }
-                    ViewerAction(BebekIcons.line("M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"), "Sil", photo != null, Modifier.weight(1f), danger = true) { confirmDelete = true }
+                    ViewerAction(BebekIcons.line("M4 7 h16M10 11 v6M14 11 v6M6 7 l1 12 a2 2 0 0 0 2 2 h6 a2 2 0 0 0 2 -2 l1 -12M9 7 V4 h6 v3"), "Sil", photo != null, Modifier.weight(1f), danger = true) { confirmDelete = true }
                 }
             }
 

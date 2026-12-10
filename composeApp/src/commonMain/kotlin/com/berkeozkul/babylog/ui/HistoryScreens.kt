@@ -202,7 +202,7 @@ internal fun FlowHeader(title: String, filtered: Boolean, onFilter: () -> Unit) 
     Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp, top = 20.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(title, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong, modifier = Modifier.weight(1f))
         Row(Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = onFilter).padding(8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            Icon(BebekIcons.line("M4 6h16M7 12h10M10 18h4"), null, tint = c.action, modifier = Modifier.size(16.dp))
+            Icon(BebekIcons.line("M4 6 h16M7 12 h10M10 18 h4"), null, tint = c.action, modifier = Modifier.size(16.dp))
             Text(if (filtered) "Filtre açık" else "Filtrele", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = c.action)
         }
     }

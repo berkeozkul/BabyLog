@@ -36,11 +36,11 @@ import kotlinx.coroutines.delay
 private data class SoundDef(val type: NoiseType, val icon: String, val name: String)
 
 private val SOUNDS = listOf(
-    SoundDef(NoiseType.WHITE, BebekIcons.Wave, "Beyaz gürültü"),
-    SoundDef(NoiseType.FAN, "M12 12m-2 0a2 2 0 1 0 4 0a2 2 0 1 0 -4 0M12 10C11 6 7 5 6 8s4 4 6 4M14 12c4 -1 5 3 2 4s-4 -4 -4 -4M10 12c-4 1 -5 -3 -2 -4", "Vantilatör"),
-    SoundDef(NoiseType.RAIN, "M8 15v3M12 15v5M16 15v3M7 12a4 4 0 0 1 1-7.9A5 5 0 0 1 17.6 6 3.5 3.5 0 0 1 17 13H7", "Yağmur"),
-    SoundDef(NoiseType.HEARTBEAT, BebekIcons.Heart, "Kalp atışı"),
-    SoundDef(NoiseType.LULLABY, "M4 12h1M7 9v6M10 6v12M13 9v6M16 7v10M19 11v2", "Ninni (enstrümantal)"),
+    SoundDef(NoiseType.WHITE, "M3 12 c1.5 -3 3 -3 4.5 0 s3 3 4.5 0 3 -3 4.5 0 3 3 4.5 0", "Beyaz gürültü"),
+    SoundDef(NoiseType.FAN, "M12 13.5 a1.5 1.5 0 1 0 0 -3 1.5 1.5 0 0 0 0 3zM12 10.5 c0 -3.5 1.5 -6.5 4 -6 s1.2 4.5 -2.5 6M13.5 12 c3.5 0 6.5 1.5 6 4 s-4.5 1.2 -6 -2.5M12 13.5 c0 3.5 -1.5 6.5 -4 6 s-1.2 -4.5 2.5 -6M10.5 12 c-3.5 0 -6.5 -1.5 -6 -4 s4.5 -1.2 6 2.5", "Vantilatör"),
+    SoundDef(NoiseType.RAIN, "M7 13.5 a4.5 4.5 0 0 1 -.6 -9 A6 6 0 0 1 18 4.5 a4.5 4.5 0 0 1 -.5 9M8 17 l-1 3M12 17 l-1 3M16 17 l-1 3", "Yağmur"),
+    SoundDef(NoiseType.HEARTBEAT, "M3 12 h4 l2 -5 3 10 2 -5 h7", "Kalp atışı"),
+    SoundDef(NoiseType.LULLABY, "M9 18.5 a2.5 2.5 0 1 1 -5 0 2.5 2.5 0 0 1 5 0zM9 18.5 V5.5 l11 -2.5 v13M20 16 a2.5 2.5 0 1 1 -5 0 2.5 2.5 0 0 1 5 0zM9 9.5 L20 7", "Ninni (enstrümantal)"),
     SoundDef(NoiseType.OCEAN, BebekIcons.Wave, "Okyanus"),
 )
 
@@ -86,7 +86,7 @@ fun SoundsScreen(player: NoisePlayer, modifier: Modifier = Modifier, onBack: () 
                         },
                         contentAlignment = Alignment.Center,
                     ) {
-                        BebekIcon(if (NowPlaying.paused) "M7 4l13 8 -13 8z" else BebekIcons.Pause, if (NowPlaying.paused) "Sürdür" else "Duraklat", size = 20.dp, tint = c.actionContent)
+                        BebekIcon(if (NowPlaying.paused) "M7.5 4.8 v14.4 a1 1 0 0 0 1.5 .9 l11.4 -7.2 a1 1 0 0 0 0 -1.8 L9 3.9 a1 1 0 0 0 -1.5 .9z" else BebekIcons.Pause, if (NowPlaying.paused) "Sürdür" else "Duraklat", size = 20.dp, tint = c.actionContent)
                     }
                     Spacer(Modifier.width(12.dp))
                     Text("Durdur", fontSize = 15.sp, color = c.action, fontWeight = FontWeight.Medium,
@@ -148,7 +148,7 @@ fun NowPlayingBar(modifier: Modifier = Modifier, onOpen: () -> Unit = {}) {
         Box(
             Modifier.size(44.dp).clip(CircleShape).clickable { if (NowPlaying.paused) NowPlaying.start(s) else NowPlaying.pause() },
             contentAlignment = Alignment.Center,
-        ) { BebekIcon(if (NowPlaying.paused) "M7 4l13 8 -13 8z" else BebekIcons.Pause, if (NowPlaying.paused) "Sürdür" else "Duraklat", size = 20.dp, tint = c.textStrong) }
+        ) { BebekIcon(if (NowPlaying.paused) "M7.5 4.8 v14.4 a1 1 0 0 0 1.5 .9 l11.4 -7.2 a1 1 0 0 0 0 -1.8 L9 3.9 a1 1 0 0 0 -1.5 .9z" else BebekIcons.Pause, if (NowPlaying.paused) "Sürdür" else "Duraklat", size = 20.dp, tint = c.textStrong) }
         Text("Durdur", fontSize = 14.sp, fontWeight = FontWeight.Medium, color = c.action,
             modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { NowPlaying.stop() }.padding(horizontal = 10.dp, vertical = 12.dp))
     }

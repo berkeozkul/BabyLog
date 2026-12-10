@@ -43,13 +43,13 @@ private fun hm(t: LocalDateTime) = "${t.hour.toString().padStart(2, '0')}:${t.mi
 
 internal object NewIcons {
     val Pill: ImageVector get() = LineIcons.Pill
-    val Spark: ImageVector get() = BebekIcons.line("M11 3.5l2.3 4.7 5.2.8-3.8 3.7.9 5.2-4.6-2.4-4.6 2.4.9-5.2L3.5 9l5.2-.8zM19.5 15v4M17.5 17h4")
-    val Moon: ImageVector get() = BebekIcons.line("M19.5 14.6A7.5 7.5 0 019.4 4.5a7.5 7.5 0 1010.1 10.1zM15 3.5h4l-4 4h4")
-    val Sun: ImageVector get() = BebekIcons.line("M3 18.5h18M7 18.5a5 5 0 0110 0M12 7.5v3M5.7 11.6l1.9 1.3M18.3 11.6l-1.9 1.3M9 21h6")
-    val Drop: ImageVector get() = BebekIcons.line("M12 3.5c3.2 3.8 6 7.2 6 10.5a6 6 0 01-12 0c0-3.3 2.8-6.7 6-10.5zM9.4 14.6a2.6 2.6 0 002.6 2.6")
-    val Trend: ImageVector get() = BebekIcons.line("M5 21V3.5M5 4h12.5L15 8.5l2.5 4.5H5")
-    val ChevronRight: ImageVector get() = BebekIcons.line("M9 5l7 7-7 7")
-    val Warning: ImageVector get() = BebekIcons.line("M10.3 4.2L2.8 17.5A2 2 0 004.5 20.5h15a2 2 0 001.7-3L13.7 4.2a2 2 0 00-3.4 0zM12 9.5v4M12 17v.01")
+    val Spark: ImageVector get() = BebekIcons.line("M11 3.5 l2.3 4.7 5.2 .8 -3.8 3.7 .9 5.2 -4.6 -2.4 -4.6 2.4 .9 -5.2 L3.5 9 l5.2 -.8zM19.5 15 v4M17.5 17 h4")
+    val Moon: ImageVector get() = BebekIcons.line("M19.5 14.6 A7.5 7.5 0 0 1 9.4 4.5 a7.5 7.5 0 1 0 10.1 10.1zM15 3.5 h4 l-4 4 h4")
+    val Sun: ImageVector get() = BebekIcons.line("M3 18.5 h18M7 18.5 a5 5 0 0 1 10 0M12 7.5 v3M5.7 11.6 l1.9 1.3M18.3 11.6 l-1.9 1.3M9 21 h6")
+    val Drop: ImageVector get() = BebekIcons.line("M12 3.5 c3.2 3.8 6 7.2 6 10.5 a6 6 0 0 1 -12 0 c0 -3.3 2.8 -6.7 6 -10.5zM9.4 14.6 a2.6 2.6 0 0 0 2.6 2.6")
+    val Trend: ImageVector get() = BebekIcons.line("M5 21 V3.5M5 4 h12.5 L15 8.5 l2.5 4.5 H5")
+    val ChevronRight: ImageVector get() = BebekIcons.line("M9 5 l7 7 -7 7")
+    val Warning: ImageVector get() = BebekIcons.line("M10.3 4.2 L2.8 17.5 A2 2 0 0 0 4.5 20.5 h15 a2 2 0 0 0 1.7 -3 L13.7 4.2 a2 2 0 0 0 -3.4 0zM12 9.5 v4M12 17 v.01")
 }
 
 /** Tasarımdaki kart kabuğu: 20 kenar boşluğu, surface, ince çerçeve, 14 köşe, 16 iç boşluk. */

@@ -703,7 +703,7 @@ private fun DoctorNotesPage(items: List<DoctorItem>, onBack: () -> Unit, onOpen:
                 .background(c.surface).border(1.dp, c.border, RoundedCornerShape(10.dp)).padding(horizontal = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(BebekIcons.line("M11 4a7 7 0 1 0 0 14a7 7 0 0 0 0 -14zM20 20l-4 -4"), null, tint = c.textMuted, modifier = Modifier.size(18.dp))
+            Icon(BebekIcons.line("M11 4 a7 7 0 1 0 0 14 a7 7 0 0 0 0 -14zM20 20 l-4 -4"), null, tint = c.textMuted, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(8.dp))
             Box(Modifier.weight(1f)) {
                 if (query.isEmpty()) Text("Notlarda ara: “D vitamini”, “göz”…", fontSize = 15.sp, color = c.textMuted)
