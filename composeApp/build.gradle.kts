@@ -58,6 +58,7 @@ kotlin {
             implementation(libs.androidx.biometric)
             implementation(libs.sqldelight.android.driver)
             implementation(libs.ktor.client.okhttp)
+            implementation(compose.preview)
         }
         iosMain.dependencies {
             implementation(libs.sqldelight.native.driver)
@@ -94,4 +95,8 @@ sqldelight {
             packageName.set("com.berkeozkul.babylog.db")
         }
     }
+}
+
+dependencies {
+    debugImplementation(compose.uiTooling)
 }

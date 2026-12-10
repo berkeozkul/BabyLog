@@ -44,8 +44,10 @@ private val StateSkeleton = Color(0xFFECE9E2)
 private val StateOutline = BebekLightColors.border
 private val StateInk = BebekLightColors.textStrong
 private val StateMuted = BebekLightColors.textMuted
-private val StateTeal = BebekLightColors.action
-private val StateTealSoft = BebekLightColors.actionContainer
+private val StateTeal: Color
+    @Composable @androidx.compose.runtime.ReadOnlyComposable get() = androidx.compose.material3.MaterialTheme.colorScheme.primary
+private val StateTealSoft: Color
+    @Composable @androidx.compose.runtime.ReadOnlyComposable get() = androidx.compose.material3.MaterialTheme.colorScheme.primaryContainer
 private val StateError = BebekLightColors.error
 
 @Composable

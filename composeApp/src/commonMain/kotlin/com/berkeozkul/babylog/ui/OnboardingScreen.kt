@@ -38,6 +38,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -61,13 +62,20 @@ import kotlinx.coroutines.launch
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.daysUntil
 
-private val OnboardingBg = BebekLightColors.background
-private val OnboardingSurface = BebekLightColors.surface
-private val OnboardingOutline = BebekLightColors.border
-private val OnboardingInk = BebekLightColors.textStrong
-private val OnboardingMuted = BebekLightColors.textMuted
-private val OnboardingTeal = BebekLightColors.action
-private val OnboardingTealSoft = BebekLightColors.actionContainer
+private val OnboardingBg: Color
+    @Composable @androidx.compose.runtime.ReadOnlyComposable get() = MaterialTheme.colorScheme.background
+private val OnboardingSurface: Color
+    @Composable @androidx.compose.runtime.ReadOnlyComposable get() = MaterialTheme.colorScheme.surface
+private val OnboardingOutline: Color
+    @Composable @androidx.compose.runtime.ReadOnlyComposable get() = MaterialTheme.colorScheme.outline
+private val OnboardingInk: Color
+    @Composable @androidx.compose.runtime.ReadOnlyComposable get() = MaterialTheme.colorScheme.onSurface
+private val OnboardingMuted: Color
+    @Composable @androidx.compose.runtime.ReadOnlyComposable get() = MaterialTheme.colorScheme.onSurfaceVariant
+private val OnboardingTeal: Color
+    @Composable @androidx.compose.runtime.ReadOnlyComposable get() = MaterialTheme.colorScheme.primary
+private val OnboardingTealSoft: Color
+    @Composable @androidx.compose.runtime.ReadOnlyComposable get() = MaterialTheme.colorScheme.primaryContainer
 
 @Composable
 fun OnboardingScreen(repo: Repository, onComplete: () -> Unit) {
@@ -78,7 +86,6 @@ fun OnboardingScreen(repo: Repository, onComplete: () -> Unit) {
     var gender by remember { mutableStateOf<String?>(null) }
     var birthWeight by remember { mutableStateOf("") }
     var feeding by remember { mutableStateOf("MIXED") }
-    var darkAppearance by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var saving by remember { mutableStateOf(false) }
     var joining by remember { mutableStateOf(false) }
@@ -99,7 +106,12 @@ fun OnboardingScreen(repo: Repository, onComplete: () -> Unit) {
             1 -> OnboardingProfile(
                 name = name, onName = { name = it; error = null },
                 birthDate = birthDate, onBirthDate = { birthDate = it; error = null },
-                gender = gender, onGender = { gender = it },
+                gender = gender, onGender = { g ->
+                    gender = g
+                    // Kayıtlı aksan yeni listede yoksa Yeşil'e döner.
+                    if (AccentStore.current !in accentsFor(g)) AccentStore.preview(AppAccent.Green)
+                },
+                accent = AccentStore.current, onAccent = { AccentStore.preview(it) },
                 birthWeight = birthWeight, onBirthWeight = { birthWeight = it },
                 error = error, onBack = { page = 0 },
                 onNext = {
@@ -114,7 +126,6 @@ fun OnboardingScreen(repo: Repository, onComplete: () -> Unit) {
             )
             else -> OnboardingPreferences(
                 name = name.trim(), feeding = feeding, onFeeding = { feeding = it },
-                darkAppearance = darkAppearance, onDarkAppearance = { darkAppearance = it },
                 saving = saving, onBack = { page = 1 },
                 onFinish = {
                     if (!saving) scope.launch {
@@ -122,7 +133,7 @@ fun OnboardingScreen(repo: Repository, onComplete: () -> Unit) {
                         repo.addBaby(name.trim(), birthDate.trim(), gender)
                         birthWeight.replace(',', '.').toDoubleOrNull()?.takeIf { it in 1.0..8.0 }?.let { repo.addGrowth(null, it) }
                         repo.setSetting("feeding_preference", feeding)
-                        repo.setSetting("appearance_dark", darkAppearance.toString())
+                        AccentStore.set(repo, AccentStore.current)
                         repo.setSetting("onboarding_completed", "true")
                         onComplete()
                     }
@@ -151,10 +162,12 @@ private fun OnboardingValue(onNext: () -> Unit, onInvite: () -> Unit) {
 
 @Composable
 private fun OnboardingTimeline() {
+    val c = LocalBebekColors.current
+    val outline = OnboardingOutline
     Canvas(Modifier.fillMaxWidth().height(70.dp).padding(top = 36.dp)) {
-        drawLine(OnboardingOutline, Offset(0f, size.height - 1f), Offset(size.width, size.height - 1f), 1.dp.toPx())
-        drawLine(Color(0xFF4A5A8C), Offset(0f, 4.dp.toPx()), Offset(size.width * .62f, 4.dp.toPx()), 12.dp.toPx())
-        listOf(.30f, .52f, .74f).forEachIndexed { index, x -> drawCircle(if (index == 1) Color(0xFF9A6A1E) else Color(0xFF7D4A6E), 4.dp.toPx(), Offset(size.width * x, 24.dp.toPx())) }
+        drawLine(outline, Offset(0f, size.height - 1f), Offset(size.width, size.height - 1f), 1.dp.toPx())
+        drawLine(c.sleep, Offset(0f, 4.dp.toPx()), Offset(size.width * .62f, 4.dp.toPx()), 12.dp.toPx())
+        listOf(.30f, .52f, .74f).forEachIndexed { index, x -> drawCircle(if (index == 1) c.feed else c.nurse, 4.dp.toPx(), Offset(size.width * x, 24.dp.toPx())) }
     }
 }
 
@@ -168,6 +181,7 @@ private fun OnboardingProfile(
     name: String, onName: (String) -> Unit,
     birthDate: String, onBirthDate: (String) -> Unit,
     gender: String?, onGender: (String?) -> Unit,
+    accent: AppAccent = AppAccent.Green, onAccent: (AppAccent) -> Unit = {},
     birthWeight: String, onBirthWeight: (String) -> Unit,
     error: String?, onBack: () -> Unit, onNext: () -> Unit,
 ) {
@@ -189,9 +203,11 @@ private fun OnboardingProfile(
                 SelectButton(label, gender == value, Modifier.weight(1f)) { onGender(value) }
             }
         }
+        // Cinsiyet girilmemişse yalnızca Yeşil vardır; satır gösterilmez.
+        AccentPicker(accentsFor(gender), accent, Modifier.padding(top = 16.dp), onAccent)
         FieldLabel("Doğum kilosu (isteğe bağlı)")
         OnboardingField(birthWeight, onBirthWeight, "örn. 3,25", KeyboardType.Decimal)
-        error?.let { Text(it, fontSize = 13.sp, color = Color(0xFFB3261E), modifier = Modifier.padding(top = 8.dp)) }
+        error?.let { Text(it, fontSize = 13.sp, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 8.dp)) }
         Spacer(Modifier.weight(1f))
         PrimaryOnboardingButton("Devam", onNext)
     }
@@ -200,7 +216,6 @@ private fun OnboardingProfile(
 @Composable
 private fun OnboardingPreferences(
     name: String, feeding: String, onFeeding: (String) -> Unit,
-    darkAppearance: Boolean, onDarkAppearance: (Boolean) -> Unit,
     saving: Boolean, onBack: () -> Unit, onFinish: () -> Unit,
 ) {
     Column(Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 20.dp)) {
@@ -211,17 +226,6 @@ private fun OnboardingPreferences(
             FeedingButton("Yalnızca anne sütü", feeding == "BREAST") { onFeeding("BREAST") }
             FeedingButton("Anne sütü ve formül", feeding == "MIXED") { onFeeding("MIXED") }
             FeedingButton("Yalnızca formül", feeding == "FORMULA") { onFeeding("FORMULA") }
-        }
-        Box(Modifier.padding(top = 24.dp).fillMaxWidth().height(1.dp).background(OnboardingOutline))
-        Row(Modifier.fillMaxWidth().padding(vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text("Koyu görünüm", fontSize = 16.sp, fontWeight = FontWeight.Medium, color = OnboardingInk)
-                Text("Daha sonra ayarlardan değiştirebilirsiniz", fontSize = 14.sp, color = OnboardingMuted)
-            }
-            Switch(
-                checked = darkAppearance, onCheckedChange = onDarkAppearance,
-                colors = SwitchDefaults.colors(checkedTrackColor = OnboardingTeal, checkedThumbColor = Color.White),
-            )
         }
         Text("Bildirim izni şimdi istenmez; ilk hatırlatıcıyı kurduğunuzda sorarız.", fontSize = 14.sp, lineHeight = 20.sp, color = OnboardingMuted, modifier = Modifier.padding(top = 16.dp))
         Spacer(Modifier.weight(1f))

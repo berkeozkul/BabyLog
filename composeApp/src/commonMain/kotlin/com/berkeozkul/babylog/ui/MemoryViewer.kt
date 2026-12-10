@@ -382,7 +382,7 @@ private fun ShareCard(m: Milestone, dateLine: String, note: String?, story: Bool
     Column(Modifier.fillMaxSize().background(Color(0xFFFFFCF7))) {
         MemoryPhoto(m, Modifier.fillMaxWidth().weight(if (story) 1.4f else 2.2f))
         Column(Modifier.fillMaxWidth().weight(1f).padding(horizontal = 18.dp, vertical = 14.dp)) {
-            Text(dateLine.uppercase(), fontSize = 11.sp, letterSpacing = 1.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFF2E6F68))
+            Text(dateLine.uppercase(), fontSize = 11.sp, letterSpacing = 1.sp, fontWeight = FontWeight.SemiBold, color = androidx.compose.material3.MaterialTheme.colorScheme.primary)
             Text(m.title, fontSize = if (story) 24.sp else 20.sp, lineHeight = if (story) 28.sp else 24.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFF202522), modifier = Modifier.padding(top = 4.dp))
             note?.let { Text(it, fontSize = 13.sp, lineHeight = 18.sp, color = Color(0xFF5D655F), maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp)) }
             Spacer(Modifier.weight(1f))

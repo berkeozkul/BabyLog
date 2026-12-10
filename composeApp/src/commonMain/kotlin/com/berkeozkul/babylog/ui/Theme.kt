@@ -4,12 +4,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
-import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -88,7 +88,8 @@ fun eventStyle(type: String): EventStyle = when (type) {
 }
 
 /** Başlıklarda kullanılan ana degrade. */
-val HeaderGradient = Brush.linearGradient(listOf(Color(0xFF324A3E), Color(0xFF324A3E)))
+val HeaderGradient: Brush
+    @Composable @androidx.compose.runtime.ReadOnlyComposable get() = SolidColor(LocalAppAccent.current.logo)
 
 private val LightColors = lightColorScheme(
     primary = BebekLightColors.action,
@@ -111,26 +112,6 @@ private val LightColors = lightColorScheme(
     outline = BebekLightColors.border,
 )
 
-private val DarkColors = darkColorScheme(
-    primary = BebekDarkColors.action,
-    onPrimary = BebekDarkColors.actionContent,
-    primaryContainer = BebekDarkColors.actionContainer,
-    onPrimaryContainer = BebekDarkColors.textStrong,
-    secondary = BebekPrimitives.Nurse,
-    secondaryContainer = BebekDarkColors.surfaceRaised,
-    onSecondaryContainer = BebekDarkColors.textStrong,
-    tertiary = BebekPrimitives.Sleep,
-    tertiaryContainer = BebekDarkColors.surfaceRaised,
-    onTertiaryContainer = BebekDarkColors.textStrong,
-    background = BebekDarkColors.background,
-    onBackground = BebekDarkColors.textStrong,
-    surface = BebekDarkColors.surface,
-    onSurface = BebekDarkColors.textStrong,
-    surfaceVariant = BebekDarkColors.surfaceSubtle,
-    onSurfaceVariant = BebekDarkColors.textMuted,
-    error = BebekDarkColors.error,
-    outline = BebekDarkColors.border,
-)
 
 private val BebekShapes = Shapes(
     extraSmall = RoundedCornerShape(4.dp),
@@ -177,11 +158,21 @@ private fun bebekTypography(): Typography {
 }
 
 @Composable
-fun BebekTheme(darkOverride: Boolean? = null, content: @Composable () -> Unit) {
-    val dark = darkOverride ?: false
-    CompositionLocalProvider(LocalBebekColors provides if (dark) BebekDarkColors else BebekLightColors) {
+fun AppTheme(accent: AppAccent = AppAccent.Green, content: @Composable () -> Unit) {
+    val scheme = LightColors.copy(
+        primary = accent.primary,
+        onPrimary = accent.onPrimary,
+        primaryContainer = accent.primaryContainer,
+        onPrimaryContainer = accent.onPrimaryContainer,
+    )
+    val colors = BebekLightColors.copy(
+        action = accent.primary,
+        actionContainer = accent.primaryContainer,
+        actionContent = accent.onPrimary,
+    )
+    CompositionLocalProvider(LocalBebekColors provides colors, LocalAppAccent provides accent) {
         MaterialTheme(
-            colorScheme = if (dark) DarkColors else LightColors,
+            colorScheme = scheme,
             shapes = BebekShapes,
             typography = bebekTypography(),
             content = content

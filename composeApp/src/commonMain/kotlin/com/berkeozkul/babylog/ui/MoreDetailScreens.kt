@@ -214,8 +214,7 @@ fun HomeSettingsScreen(
     repo: Repository,
     modifier: Modifier = Modifier,
     onBack: () -> Unit = {},
-    themeMode: String = "light",
-    onThemeChange: (String) -> Unit = {},
+    gender: String? = null,
 ) {
     val c = LocalBebekColors.current
     val scope = rememberCoroutineScope()
@@ -224,7 +223,7 @@ fun HomeSettingsScreen(
     LaunchedEffect(Unit) { bar = repo.quickBar() }
     fun saveBar(new: List<String>) { bar = new; scope.launch { repo.setQuickBar(new) } }
 
-    DetailPage("Ana ekran ve görünüm", onBack, modifier) {
+    DetailPage("Görünüm", onBack, modifier) {
         SectionCaps("Hızlı kayıt çubuğu · 4 eylem", top = 20)
         bar.forEachIndexed { i, type ->
             ListRow(
@@ -246,13 +245,12 @@ fun HomeSettingsScreen(
             )
         }
         FootNote("Bir eyleme dokunarak değiştirin, oklarla sıralayın. Zamanlayıcı aktifken bitirme eylemi panelde kalır.", top = 10)
-        SectionCaps("Tema", top = 4)
-        Row(Modifier.padding(horizontal = 20.dp)) {
-            val labels = listOf("light" to "Açık", "dark" to "Gece", "system" to "Sistem")
-            ChoiceRow(labels.map { it.second }, labels.first { it.first == themeMode }.second) { sel ->
-                onThemeChange(labels.first { it.second == sel }.first)
-            }
-        }
+        SectionCaps("Görünüm", top = 4)
+        val accentOptions = accentsFor(gender)
+        if (accentOptions.size > 1) {
+            AccentPicker(accentOptions, AccentStore.current, Modifier.padding(horizontal = 20.dp)) { a -> scope.launch { AccentStore.set(repo, a) } }
+            Spacer(Modifier.height(12.dp))
+        } else FootNote("Bebek profiline cinsiyet eklediğinizde uygulama rengi seçenekleri burada görünür.", top = 0)
         SectionCaps("Widget")
         ListRow("Ana ekran widget'ı", "Telefonunuzun ana ekranından ekleyin", trailing = bar.take(3).joinToString(", ") { quickBarLabel(it) }, chevron = false)
         Spacer(Modifier.height(24.dp))

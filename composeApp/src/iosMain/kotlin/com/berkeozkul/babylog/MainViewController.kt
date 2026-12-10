@@ -20,7 +20,7 @@ import com.berkeozkul.babylog.data.Repository
 import com.berkeozkul.babylog.notify.Notifier
 import com.berkeozkul.babylog.photo.PhotoPicker
 import com.berkeozkul.babylog.sound.NoisePlayer
-import com.berkeozkul.babylog.ui.BebekTheme
+import com.berkeozkul.babylog.ui.AppTheme
 import kotlinx.coroutines.launch
 
 private val repository by lazy { Repository(DriverFactory()) }
@@ -43,7 +43,7 @@ fun MainViewController() = ComposeUIViewController {
     }
 
     if (repo == null || startupError != null) {
-        BebekTheme {
+        AppTheme {
             Surface(color = MaterialTheme.colorScheme.background) {
                 Box(
                     modifier = Modifier.fillMaxSize().padding(24.dp),

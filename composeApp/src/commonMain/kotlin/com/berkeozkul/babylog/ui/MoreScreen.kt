@@ -54,10 +54,6 @@ private data class MorePalette(
     val muted: Color, val success: Color, val warning: Color, val button: Color,
 )
 
-private val MoreDark = MorePalette(
-    BebekDarkColors.background, BebekDarkColors.surface, BebekDarkColors.border, BebekDarkColors.textStrong,
-    BebekDarkColors.textMuted, BebekDarkColors.success, BebekDarkColors.warning, BebekDarkColors.surfaceRaised,
-)
 private val MoreLight = MorePalette(
     BebekLightColors.background, BebekLightColors.surface, BebekLightColors.border, BebekLightColors.textStrong,
     BebekLightColors.textMuted, BebekLightColors.success, BebekLightColors.warning, BebekLightColors.surfaceSubtle,
@@ -79,12 +75,10 @@ fun MoreScreen(
     onShift: () -> Unit = {},
     onVoice: () -> Unit = {},
     onExplore: () -> Unit = {},
-    darkMode: Boolean,
-    onDarkModeChange: (Boolean) -> Unit,
     repo: com.berkeozkul.babylog.data.Repository? = null,
     baby: com.berkeozkul.babylog.db.Baby? = null,
 ) {
-    val colors = if (darkMode) MoreDark else MoreLight
+    val colors = MoreLight
     LazyColumn(modifier.fillMaxSize().background(colors.background), contentPadding = PaddingValues(bottom = 28.dp)) {
         item {
             if (repo != null && baby != null) Column(Modifier.padding(bottom = 12.dp)) { TabTopBar(repo, baby, "Diğer") }
@@ -113,8 +107,8 @@ fun MoreScreen(
         item {
             MoreAppearanceSection(colors, listOf(
                 MoreItem(LineIcons.Bell, "Bildirimler", "", onNotifications),
-                MoreItem(LineIcons.Grid, "Ana ekran ve widget", "", onHomeSettings),
-            ), darkMode, onDarkModeChange)
+                MoreItem(LineIcons.Grid, "Görünüm", "Renk, hızlı kayıt, widget", onHomeSettings),
+            ))
         }
         item {
             MoreSection("VERİ VE GİZLİLİK", colors, listOf(
@@ -177,36 +171,11 @@ private fun MoreSection(title: String, colors: MorePalette, items: List<MoreItem
 private fun MoreAppearanceSection(
     colors: MorePalette,
     items: List<MoreItem>,
-    darkMode: Boolean,
-    onDarkModeChange: (Boolean) -> Unit,
 ) {
     Column(Modifier.padding(top = 24.dp)) {
         Text("KİŞİSELLEŞTİRME", fontSize = 12.sp, letterSpacing = .5.sp, fontWeight = FontWeight.SemiBold, color = colors.muted, modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp))
         Box(Modifier.fillMaxWidth().height(1.dp).background(colors.border))
         items.forEach { item -> MoreRow(item, colors) }
-        Row(
-            Modifier.fillMaxWidth().height(56.dp)
-                .toggleable(value = darkMode, role = Role.Switch, onValueChange = onDarkModeChange)
-                .padding(horizontal = 20.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Icon(LineIcons.Moon, null, tint = colors.muted, modifier = Modifier.size(20.dp))
-            Text("Koyu görünüm", fontSize = 16.sp, color = colors.text, modifier = Modifier.weight(1f))
-            Text(if (darkMode) "Açık" else "Kapalı", fontSize = 14.sp, color = colors.muted)
-            Switch(
-                checked = darkMode,
-                onCheckedChange = null,
-                colors = SwitchDefaults.colors(
-                    checkedThumbColor = BebekDarkColors.actionContent,
-                    checkedTrackColor = BebekDarkColors.action,
-                    uncheckedThumbColor = colors.muted,
-                    uncheckedTrackColor = colors.button,
-                    uncheckedBorderColor = colors.border,
-                ),
-            )
-        }
-        Box(Modifier.fillMaxWidth().height(1.dp).background(colors.border))
     }
 }
 

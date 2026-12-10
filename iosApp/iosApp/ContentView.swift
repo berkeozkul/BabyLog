@@ -182,11 +182,9 @@ extension Color {
     init(rgb: Int) {
         self.init(red: Double((rgb >> 16) & 0xFF) / 255, green: Double((rgb >> 8) & 0xFF) / 255, blue: Double(rgb & 0xFF) / 255)
     }
+    // Uygulama yalnızca açık temada çalışır; koyu değer yok sayılır.
     init(light: Int, dark: Int) {
-        self.init(UIColor { traits in
-            let value = traits.userInterfaceStyle == .dark ? dark : light
-            return UIColor(red: CGFloat((value >> 16) & 0xFF) / 255, green: CGFloat((value >> 8) & 0xFF) / 255, blue: CGFloat(value & 0xFF) / 255, alpha: 1)
-        })
+        self.init(rgb: light)
     }
 }
 

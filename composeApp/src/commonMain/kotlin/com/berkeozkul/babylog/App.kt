@@ -65,7 +65,7 @@ import com.berkeozkul.babylog.ui.LineIcons
 import com.berkeozkul.babylog.ui.AppLoadingState
 import com.berkeozkul.babylog.ui.BabyProfilesScreen
 import com.berkeozkul.babylog.ui.BrandSplashScreen
-import com.berkeozkul.babylog.ui.BebekTheme
+import com.berkeozkul.babylog.ui.AppTheme
 import com.berkeozkul.babylog.ui.GrowthRedesignScreen
 import com.berkeozkul.babylog.ui.HealthScreen
 import com.berkeozkul.babylog.ui.FamilySyncScreen
@@ -109,7 +109,6 @@ enum class Tab(val title: String) {
     MORE("Diğer"),
 }
 
-private val SplashBackground = androidx.compose.ui.graphics.Color(0xFF3A594A)
 
 private enum class Overlay { NONE, PROFILE, ASSISTANT, MEMORIES, SOUNDS, FAMILY_SYNC, NOTIFICATIONS, HOME_SETTINGS, BABY_PROFILES, DATA_AND_BACKUP, PRIVACY, HELP, WAKE_WINDOW, SHIFT, VOICE, EXPLORE, DEV }
 
@@ -138,9 +137,6 @@ fun App(
     com.berkeozkul.babylog.sound.NowPlaying.player = noisePlayer
     var startupRevision by remember { mutableStateOf(0) }
     var syncError by remember { mutableStateOf(false) }
-    var themeMode by remember { mutableStateOf("light") }
-    val systemDark = androidx.compose.foundation.isSystemInDarkTheme()
-    val darkMode = themeMode == "dark" || (themeMode == "system" && systemDark)
     val appScope = rememberCoroutineScope()
 
     LaunchedEffect(Unit) {
@@ -156,8 +152,9 @@ fun App(
         if (existingUser && !completed) repo.setSetting("onboarding_completed", "true")
     }
 
-    LaunchedEffect(repo) {
-        themeMode = when (repo.getSetting("appearance_dark")) { "true" -> "dark"; "system" -> "system"; else -> "light" }
+    // Seçili aksanı yükle; cinsiyet değişip aksan yeni listede yoksa Yeşil'e döner.
+    LaunchedEffect(repo, baby?.id, baby?.gender) {
+        com.berkeozkul.babylog.ui.AccentStore.load(repo, baby?.gender)
     }
 
     // Bu telefonun push adreslerini (iOS canlı etkinlik) aileye kaydet
@@ -216,12 +213,12 @@ fun App(
         }
     }
 
-    BebekTheme(darkOverride = darkMode) {
+    AppTheme(com.berkeozkul.babylog.ui.AccentStore.current) {
       // Paint the whole window, including the areas under the status and home bars.
-      Box(Modifier.fillMaxSize().background(if (showsBrandSplash) SplashBackground else MaterialTheme.colorScheme.background)) {
+      Box(Modifier.fillMaxSize().background(if (showsBrandSplash) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.background)) {
         if (showsBrandSplash) {
             BrandSplashScreen()
-            return@BebekTheme
+            return@AppTheme
         }
 
         if (startupError != null) {
@@ -230,12 +227,12 @@ fun App(
                 onboardingDone = null
                 startupRevision++
             })
-            return@BebekTheme
+            return@AppTheme
         }
 
         if (onboardingDone == null) {
             AppLoadingState(baby?.name, Modifier.windowInsetsPadding(androidx.compose.foundation.layout.WindowInsets.Companion.safeDrawing))
-            return@BebekTheme
+            return@AppTheme
         }
 
         val appLockOn by androidx.compose.runtime.produceState<Boolean?>(null, overlay) { value = repo.getSetting("privacy_app_lock") == "true" }
@@ -244,14 +241,14 @@ fun App(
         val momUnlocked by com.berkeozkul.babylog.security.AppLock.momUnlocked.collectAsState()
         if (onboardingDone == true && appLockOn == null) {
             AppLoadingState(baby?.name, Modifier.windowInsetsPadding(androidx.compose.foundation.layout.WindowInsets.Companion.safeDrawing))
-            return@BebekTheme
+            return@AppTheme
         }
         if (onboardingDone == true && appLockOn == true && appLocked) {
             com.berkeozkul.babylog.ui.LockGate(
                 "BabyLog kilitli", "Devam etmek için kimliğinizi doğrulayın.", "Uygulamanın kilidini aç",
                 Modifier.windowInsetsPadding(androidx.compose.foundation.layout.WindowInsets.Companion.safeDrawing),
             ) { com.berkeozkul.babylog.security.AppLock.locked.value = false; com.berkeozkul.babylog.security.AppLock.momUnlocked.value = true }
-            return@BebekTheme
+            return@AppTheme
         }
 
         if (onboardingDone == false) {
@@ -259,13 +256,13 @@ fun App(
                 onboardingDone = true
                 appScope.launch { repo.setSetting("onboarding_completed", "true") }
             }
-            return@BebekTheme
+            return@AppTheme
         }
 
         if (baby == null) {
             // İlk açılış: bebek profili oluşturulmadan diğer ekranların anlamı yok
             Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).windowInsetsPadding(androidx.compose.foundation.layout.WindowInsets.Companion.safeDrawing).dismissKeyboardOnTap()) { ProfileScreen(repo = repo, baby = null) }
-            return@BebekTheme
+            return@AppTheme
         }
         com.berkeozkul.babylog.ui.HideKeyboardOn(overlay, tab)
         Scaffold(
@@ -299,10 +296,7 @@ fun App(
 
                 Overlay.NOTIFICATIONS -> NotificationSettingsScreen(repo, notifier, mod, onBack = { notificationRevision++; overlay = Overlay.NONE }, onWakeWindow = { overlay = Overlay.WAKE_WINDOW })
 
-                Overlay.HOME_SETTINGS -> HomeSettingsScreen(repo, mod, onBack = { overlay = Overlay.NONE }, themeMode = themeMode, onThemeChange = { mode ->
-                    themeMode = mode
-                    appScope.launch { repo.setSetting("appearance_dark", when (mode) { "dark" -> "true"; "system" -> "system"; else -> "false" }) }
-                })
+                Overlay.HOME_SETTINGS -> HomeSettingsScreen(repo, mod, onBack = { overlay = Overlay.NONE }, gender = baby?.gender)
 
                 Overlay.BABY_PROFILES -> BabyProfilesScreen(repo, photoPicker, mod, onBack = { overlay = Overlay.NONE })
 
@@ -323,7 +317,6 @@ fun App(
                 ) { when (tab) {
                     Tab.TODAY -> TodayAdaptiveScreen(
                         repo, baby!!, notifier, mod,
-                        darkMode = darkMode,
                         onOpenProfile = { overlay = Overlay.PROFILE },
                         onOpenAssistant = { overlay = Overlay.ASSISTANT },
                         onOpenMemories = { overlay = Overlay.MEMORIES },
@@ -352,11 +345,6 @@ fun App(
                         onBabyProfiles = { overlay = Overlay.BABY_PROFILES },
                         onShift = { overlay = Overlay.SHIFT },
                         onVoice = { overlay = Overlay.VOICE },
-                        darkMode = darkMode,
-                        onDarkModeChange = { enabled ->
-                            themeMode = if (enabled) "dark" else "light"
-                            appScope.launch { repo.setSetting("appearance_dark", enabled.toString()) }
-                        },
                     )
                 } }
             }
@@ -383,7 +371,6 @@ private fun OverlayPage(
 @Composable
 private fun BabyLogBottomNavigation(selected: Tab?, onSelect: (Tab) -> Unit) {
     val colors = com.berkeozkul.babylog.ui.LocalBebekColors.current
-    val dark = colors == com.berkeozkul.babylog.ui.BebekDarkColors
     Column(Modifier.fillMaxWidth().background(colors.background).navigationBarsPadding()) {
         Spacer(Modifier.fillMaxWidth().height(1.dp).background(colors.border))
         Row(Modifier.fillMaxWidth().height(58.dp).padding(horizontal = 4.dp)) {
@@ -391,8 +378,7 @@ private fun BabyLogBottomNavigation(selected: Tab?, onSelect: (Tab) -> Unit) {
                 val isSelected = selected == item
                 val color = when {
                     !isSelected -> colors.textMuted
-                    dark -> colors.textStrong
-                    else -> com.berkeozkul.babylog.ui.BebekPrimitives.Teal700
+                    else -> MaterialTheme.colorScheme.onPrimaryContainer
                 }
                 val icon = when (item) {
                     Tab.TODAY -> com.berkeozkul.babylog.ui.BebekIcons.Today

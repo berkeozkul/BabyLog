@@ -20,19 +20,6 @@ object BebekPrimitives {
     val Amber700 = Color(0xFFA15C18)
     val Green700 = Color(0xFF397257)
 
-    val Night950 = Color(0xFF0B0F10)
-    val Night900 = Color(0xFF121819)
-    val Night800 = Color(0xFF192122)
-    val Night700 = Color(0xFF20292A)
-    val Night600 = Color(0xFF34403D)
-    val NightText = Color(0xFFE7ECE8)
-    val NightMuted = Color(0xFFA9B3AD)
-    val NightTeal = Color(0xFF79B7AD)
-    val NightTealContainer = Color(0xFF24443F)
-    val NightTealInk = Color(0xFF0B2622)
-    val NightError = Color(0xFFF08A85)
-    val NightWarning = Color(0xFFE5A45F)
-    val NightSuccess = Color(0xFF79B894)
 
     val Sleep = Color(0xFF4A5A8C)
     val Nurse = Color(0xFF7D4A6E)
@@ -83,32 +70,6 @@ val BebekLightColors = BebekSemanticColors(
     error = BebekPrimitives.Red600,
     warning = BebekPrimitives.Amber700,
     success = BebekPrimitives.Green700,
-)
-
-val BebekDarkColors = BebekSemanticColors(
-    background = BebekPrimitives.Night950,
-    surface = BebekPrimitives.Night900,
-    surfaceRaised = BebekPrimitives.Night800,
-    surfaceSubtle = BebekPrimitives.Night700,
-    border = BebekPrimitives.Night600,
-    textStrong = BebekPrimitives.NightText,
-    textMuted = BebekPrimitives.NightMuted,
-    action = BebekPrimitives.NightTeal,
-    actionContainer = BebekPrimitives.NightTealContainer,
-    actionContent = BebekPrimitives.NightTealInk,
-    error = BebekPrimitives.NightError,
-    warning = BebekPrimitives.NightWarning,
-    success = BebekPrimitives.NightSuccess,
-    sleep = Color(0xFF9FAEDC),
-    nurse = Color(0xFFD0A0C4),
-    feed = Color(0xFFD9B06A),
-    diaper = Color(0xFFB7BC84),
-    health = Color(0xFFE59A8B),
-    chartBandOuter = Color(0xFF172021),
-    chartBandInner = Color(0xFF1F2E2C),
-    chartMedian = Color(0xFF7F8C86),
-    warningContainer = Color(0xFF2E2418),
-    successContainer = Color(0xFF1B2B22),
 )
 
 val LocalBebekColors = staticCompositionLocalOf { BebekLightColors }

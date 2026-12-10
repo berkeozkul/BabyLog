@@ -121,7 +121,7 @@ internal fun MemberAvatar(name: String?, size: Int, ring: Color? = null, photo: 
     val outer = if (ring != null) Modifier.border(2.dp, ring, CircleShape).padding(2.dp).border(2.dp, c.background, CircleShape) else Modifier
     Box(modifier.then(outer).size(size.dp).clip(CircleShape).background(c.actionContainer), contentAlignment = Alignment.Center) {
         if (bytes != null) AsyncImage(bytes, name, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-        else Text(name.orEmpty().take(1).uppercase(), fontSize = (size * 0.4).sp, fontWeight = FontWeight.SemiBold, color = Color(0xFF173F3B).takeIf { c.background != BebekDarkColors.background } ?: c.textStrong)
+        else Text(name.orEmpty().take(1).uppercase(), fontSize = (size * 0.4).sp, fontWeight = FontWeight.SemiBold, color = androidx.compose.material3.MaterialTheme.colorScheme.onPrimaryContainer)
     }
 }
 

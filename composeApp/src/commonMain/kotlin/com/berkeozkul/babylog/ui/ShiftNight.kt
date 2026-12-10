@@ -156,17 +156,12 @@ private fun merged(blocks: List<NightBlock>): List<NightBlock> =
 
 private class ShiftPalette(val a: Color, val b: Color, val on: Color)
 
-@Composable
-private fun isDarkTheme() = LocalBebekColors.current.background == BebekDarkColors.background
-
-/** Kişinin profilde seçtiği nöbet rengi varsa o; yoksa varsayılan (gece temasında açık tonlar). */
+/** Kişinin profilde seçtiği nöbet rengi varsa o; yoksa varsayılan. */
 @Composable
 private fun shiftPalette(names: List<String>): ShiftPalette {
-    val dark = isDarkTheme()
     val ca = Members.colorOf(names.getOrNull(0)); val cb = Members.colorOf(names.getOrNull(1))
     return when {
         ca != null || cb != null -> ShiftPalette(ca ?: ShiftA, cb ?: ShiftB, Color.White)
-        dark -> ShiftPalette(Color(0xFFD0A0C4), Color(0xFF9FAEDC), Color(0xFF0B0F10))
         else -> ShiftPalette(ShiftA, ShiftB, Color.White)
     }
 }
@@ -432,7 +427,6 @@ internal fun ShiftPlanPage(repo: Repository, babyName: String, onBack: () -> Uni
             savePlan(p.copy(night = rule))
         }
     } else if (p != null) {
-        val dark = isDarkTheme()
         val nowMin = if (date == tonight) nightMinute(tonight, now) else null
         val duty = dutyNow(p, tonight, if (date == tonight) blocks else emptyList(), now)
         val nursing = p.nursing()
@@ -449,11 +443,11 @@ internal fun ShiftPlanPage(repo: Repository, babyName: String, onBack: () -> Uni
                 Column(Modifier.weight(1f)) {
                     Text("Nöbet planı", fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong)
                     Text(
-                        if (dark) "Bu gece · ${hmm(p.night.start)} – ${hmm(p.night.end)}" else "$babyName · ${p.names.joinToString(" ve ")}",
+                        "$babyName · ${p.names.joinToString(" ve ")}",
                         fontSize = 13.sp, color = c.textMuted,
                     )
                 }
-                if (!dark) Row(
+                Row(
                     Modifier.heightIn(min = 40.dp).clip(RoundedCornerShape(10.dp)).background(c.surface).border(1.dp, c.border, RoundedCornerShape(10.dp))
                         .clickable { editingPlan = true }.padding(horizontal = 12.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -465,10 +459,6 @@ internal fun ShiftPlanPage(repo: Repository, babyName: String, onBack: () -> Uni
             Box(Modifier.fillMaxWidth().height(1.dp).background(c.border))
             Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())) {
                 swap?.let { s -> SwapBanner(p, s) { composeSwap = false; swapOpen = true } }
-                if (dark) {
-                    NightNowCard(p, duty, feeds.map { it.first }, nursing, nowMin)
-                    NightTimeline(p.night, blocks, p.names, 300.dp, nowMin = nowMin, onBlock = { editNight = true }, modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp))
-                } else {
                     Row(Modifier.padding(start = 20.dp, end = 20.dp, top = 18.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         NightTab.entries.forEach { t -> SelChip(t.label, tab == t, Modifier.weight(1f)) { tab = t } }
                     }
@@ -510,9 +500,8 @@ internal fun ShiftPlanPage(repo: Repository, babyName: String, onBack: () -> Uni
                         p.night, blocks, p.names, 330.dp, feeds = feeds, nowMin = nowMin, onBlock = { editNight = true },
                         modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp),
                     )
-                }
                 SleepShareCard(p, blocks)
-                if (!dark) Row(
+                Row(
                     Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp).clip(RoundedCornerShape(8.dp)).clickable { how = true }.padding(vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
@@ -572,38 +561,6 @@ private fun SwapBanner(p: ShiftPlan, s: List<String>, onOpen: () -> Unit) {
         Icon(BtIcons.Devir, null, tint = c.action, modifier = Modifier.size(20.dp))
         Text("${p.names.getOrElse(from) { "" }} nöbet değişmek istiyor", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong, modifier = Modifier.weight(1f))
         Icon(LineIcons.ChevronRight, null, tint = c.textMuted, modifier = Modifier.size(16.dp))
-    }
-}
-
-@Composable
-private fun NightNowCard(p: ShiftPlan, duty: Duty, feeds: List<Int>, nursing: Int, nowMin: Int?) {
-    val c = LocalBebekColors.current
-    val pal = shiftPalette(p.names)
-    val left = nowMin?.let { n ->
-        val until = (duty.until.hour * 60 + duty.until.minute).let { if (it < n % 1440) it + 1440 else it } + (n / 1440) * 1440
-        (until - n).coerceAtLeast(0)
-    } ?: 0
-    val untilMin = duty.until.hour * 60 + duty.until.minute
-    Column(
-        Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(c.surface)
-            .border(1.dp, c.border, RoundedCornerShape(14.dp)).padding(horizontal = 16.dp, vertical = 14.dp),
-    ) {
-        Text(if (duty.inNight) "ŞU AN NÖBETTE" else "ŞU AN", fontSize = 13.sp, color = c.textMuted)
-        Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Avatar(p.names.getOrElse(duty.who) { "" }, pal.of(duty.who), textColor = pal.on)
-            Column(Modifier.weight(1f)) {
-                Text(p.names.getOrElse(duty.who) { "" }, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong)
-                Text(
-                    "${timeLocative(untilMin)} ${nameDative(p.names.getOrElse(1 - duty.who) { "" })} geçer · ${hm2(left)}",
-                    fontSize = 14.sp, color = c.textMuted,
-                )
-            }
-        }
-        val next = nowMin?.let { n -> feeds.firstOrNull { it > n } }
-        if (next != null) {
-            val tail = if (nursing >= 0 && nursing != duty.who) " · ${p.names.getOrElse(nursing) { "" }} yalnızca bunun için uyanır." else "."
-            Text("Sonraki beslenme ~${hmm(next)}$tail", fontSize = 14.sp, lineHeight = 20.sp, color = c.textMuted, modifier = Modifier.padding(top = 10.dp))
-        }
     }
 }
 

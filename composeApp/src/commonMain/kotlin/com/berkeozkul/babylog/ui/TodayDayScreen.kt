@@ -132,7 +132,7 @@ private val DayMuted: Color
 private val DayTeal: Color
     @Composable @ReadOnlyComposable get() = LocalBebekColors.current.action
 private val DayDeepTeal: Color
-    @Composable @ReadOnlyComposable get() = if (LocalBebekColors.current == BebekDarkColors) LocalBebekColors.current.textStrong else BebekPrimitives.Teal700
+    @Composable @ReadOnlyComposable get() = androidx.compose.material3.MaterialTheme.colorScheme.onPrimaryContainer
 private val DayAvatar: Color
     @Composable @ReadOnlyComposable get() = LocalBebekColors.current.actionContainer
 private val DaySuccess: Color

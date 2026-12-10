@@ -94,7 +94,6 @@ fun TodayAdaptiveScreen(
     baby: Baby,
     notifier: Notifier,
     modifier: Modifier = Modifier,
-    darkMode: Boolean = false,
     onOpenProfile: () -> Unit = {},
     onOpenAssistant: () -> Unit = {},
     onOpenMemories: () -> Unit = {},
@@ -102,7 +101,7 @@ fun TodayAdaptiveScreen(
     onOpenShift: () -> Unit = {},
     onOpenExplore: () -> Unit = {},
 ) {
-    // Gece teması aynı Bugün ekranını koyu renklerle gösterir; tasarımda ayrı bir ekran yok.
+    // Bugün ekranı.
     TodayDayScreen(repo, baby, notifier, modifier, onOpenProfile, onOpenAssistant, onOpenMemories, onOpenSounds, onOpenShift, onOpenExplore)
 }
 

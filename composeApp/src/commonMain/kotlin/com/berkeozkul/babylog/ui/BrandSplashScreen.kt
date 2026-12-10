@@ -32,15 +32,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import babylog.composeapp.generated.resources.Res
-import babylog.composeapp.generated.resources.babylog_splash_logo
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import org.jetbrains.compose.resources.painterResource
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
 
-private val SplashGreen = Color(0xFF3A594A)
-private val SplashCream = Color(0xFFF3EEE5)
-private val SplashFace = Color(0xFF2E6F68)
 private val SplashPopEasing = CubicBezierEasing(0.16f, 1f, 0.3f, 1f)
 private val SplashCradleEasing = CubicBezierEasing(0.45f, 0f, 0.55f, 1f)
 private val SplashViewport = 270.dp
@@ -48,6 +45,9 @@ private val SplashArtwork = 218.734.dp
 
 @Composable
 fun BrandSplashScreen(modifier: Modifier = Modifier) {
+    // Logo rengi aksanın logo değeri, zemin primaryContainer.
+    val logo = LocalAppAccent.current.logo
+    val ground = MaterialTheme.colorScheme.primaryContainer
     val logoAlpha = remember { Animatable(0f) }
     val logoScale = remember { Animatable(0.94f) }
     val rotation = remember { Animatable(0f) }
@@ -84,7 +84,7 @@ fun BrandSplashScreen(modifier: Modifier = Modifier) {
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(SplashGreen)
+            .background(ground)
             .semantics { contentDescription = "BabyLog açılıyor" },
         contentAlignment = Alignment.Center,
     ) {
@@ -103,15 +103,16 @@ fun BrandSplashScreen(modifier: Modifier = Modifier) {
                         },
                 ) {
                     Image(
-                        painter = painterResource(Res.drawable.babylog_splash_logo),
+                        painter = rememberVectorPainter(BabyLogLogo),
                         contentDescription = null,
+                        colorFilter = ColorFilter.tint(logo),
                         modifier = Modifier.fillMaxSize(),
                         contentScale = ContentScale.FillBounds,
                     )
-                    AwakeFace(clock.value)
+                    AwakeFace(clock.value, logo, ground)
                 }
-                FloatingZ("z", clock.value / 3200f, 17.1f, Modifier.offset(x = 176.dp, y = 94.dp))
-                FloatingZ("z", (clock.value - 250f) / 3200f, 12f, Modifier.offset(x = 189.dp, y = 74.dp))
+                FloatingZ("z", clock.value / 3200f, 17.1f, logo, Modifier.offset(x = 176.dp, y = 94.dp))
+                FloatingZ("z", (clock.value - 250f) / 3200f, 12f, logo, Modifier.offset(x = 189.dp, y = 74.dp))
             }
             Spacer(Modifier.height(12.dp))
             Text(
@@ -119,7 +120,7 @@ fun BrandSplashScreen(modifier: Modifier = Modifier) {
                     withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append("Baby") }
                     withStyle(SpanStyle(fontWeight = FontWeight.Normal)) { append("Log") }
                 },
-                color = SplashCream,
+                color = logo,
                 fontSize = 34.sp,
                 lineHeight = 34.sp,
                 letterSpacing = (-0.68).sp,
@@ -134,7 +135,7 @@ fun BrandSplashScreen(modifier: Modifier = Modifier) {
 
 /** Open eyes + smile drawn over the sleeping logo; blinks once, then fades so the baby "falls asleep". */
 @Composable
-private fun AwakeFace(ms: Float) {
+private fun AwakeFace(ms: Float, ink: Color, ground: Color) {
     val p = ms / 3200f
     val alpha = when { p <= 0.58f -> 1f; p >= 0.64f -> 0f; else -> 1f - (p - 0.58f) / 0.06f }
     val blink = when {
@@ -147,19 +148,19 @@ private fun AwakeFace(ms: Float) {
         val k = size.width / 512f
         fun o(x: Float, y: Float) = androidx.compose.ui.geometry.Offset(x * k, y * k)
         fun ellipse(cx: Float, cy: Float, rx: Float, ry: Float) =
-            drawOval(SplashCream, o(cx - rx, cy - ry), androidx.compose.ui.geometry.Size(2 * rx * k, 2 * ry * k))
+            drawOval(ink, o(cx - rx, cy - ry), androidx.compose.ui.geometry.Size(2 * rx * k, 2 * ry * k))
         ellipse(220f, 280f, 27f, 19f); ellipse(292f, 243f, 25f, 17f); ellipse(278f, 289f, 22f, 15f)
         listOf(219f to 277f, 291f to 241f).forEach { (cx, cy) ->
             val r = 7.5f * k
-            drawOval(SplashGreen, androidx.compose.ui.geometry.Offset(cx * k - r, cy * k - r * blink), androidx.compose.ui.geometry.Size(2 * r, 2 * r * blink))
+            drawOval(ground, androidx.compose.ui.geometry.Offset(cx * k - r, cy * k - r * blink), androidx.compose.ui.geometry.Size(2 * r, 2 * r * blink))
         }
         val smile = androidx.compose.ui.graphics.Path().apply { moveTo(262f * k, 283f * k); quadraticTo(278f * k, 301f * k, 295f * k, 282f * k) }
-        drawPath(smile, SplashGreen, style = androidx.compose.ui.graphics.drawscope.Stroke(7f * k, cap = androidx.compose.ui.graphics.StrokeCap.Round))
+        drawPath(smile, ground, style = androidx.compose.ui.graphics.drawscope.Stroke(7f * k, cap = androidx.compose.ui.graphics.StrokeCap.Round))
     }
 }
 
 @Composable
-private fun FloatingZ(text: String, p: Float, fontSize: Float, modifier: Modifier = Modifier) {
+private fun FloatingZ(text: String, p: Float, fontSize: Float, color: Color, modifier: Modifier = Modifier) {
     // Design keyframes: hidden until 66%, fully visible at 76%, faded out at 100% while drifting up-right.
     val alpha = when {
         p < 0.66f -> 0f
@@ -169,7 +170,7 @@ private fun FloatingZ(text: String, p: Float, fontSize: Float, modifier: Modifie
     val q = p.coerceIn(0f, 1f)
     Text(
         text = text,
-        color = SplashCream,
+        color = color,
         fontSize = fontSize.sp,
         fontWeight = FontWeight.Bold,
         modifier = modifier.graphicsLayer {
