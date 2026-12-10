@@ -100,7 +100,7 @@ fun MoreScreen(
         }
         item {
             MoreSection("ARAÇLAR", colors, listOf(
-                MoreItem(LineIcons.Report, "Keşfet", "Rehberler ve haftalık gelişim", onExplore),
+                MoreItem(BtIcons.Kesfet, "Keşfet", "", onExplore),
                 MoreItem(LineIcons.Image, "Anılar", "", onMemories),
                 MoreItem(LineIcons.Sound, "Uyku sesleri", "", onSounds),
                 MoreItem(LineIcons.Assistant, "Asistan", "", onAssistant),
