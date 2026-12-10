@@ -309,7 +309,7 @@ private fun SummaryCard(baby: Baby, tab: GrowthTab, points: List<GPoint>, sex: S
         last.pct?.let { pct -> PercentileStrip(tab, pct, sex) }
         Text("Aylara göre ${tab.noun}", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = GrowthInk, modifier = Modifier.padding(top = 14.dp))
         Box(Modifier.padding(top = 6.dp).clickable(onClick = onChart)) {
-            GrowthCurve(tab, points, sex, xMaxMonths = ceil(points.last().months + 0.5f).coerceAtLeast(2f), labelPoints = true)
+            GrowthCurve(tab, points, sex, xMaxMonths = summaryRange(points.last()), labelPoints = true)
         }
         ChartLegend(baby.name)
         Text(
@@ -318,6 +318,10 @@ private fun SummaryCard(baby: Baby, tab: GrowthTab, points: List<GPoint>, sex: S
         )
     }
 }
+
+/** İlk haftalarda eksen haftalık (noktalar üst üste binmesin), sonra aylık. */
+private fun summaryRange(last: GPoint): Float =
+    if (last.days < 42) ((last.days / 7) + 2) * 7 / 30.44f else ceil(last.months + 0.5f)
 
 @Composable
 private fun Stat(label: String, value: String, sub: String, modifier: Modifier) {
@@ -462,11 +466,19 @@ private fun GrowthCurve(
             v += step
         }
         // ay etiketleri
-        var m = 0
-        while (m <= xMaxMonths) {
-            val t = measurer.measure(if (m == 0) "Doğum" else "$m ay", small)
-            drawText(t, topLeft = Offset(x(m.toFloat()) - t.size.width / 2, size.height - t.size.height))
-            m += monthStep
+        if (xMaxMonths < 1.5f) {
+            val weeks = (xMaxMonths * 30.44f / 7f).toInt()
+            for (w in 0..weeks) {
+                val t = measurer.measure(if (w == 0) "Doğum" else "$w. hf", small)
+                drawText(t, topLeft = Offset((x(w * 7 / 30.44f) - t.size.width / 2).coerceIn(0f, size.width - t.size.width), size.height - t.size.height))
+            }
+        } else {
+            var m = 0
+            while (m <= xMaxMonths) {
+                val t = measurer.measure(if (m == 0) "Doğum" else "$m ay", small)
+                drawText(t, topLeft = Offset((x(m.toFloat()) - t.size.width / 2).coerceIn(0f, size.width - t.size.width), size.height - t.size.height))
+                m += monthStep
+            }
         }
         if (sex != null) {
             val area = Path()
@@ -503,10 +515,14 @@ private fun GrowthCurve(
                 drawCircle(ink, if (big) 5.dp.toPx() else 3.5.dp.toPx(), c, style = Stroke(2.dp.toPx()))
             }
             if (labelPoints) {
-                val shown = if (visible.size <= 4) visible.drop(1) else visible.takeLast(3)
-                shown.forEach { p ->
+                // Sondan başlayarak etiketle; birbirine 32dp'den yakın olanları atla.
+                var lastX = Float.MAX_VALUE
+                visible.asReversed().forEach { p ->
+                    val px = x(p.months)
+                    if (lastX - px < 32.dp.toPx()) return@forEach
                     val t = measurer.measure(growthNumber(((p.value * 10).roundToInt() / 10.0)), TextStyle(fontSize = 10.sp, fontWeight = FontWeight.SemiBold, color = ink))
-                    drawText(t, topLeft = Offset(x(p.months) - t.size.width / 2, y(p.value.toFloat()) + 8.dp.toPx()))
+                    drawText(t, topLeft = Offset(px - t.size.width / 2, y(p.value.toFloat()) - 8.dp.toPx() - t.size.height))
+                    lastX = px
                 }
             }
         }

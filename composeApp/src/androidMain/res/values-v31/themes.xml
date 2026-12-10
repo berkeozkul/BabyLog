@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <style name="Theme.BabyLog" parent="@android:style/Theme.Material.Light.NoActionBar">
-        <item name="android:windowBackground">#F3EEE5</item>
-        <item name="android:windowSplashScreenBackground">#F3EEE5</item>
+        <item name="android:windowBackground">#3A594A</item>
+        <item name="android:windowSplashScreenBackground">#3A594A</item>
         <item name="android:windowSplashScreenAnimatedIcon">@drawable/babylog_splash_icon</item>
-        <item name="android:windowSplashScreenIconBackgroundColor">#F3EEE5</item>
+        <item name="android:windowSplashScreenIconBackgroundColor">#3A594A</item>
     </style>
 </resources>

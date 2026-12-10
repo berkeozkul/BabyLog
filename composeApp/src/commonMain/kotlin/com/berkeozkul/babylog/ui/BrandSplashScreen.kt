@@ -45,9 +45,9 @@ private val SplashArtwork = 218.734.dp
 
 @Composable
 fun BrandSplashScreen(modifier: Modifier = Modifier) {
-    // Logo rengi aksanın logo değeri, zemin primaryContainer.
-    val logo = LocalAppAccent.current.logo
-    val ground = MaterialTheme.colorScheme.primaryContainer
+    // Zemin aksanın logo rengi (Yeşil'de marka yeşili), logo ve yazı krem.
+    val ground = LocalAppAccent.current.logo
+    val logo = Color(0xFFF3EEE5)
     val logoAlpha = remember { Animatable(0f) }
     val logoScale = remember { Animatable(0.94f) }
     val rotation = remember { Animatable(0f) }

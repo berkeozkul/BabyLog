@@ -215,7 +215,7 @@ fun App(
 
     AppTheme(com.berkeozkul.babylog.ui.AccentStore.current) {
       // Paint the whole window, including the areas under the status and home bars.
-      Box(Modifier.fillMaxSize().background(if (showsBrandSplash) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.background)) {
+      Box(Modifier.fillMaxSize().background(if (showsBrandSplash) com.berkeozkul.babylog.ui.LocalAppAccent.current.logo else MaterialTheme.colorScheme.background)) {
         if (showsBrandSplash) {
             BrandSplashScreen()
             return@AppTheme
