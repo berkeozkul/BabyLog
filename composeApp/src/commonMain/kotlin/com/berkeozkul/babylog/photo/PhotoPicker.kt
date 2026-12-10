@@ -18,3 +18,9 @@ expect fun resolvePhotoPath(path: String): String
 
 /** Görüntü yükleyici için dosya adresi. */
 fun photoUri(path: String): String = "file://" + resolvePhotoPath(path)
+
+/**
+ * Fotoğrafın [x],[y],[w],[h] (0–1, yönü düzeltilmiş görüntüye göre) bölgesini kırpıp
+ * 160 px kare JPEG yapar ve base64 döndürür. Aile içinde paylaşılan profil fotoğrafı için.
+ */
+expect fun cropAvatarJpeg(path: String, x: Float, y: Float, w: Float, h: Float): String?

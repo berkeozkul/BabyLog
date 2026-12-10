@@ -112,3 +112,27 @@ actual class PhotoPicker(private val activity: ComponentActivity) {
 }
 
 actual fun resolvePhotoPath(path: String): String = path
+
+actual fun cropAvatarJpeg(path: String, x: Float, y: Float, w: Float, h: Float): String? = runCatching {
+    val file = resolvePhotoPath(path)
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeFile(file, bounds)
+    var sample = 1
+    while (maxOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= 1200) sample *= 2
+    var bmp = BitmapFactory.decodeFile(file, BitmapFactory.Options().apply { inSampleSize = sample }) ?: return@runCatching null
+    val rot = when (android.media.ExifInterface(file).getAttributeInt(android.media.ExifInterface.TAG_ORIENTATION, 1)) {
+        android.media.ExifInterface.ORIENTATION_ROTATE_90 -> 90f
+        android.media.ExifInterface.ORIENTATION_ROTATE_180 -> 180f
+        android.media.ExifInterface.ORIENTATION_ROTATE_270 -> 270f
+        else -> 0f
+    }
+    if (rot != 0f) bmp = Bitmap.createBitmap(bmp, 0, 0, bmp.width, bmp.height, android.graphics.Matrix().apply { postRotate(rot) }, true)
+    val left = (x * bmp.width).toInt().coerceIn(0, bmp.width - 1)
+    val top = (y * bmp.height).toInt().coerceIn(0, bmp.height - 1)
+    val cw = (w * bmp.width).toInt().coerceIn(1, bmp.width - left)
+    val ch = (h * bmp.height).toInt().coerceIn(1, bmp.height - top)
+    val out = Bitmap.createScaledBitmap(Bitmap.createBitmap(bmp, left, top, cw, ch), 160, 160, true)
+    val stream = java.io.ByteArrayOutputStream()
+    out.compress(Bitmap.CompressFormat.JPEG, 82, stream)
+    android.util.Base64.encodeToString(stream.toByteArray(), android.util.Base64.NO_WRAP)
+}.getOrNull()

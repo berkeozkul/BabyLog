@@ -295,7 +295,7 @@ fun App(
                 Overlay.DEV -> com.berkeozkul.babylog.ui.DevelopmentPage(repo, baby!!, onBack = { overlay = Overlay.EXPLORE }, modifier = mod)
                 Overlay.SOUNDS -> SoundsScreen(noisePlayer, mod, onBack = { overlay = Overlay.NONE }, repo = repo, babyName = baby?.name.orEmpty())
 
-                Overlay.FAMILY_SYNC -> FamilySyncScreen(repo, backupIo, mod, onBack = { overlay = Overlay.NONE })
+                Overlay.FAMILY_SYNC -> FamilySyncScreen(repo, backupIo, mod, picker = photoPicker, onBack = { overlay = Overlay.NONE })
 
                 Overlay.NOTIFICATIONS -> NotificationSettingsScreen(repo, notifier, mod, onBack = { notificationRevision++; overlay = Overlay.NONE }, onWakeWindow = { overlay = Overlay.WAKE_WINDOW })
 

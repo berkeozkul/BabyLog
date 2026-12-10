@@ -15,6 +15,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -60,7 +62,13 @@ private fun hoursLeft(expiresAt: String): String? = runCatching {
 }.getOrNull()
 
 @Composable
-fun FamilySyncScreen(repo: Repository, backupIo: BackupIo, modifier: Modifier = Modifier, onBack: () -> Unit = {}) {
+fun FamilySyncScreen(
+    repo: Repository,
+    backupIo: BackupIo,
+    modifier: Modifier = Modifier,
+    picker: com.berkeozkul.babylog.photo.PhotoPicker? = null,
+    onBack: () -> Unit = {},
+) {
     val c = LocalBebekColors.current
     val controller = remember(repo) { FamilySyncController(repo) }
     val scope = rememberCoroutineScope()
@@ -74,6 +82,8 @@ fun FamilySyncScreen(repo: Repository, backupIo: BackupIo, modifier: Modifier = 
     var created by remember { mutableStateOf<String?>(null) }
     var joining by remember { mutableStateOf(false) }
     var leaving by remember { mutableStateOf(false) }
+    var profileOf by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
+    var inviting by remember { mutableStateOf(false) }
 
     suspend fun refresh() {
         connectedCode = controller.familyCode()?.takeIf { it.isNotBlank() }
@@ -81,7 +91,18 @@ fun FamilySyncScreen(repo: Repository, backupIo: BackupIo, modifier: Modifier = 
     }
     LaunchedEffect(Unit) {
         displayName = (repo.getSetting(KEY_DISPLAY_NAME) ?: repo.getSetting("family_display_name")).orEmpty()
+        Members.load(repo)
         refresh()
+    }
+
+    profileOf?.let { (name, me) ->
+        if (picker != null) {
+            MemberProfilePage(repo, picker, babyNames, name, me, onBack = {
+                profileOf = null
+                scope.launch { displayName = repo.getSetting(KEY_DISPLAY_NAME).orEmpty(); Members.load(repo) }
+            }, modifier = modifier)
+            return
+        }
     }
 
     if (joining) {
@@ -99,11 +120,52 @@ fun FamilySyncScreen(repo: Repository, backupIo: BackupIo, modifier: Modifier = 
     ) {
         val code = info?.code?.takeIf { it.isNotBlank() } ?: connectedCode
         if (code != null) {
-            // --- Bağlı: kodun kalıcı yeri + üyeler
-            Column(
-                Modifier.padding(20.dp).fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(c.surface)
-                    .border(1.dp, c.border, RoundedCornerShape(12.dp)).padding(16.dp),
+            // --- Bağlı: fotoğraflı üyeler
+            val members = info?.members.orEmpty()
+            fun shown(m: com.berkeozkul.babylog.sync.FamilyMember) =
+                (if (m.me) displayName.ifBlank { m.name } else m.name).ifBlank { if (m.me) "Siz" else "Aile üyesi" }
+            if (members.isNotEmpty()) FamilySummaryCard(members.map(::shown))
+            if (members.isNotEmpty()) {
+                Text(
+                    "ÜYELER", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, letterSpacing = .52.sp, color = c.textMuted,
+                    modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 24.dp, bottom = 6.dp),
+                )
+                RowDivider()
+                members.forEach { m ->
+                    val name = shown(m)
+                    val prof = Members.of(name)
+                    Row(
+                        Modifier.fillMaxWidth().clickable(enabled = picker != null) { profileOf = name to m.me }.padding(horizontal = 20.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        MemberAvatar(name, 48)
+                        Column(Modifier.weight(1f)) {
+                            Text(if (m.me) "$name (siz)" else name, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong)
+                            Text(listOf(prof?.role.orEmpty(), m.role).filter { it.isNotBlank() }.joinToString(" · "), fontSize = 14.sp, color = c.textMuted)
+                        }
+                        when {
+                            m.me -> Text("Bu cihaz", fontSize = 13.sp, color = c.textMuted)
+                            prof?.photo.isNullOrBlank() && picker != null -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Icon(BtIcons.Fotograf, null, tint = c.action, modifier = Modifier.size(16.dp))
+                                Text("Fotoğraf ekle", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = c.action)
+                            }
+                            m.online -> Text("Çevrimiçi", fontSize = 13.sp, color = c.textMuted)
+                        }
+                        if (picker != null) Icon(LineIcons.ChevronRight, null, tint = c.textMuted, modifier = Modifier.size(16.dp))
+                    }
+                    RowDivider()
+                }
+            }
+            Row(
+                Modifier.padding(20.dp).fillMaxWidth().heightIn(min = 52.dp).clip(RoundedCornerShape(10.dp)).background(c.surface)
+                    .border(1.dp, c.border, RoundedCornerShape(10.dp)).clickable { inviting = true },
+                horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
             ) {
+                Icon(BtIcons.Ekle, null, tint = c.textStrong, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+                Text("Kişi davet et", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong)
+            }
+            if (inviting) DesignSheet("Kişi davet et", { inviting = false }) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("DAVET KODU", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.6.sp, color = c.textMuted, modifier = Modifier.weight(1f))
                     info?.expiresAt?.let(::hoursLeft)?.let { Text("${it.substringBefore(" sa ").let { h -> if (h == it) it else "$h sa" }} kaldı", fontSize = 12.sp, color = c.textMuted) }
@@ -118,29 +180,9 @@ fun FamilySyncScreen(repo: Repository, backupIo: BackupIo, modifier: Modifier = 
                         scope.launch { busy = true; runCatching { controller.newInviteCode() }; refresh(); busy = false }
                     }.padding(vertical = 6.dp),
                 )
+                Text("Kod tek kullanımlıktır. Biri katılınca yeni bir kod otomatik oluşur.", fontSize = 13.sp, color = c.textMuted, modifier = Modifier.padding(top = 4.dp))
             }
-            val members = info?.members.orEmpty()
-            if (members.isNotEmpty()) {
-                SectionCaps("Üyeler · ${members.size}", top = 4)
-                members.forEach { m ->
-                    val name = m.name.ifBlank { if (m.me) "Siz" else "Aile üyesi" }
-                    val joined = runCatching { Instant.parse(m.joinedAt).toLocalDateTime(TimeZone.currentSystemDefault()) }.getOrNull()
-                    ListRow(
-                        if (m.me && m.name.isNotBlank()) "$name (siz)" else name,
-                        if (m.me) "${m.role} · Bu cihaz" else "${m.role}${joined?.let { " · ${trShortDate(it.date)} ${sheetTime(it)} katıldı" } ?: ""}",
-                        leading = { InitialAvatar(name) }, chevron = false,
-                        end = if (m.online && !m.me) ({
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Box(Modifier.size(7.dp).clip(CircleShape).background(c.success))
-                                Spacer(Modifier.width(6.dp))
-                                Text("Çevrimiçi", fontSize = 13.sp, color = c.textMuted)
-                            }
-                        }) else null,
-                    )
-                    RowDivider()
-                }
-            }
-            FootNote("Kod tek kullanımlıktır. Biri katılınca yeni bir kod otomatik oluşur.\nAnne bölümü ve EPDS sonuçları hiçbir zaman paylaşılmaz.")
+            FootNote("Profil fotoğrafları küçük bir kopya olarak yalnızca aile üyelerinin telefonlarına eşitlenir.\nAnne bölümü ve EPDS sonuçları hiçbir zaman paylaşılmaz.")
             Text(
                 "Aileden ayrıl", fontSize = 15.sp, color = c.error,
                 modifier = Modifier.padding(horizontal = 20.dp).clickable { leaving = true }.padding(vertical = 10.dp),

@@ -3,6 +3,7 @@
 package com.berkeozkul.babylog.photo
 
 import platform.Foundation.NSDate
+import platform.Foundation.base64EncodedStringWithOptions
 import platform.Foundation.NSDocumentDirectory
 import kotlinx.cinterop.useContents
 import platform.Foundation.NSSearchPathForDirectoriesInDomains
@@ -146,3 +147,15 @@ actual fun resolvePhotoPath(path: String): String {
     val candidate = "$dir/${path.substringAfterLast('/')}"
     return if (fm.fileExistsAtPath(candidate)) candidate else path
 }
+
+actual fun cropAvatarJpeg(path: String, x: Float, y: Float, w: Float, h: Float): String? = runCatching {
+    val image = UIImage.imageWithContentsOfFile(resolvePhotoPath(path)) ?: return@runCatching null
+    val (iw, ih) = image.size.useContents { width to height }
+    val k = 160.0 / (w * iw)
+    val format = platform.UIKit.UIGraphicsImageRendererFormat.defaultFormat().apply { setScale(1.0) }
+    val renderer = platform.UIKit.UIGraphicsImageRenderer(size = platform.CoreGraphics.CGSizeMake(160.0, 160.0), format = format)
+    val out = renderer.imageWithActions { _ ->
+        image.drawInRect(platform.CoreGraphics.CGRectMake(-x * iw * k, -y * ih * k, iw * k, ih * k))
+    }
+    UIImageJPEGRepresentation(out, 0.82)?.base64EncodedStringWithOptions(0u)
+}.getOrNull()

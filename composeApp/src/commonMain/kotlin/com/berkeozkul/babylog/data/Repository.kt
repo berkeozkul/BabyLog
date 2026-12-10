@@ -130,6 +130,11 @@ class Repository(private val driverFactory: DriverFactory) {
         q.setSetting(key, value)
     }
 
+    /** Anahtarı [prefix] ile başlayan ayarlar (ör. aile üyesi profilleri). */
+    suspend fun settingsWithPrefix(prefix: String): Map<String, String> = withContext(Dispatchers.Default) {
+        q.allSettingsRaw().executeAsList().filter { it.key.startsWith(prefix) }.associate { it.key to it.value_ }
+    }
+
     fun careSince(sinceDate: String): Flow<List<CareDone>> =
         activeBabyId.flatMapLatest { q.careSince(it, sinceDate).asFlow().mapToList(Dispatchers.Default) }
 

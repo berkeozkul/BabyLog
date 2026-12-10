@@ -80,11 +80,12 @@ internal fun ShiftStrip(plan: ShiftPlan, now: LocalDateTime, night: List<com.ber
     val duty = dutyNow(plan, nightDateFor(plan.night, now), night, now)
     val owner = duty.who
     Row(
-        Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp).fillMaxWidth().clip(RoundedCornerShape(10.dp))
+        Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp).fillMaxWidth().clip(RoundedCornerShape(12.dp))
             .background(c.surfaceSubtle).clickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.size(8.dp).clip(CircleShape).background(if (owner == 0) ShiftA else ShiftB))
+        val name = plan.names.getOrElse(owner) { "" }
+        MemberAvatar(name, 28, ring = Members.colorOf(name) ?: if (owner == 0) ShiftA else ShiftB)
         Spacer(Modifier.width(10.dp))
         Text(
             buildAnnotatedString {
@@ -94,7 +95,8 @@ internal fun ShiftStrip(plan: ShiftPlan, now: LocalDateTime, night: List<com.ber
             },
             fontSize = 14.sp, color = c.textStrong, modifier = Modifier.weight(1f),
         )
-        Icon(NewIcons.ChevronRight, null, tint = c.textMuted, modifier = Modifier.size(16.dp))
+        Spacer(Modifier.width(8.dp))
+        MemberAvatar(plan.names.getOrElse(1 - owner) { "" }, 24)
     }
 }
 

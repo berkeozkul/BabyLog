@@ -159,9 +159,17 @@ private class ShiftPalette(val a: Color, val b: Color, val on: Color)
 @Composable
 private fun isDarkTheme() = LocalBebekColors.current.background == BebekDarkColors.background
 
+/** Kişinin profilde seçtiği nöbet rengi varsa o; yoksa varsayılan (gece temasında açık tonlar). */
 @Composable
-private fun shiftPalette() = if (isDarkTheme()) ShiftPalette(Color(0xFFD0A0C4), Color(0xFF9FAEDC), Color(0xFF0B0F10))
-else ShiftPalette(ShiftA, ShiftB, Color.White)
+private fun shiftPalette(names: List<String>): ShiftPalette {
+    val dark = isDarkTheme()
+    val ca = Members.colorOf(names.getOrNull(0)); val cb = Members.colorOf(names.getOrNull(1))
+    return when {
+        ca != null || cb != null -> ShiftPalette(ca ?: ShiftA, cb ?: ShiftB, Color.White)
+        dark -> ShiftPalette(Color(0xFFD0A0C4), Color(0xFF9FAEDC), Color(0xFF0B0F10))
+        else -> ShiftPalette(ShiftA, ShiftB, Color.White)
+    }
+}
 
 private fun ShiftPalette.of(who: Int) = if (who == 0) a else b
 
@@ -193,7 +201,7 @@ private fun NightTimeline(
     modifier: Modifier = Modifier,
 ) {
     val c = LocalBebekColors.current
-    val pal = shiftPalette()
+    val pal = shiftPalette(names)
     val from = minOf(1200, (minOf(rule.start, blocks.minOfOrNull { it.start } ?: rule.start) / 120) * 120)
     val to = maxOf(1920, ((maxOf(rule.end, blocks.maxOfOrNull { it.end } ?: rule.end) + 119) / 120) * 120)
     fun y(m: Int): Dp = height * ((m - from).toFloat() / (to - from))
@@ -224,9 +232,9 @@ private fun NightTimeline(
                 verticalAlignment = if (h < 48.dp) Alignment.CenterVertically else Alignment.Top,
             ) {
                 val name = names.getOrElse(b.who) { "" }
-                Box(Modifier.size(28.dp).clip(CircleShape).background(Color.White.copy(alpha = .9f)), contentAlignment = Alignment.Center) {
+                if (Members.of(name)?.photo.isNullOrBlank()) Box(Modifier.size(28.dp).clip(CircleShape).background(Color.White.copy(alpha = .9f)), contentAlignment = Alignment.Center) {
                     Text(name.take(1).uppercase(), fontSize = 13.sp, fontWeight = FontWeight.Bold, color = col)
-                }
+                } else MemberAvatar(name, 24, ring = Color.White.copy(alpha = .9f))
                 if (h < 48.dp) {
                     Text(
                         buildAnnotatedString {
@@ -261,7 +269,7 @@ private fun NightTimeline(
 @Composable
 private fun SleepShareCard(plan: ShiftPlan, blocks: List<NightBlock>) {
     val c = LocalBebekColors.current
-    val pal = shiftPalette()
+    val pal = shiftPalette(plan.names)
     val a = longestOff(blocks, 0, plan.night.start, plan.night.end)
     val b = longestOff(blocks, 1, plan.night.start, plan.night.end)
     val balanced = kotlin.math.abs(a - b) <= 60
@@ -286,6 +294,7 @@ private fun SleepShareCard(plan: ShiftPlan, blocks: List<NightBlock>) {
 
 @Composable
 private fun Avatar(name: String, color: Color, size: Int = 32, textColor: Color = Color.White) {
+    if (!Members.of(name)?.photo.isNullOrBlank()) return MemberAvatar(name, size - 8, ring = color)
     Box(Modifier.size(size.dp).clip(CircleShape).background(color), contentAlignment = Alignment.Center) {
         Text(name.take(1).uppercase(), fontSize = 14.sp, fontWeight = FontWeight.Bold, color = textColor)
     }
@@ -365,6 +374,7 @@ internal fun ShiftPlanPage(repo: Repository, babyName: String, onBack: () -> Uni
     val now = Repository.now()
 
     LaunchedEffect(Unit) {
+        Members.load(repo)
         plan = ShiftPlan.decode(repo.getSetting(ShiftPlan.KEY)); loaded = true
         myDevice = LivePush.deviceId(repo)
     }
@@ -568,7 +578,7 @@ private fun SwapBanner(p: ShiftPlan, s: List<String>, onOpen: () -> Unit) {
 @Composable
 private fun NightNowCard(p: ShiftPlan, duty: Duty, feeds: List<Int>, nursing: Int, nowMin: Int?) {
     val c = LocalBebekColors.current
-    val pal = shiftPalette()
+    val pal = shiftPalette(p.names)
     val left = nowMin?.let { n ->
         val until = (duty.until.hour * 60 + duty.until.minute).let { if (it < n % 1440) it + 1440 else it } + (n / 1440) * 1440
         (until - n).coerceAtLeast(0)
@@ -737,7 +747,7 @@ private fun PlanEditorPage(p: ShiftPlan, onBack: () -> Unit, modifier: Modifier,
 @Composable
 private fun BlockEditor(p: ShiftPlan, blocks: List<NightBlock>, nightEnd: Int, onChange: (List<NightBlock>) -> Unit) {
     val c = LocalBebekColors.current
-    val pal = shiftPalette()
+    val pal = shiftPalette(p.names)
     var pick by remember { mutableStateOf<Pair<Int, Boolean>?>(null) }
     Column {
         blocks.forEachIndexed { i, b ->
@@ -841,7 +851,7 @@ private fun SwapComposeSheet(p: ShiftPlan, date: LocalDate, blocks: List<NightBl
 @Composable
 private fun SwapRequestSheet(p: ShiftPlan, s: List<String>, onDismiss: () -> Unit, onAnswer: (Boolean) -> Unit) {
     val c = LocalBebekColors.current
-    val pal = shiftPalette()
+    val pal = shiftPalette(p.names)
     val from = s[1].toIntOrNull() ?: 0
     val date = runCatching { LocalDate.parse(s[0]) }.getOrNull() ?: Repository.today()
     val proposed = decodeBlocks(s[4])

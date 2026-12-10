@@ -338,6 +338,7 @@ fun TodayDayScreen(
     var handoverEvents by remember { mutableStateOf(emptyList<Event>()) }
     var shiftNight by remember { mutableStateOf(emptyList<com.berkeozkul.babylog.model.NightBlock>()) }
     LaunchedEffect(allEvents.size, now.hour) {
+        Members.load(repo)
         shiftPlan = com.berkeozkul.babylog.model.ShiftPlan.decode(repo.getSetting(com.berkeozkul.babylog.model.ShiftPlan.KEY))
         shiftNight = shiftPlan?.let { repo.nightBlocks(it, nightDateFor(it.night, Repository.now())) }.orEmpty()
     }

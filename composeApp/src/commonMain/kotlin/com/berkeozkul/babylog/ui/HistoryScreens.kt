@@ -239,7 +239,6 @@ internal fun FlowList(events: List<Event>, now: LocalDateTime? = null, showAutho
                         title = "Uyku"; sub = "Sürüyor · ${if (m >= 60) "${m / 60} sa ${m % 60} dk" else "$m dk"}"
                     }
                 }
-                if (showAuthor && e.author != null) sub = listOf(sub, e.author).filter { it.isNotEmpty() }.joinToString(" · ")
                 Row(
                     Modifier.fillMaxWidth().heightIn(min = 56.dp).let { m -> onClick?.let { m.clickable { it(e) } } ?: m }.padding(horizontal = 20.dp, vertical = 10.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -252,6 +251,7 @@ internal fun FlowList(events: List<Event>, now: LocalDateTime? = null, showAutho
                         Text(title, fontSize = 16.sp, fontWeight = FontWeight.Medium, color = c.textStrong)
                         if (sub.isNotEmpty()) Text(sub, fontSize = 14.sp, color = c.textMuted)
                     }
+                    if (showAuthor && e.author != null) MemberAvatar(e.author, 28, modifier = Modifier.padding(top = 4.dp))
                 }
             }
         }
