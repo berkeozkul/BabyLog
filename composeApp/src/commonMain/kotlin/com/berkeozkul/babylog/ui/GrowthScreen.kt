@@ -276,9 +276,9 @@ fun GrowthScreen(repo: Repository, baby: Baby, modifier: Modifier = Modifier) {
     if (showDialog) {
         GrowthBottomSheet(
             onDismiss = { showDialog = false },
-            onSave = { h, w ->
+            onSave = { h, w, d ->
                 scope.launch {
-                    repo.addGrowth(h, w)
+                    repo.addGrowth(h, w, d)
                     showDialog = false
                 }
             }

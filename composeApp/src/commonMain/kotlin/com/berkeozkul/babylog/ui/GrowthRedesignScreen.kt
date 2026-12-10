@@ -151,7 +151,7 @@ fun GrowthRedesignScreen(repo: Repository, baby: Baby, modifier: Modifier = Modi
     if (showSheet) {
         GrowthBottomSheet(
             onDismiss = { showSheet = false },
-            onSave = { height, weight -> scope.launch { repo.addGrowth(height, weight); showSheet = false } },
+            onSave = { height, weight, d -> scope.launch { repo.addGrowth(height, weight, d); showSheet = false } },
             onSaveDetails = { detail -> scope.launch { repo.addEvent("SIZE", detail) } },
         )
     }

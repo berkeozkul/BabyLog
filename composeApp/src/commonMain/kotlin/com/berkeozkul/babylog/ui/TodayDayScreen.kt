@@ -793,7 +793,7 @@ fun TodayDayScreen(
             )
             "GROWTH" -> GrowthBottomSheet(
                 onDismiss = { dialogFor = null },
-                onSave = { h, w -> scope.launch { repo.addGrowth(h, w); dialogFor = null } },
+                onSave = { h, w, d -> scope.launch { repo.addGrowth(h, w, d); dialogFor = null } },
             )
             "MEMORY" -> { dialogFor = null; onOpenMemories() }
             "FOOD" -> FoodSheet(

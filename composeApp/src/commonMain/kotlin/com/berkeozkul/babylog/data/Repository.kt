@@ -102,8 +102,8 @@ class Repository(private val driverFactory: DriverFactory) {
     fun growth(): Flow<List<Growth>> =
         activeBabyId.flatMapLatest { q.allGrowth(it).asFlow().mapToList(Dispatchers.Default) }
 
-    suspend fun addGrowth(heightCm: Double?, weightKg: Double?) = withContext(Dispatchers.Default) {
-        q.insertGrowth(activeBabyId.value, today().toString(), heightCm, weightKg)
+    suspend fun addGrowth(heightCm: Double?, weightKg: Double?, date: kotlinx.datetime.LocalDate = today()) = withContext(Dispatchers.Default) {
+        q.insertGrowth(activeBabyId.value, date.toString(), heightCm, weightKg)
     }
 
     suspend fun updateGrowth(id: Long, date: String, heightCm: Double?, weightKg: Double?) = withContext(Dispatchers.Default) {

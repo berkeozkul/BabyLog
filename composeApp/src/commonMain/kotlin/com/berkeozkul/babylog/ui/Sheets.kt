@@ -33,6 +33,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -91,11 +92,13 @@ private fun SectionLabel(text: String) {
 @Composable
 fun GrowthBottomSheet(
     onDismiss: () -> Unit,
-    onSave: (heightCm: Double?, weightKg: Double?) -> Unit,
+    onSave: (heightCm: Double?, weightKg: Double?, date: kotlinx.datetime.LocalDate) -> Unit,
     onSaveDetails: ((String) -> Unit)? = null,
 ) {
     var height by remember { mutableStateOf("") }
     var weight by remember { mutableStateOf("") }
+    var date by remember { mutableStateOf(com.berkeozkul.babylog.data.Repository.today()) }
+    var pickDate by remember { mutableStateOf(false) }
     var head by remember { mutableStateOf("") }
     var place by remember { mutableStateOf("") }
     var clothes by remember { mutableStateOf("") }
@@ -134,6 +137,13 @@ fun GrowthBottomSheet(
                 }
             }
 
+            OutlinedButton(onClick = { pickDate = true }, modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(12.dp)) {
+                Icon(LineIcons.Calendar, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.size(8.dp))
+                Text("Ölçüm tarihi: " + if (date == com.berkeozkul.babylog.data.Repository.today()) "Bugün" else trShortDate(date) + " ${date.year}", fontWeight = FontWeight.SemiBold)
+            }
+            if (pickDate) PastDatePicker(date, { pickDate = false }) { date = it; pickDate = false }
+
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedTextField(
                     value = height,
@@ -166,7 +176,7 @@ fun GrowthBottomSheet(
                 onClick = {
                     val h = height.replace(',', '.').toDoubleOrNull()
                     val w = weight.replace(',', '.').toDoubleOrNull()
-                    if (h != null || w != null) onSave(h, w)
+                    if (h != null || w != null) onSave(h, w, date)
                     listOfNotNull(head.takeIf(String::isNotBlank)?.let { "Baş çevresi · $it cm${place.takeIf(String::isNotBlank)?.let { p -> " · $p" }.orEmpty()}" }, clothes.takeIf(String::isNotBlank)?.let { "Kıyafet · $it" }, diaper.takeIf(String::isNotBlank)?.let { "Bez · $it" }, shoe.takeIf(String::isNotBlank)?.let { "Ayakkabı · $it" }).forEach { onSaveDetails?.invoke(it) }
                 },
                 modifier = Modifier.fillMaxWidth().height(52.dp),
