@@ -120,7 +120,7 @@ internal fun WakeWindowCard(
         )
         Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             PrimaryAction("Uyudu", modifier = Modifier.weight(1f), top = 0.dp, onClick = onSlept)
-            Box(Modifier.weight(1f).padding(top = 16.dp)) {
+            Box(Modifier.weight(1f)) {
                 if (closed) SecondaryAction("Uyku sesi", Modifier.fillMaxWidth(), onSound)
                 else SecondaryAction("Günün planı", Modifier.fillMaxWidth(), onExplain)
             }

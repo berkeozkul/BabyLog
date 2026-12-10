@@ -652,7 +652,7 @@ fun TodayDayScreen(
             DayQuickFab(
                 repo = repo,
                 types = quickBarTypes,
-                sleepingFor = sleepStart?.let { (daySecondsBetween(it, now) / 60).toInt() },
+                sleepStart = sleepStart,
                 onAction = { type ->
                     if (type == "VOICE") { speech.start(); return@DayQuickFab }
                     if (viewDay != null && type != "MORE" && type != "ALL") { pastType = if (type == "PEE" || type == "POOP") "DIAPER" else if (type == "WAKE") "SLEEP" else type; addToPast = true; return@DayQuickFab }
@@ -1261,7 +1261,11 @@ private fun DayRecordRow(event: Event, active: Boolean, onClick: () -> Unit) {
 
 /** Hızlı ekle: sürüklenebilir tek düğme. Dokun: menü açılır; sürükle: taşı, kenara yapışır. */
 @Composable
-private fun DayQuickFab(repo: Repository, types: List<String>, sleepingFor: Int?, onAction: (String) -> Unit) {
+private fun DayQuickFab(repo: Repository, types: List<String>, sleepStart: LocalDateTime?, onAction: (String) -> Unit) {
+    // Uyku sayacı kendi saatiyle ilerler (ekranın genel saati uyurken durabiliyor).
+    var tickNow by remember { mutableStateOf(Repository.now()) }
+    LaunchedEffect(sleepStart) { while (sleepStart != null) { tickNow = Repository.now(); delay(15_000) } }
+    val sleepingFor = sleepStart?.let { (daySecondsBetween(it, tickNow) / 60).toInt() }
     val scope = rememberCoroutineScope()
     val density = androidx.compose.ui.platform.LocalDensity.current
     var open by remember { mutableStateOf(false) }
