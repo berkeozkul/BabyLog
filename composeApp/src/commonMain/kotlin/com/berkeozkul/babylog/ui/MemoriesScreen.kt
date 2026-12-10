@@ -1,6 +1,15 @@
 package com.berkeozkul.babylog.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Icon
+import androidx.compose.ui.text.style.TextAlign
+import kotlinx.datetime.daysUntil
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -41,15 +50,10 @@ import kotlinx.coroutines.launch
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.minus
 
-private val TILE_TINTS = listOf(Color(0xFFD9D2C3), Color(0xFFC9D6CE), Color(0xFFD7CCD6), Color(0xFFC5D0DB), Color(0xFFD5D1C2))
+private fun memoryKind(m: Milestone): String = memoryKindOf(m)
+private fun memoryNote(m: Milestone): String? = memoryNoteOf(m)
 
-private fun memoryKind(m: Milestone): String = when {
-    m.note?.startsWith("[Aylık]") == true -> "Aylık"
-    m.note?.startsWith("[Gündelik]") == true -> "Gündelik"
-    else -> "İlk kez"
-}
-
-private fun memoryNote(m: Milestone): String? = m.note?.removePrefix("[Aylık]")?.removePrefix("[Gündelik]")?.trim()?.ifBlank { null }
+private val MONTHS_LONG = listOf("Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran", "Temmuz", "Ağustos", "Eylül", "Ekim", "Kasım", "Aralık")
 
 @Composable
 fun MemoriesScreen(
@@ -66,21 +70,31 @@ fun MemoriesScreen(
     val all by repo.milestones().collectAsState(initial = emptyList())
     var filter by remember { mutableStateOf("Tümü") }
     var adding by remember { mutableStateOf(false) }
-    var deleting by remember { mutableStateOf<Milestone?>(null) }
+    var addingNoPhoto by remember { mutableStateOf(false) }
+    var viewing by remember { mutableStateOf<Long?>(null) }
+    var viewList by remember { mutableStateOf<List<Milestone>>(emptyList()) }
     val birth = birthDate?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
     var addingFirst by remember { mutableStateOf<String?>(null) }
     var story by remember { mutableStateOf(false) }
     val growth by repo.growth().collectAsState(initial = emptyList())
     var sleeps by remember { mutableStateOf<List<com.berkeozkul.babylog.db.Event>>(emptyList()) }
     var monthPhoto by remember { mutableStateOf<String?>(null) }
+    var favs by remember { mutableStateOf(setOf<Long>()) }
+    var cover by remember { mutableStateOf<Long?>(null) }
     androidx.compose.runtime.LaunchedEffect(Unit) {
         sleeps = repo.eventsSince(Repository.today().minus(62, kotlinx.datetime.DateTimeUnit.DAY).toString()).filter { it.type == "SLEEP" }
+        favs = repo.getSetting(FAV_KEY).orEmpty().split(',').mapNotNull { it.trim().toLongOrNull() }.toSet()
     }
+    androidx.compose.runtime.LaunchedEffect(viewing) { cover = repo.getSetting(COVER_KEY)?.toLongOrNull() }
     val stats = birth?.let { monthlyStats(it, Repository.today(), growth, all, sleeps) }
-    androidx.compose.runtime.LaunchedEffect(stats?.months) {
+    androidx.compose.runtime.LaunchedEffect(stats?.months, viewing) {
         stats?.let { st -> monthPhoto = repo.getSetting("monthly_photo_${st.months}")?.ifBlank { null } }
     }
     val savedMonthly = stats != null && all.any { it.note?.startsWith("[Aylık]") == true && it.date == stats.date.toString() }
+    fun toggleFav(id: Long) {
+        favs = if (id in favs) favs - id else favs + id
+        scope.launch { repo.setSetting(FAV_KEY, favs.joinToString(",")) }
+    }
 
     if (addingFirst != null) AddFirstSheet(picker, addingFirst!!.ifEmpty { null }, onDismiss = { addingFirst = null }) { title, date, note, photo, tooth ->
         scope.launch {
@@ -93,97 +107,142 @@ fun MemoriesScreen(
         StoryPreviewPage(babyName, stats, monthPhoto, backupIo, onBack = { story = false }, modifier = modifier)
         return
     }
+    viewing?.let { id ->
+        val live = viewList.mapNotNull { v -> all.firstOrNull { it.id == v.id } }.ifEmpty { all }
+        MemoryViewer(repo, live, id, birth, backupIo, favs, ::toggleFav, onClose = { viewing = null }, modifier = modifier)
+        return
+    }
+    fun open(m: Milestone, list: List<Milestone>) { viewList = list; viewing = m.id }
     if (filter == "İlkler") {
-        FirstsPage(babyName, all, onBack = { filter = "Tümü" }, onAdd = { addingFirst = it ?: "" }, onOpen = { deleting = it }, modifier = modifier)
-        deleting?.let { m -> MemoryViewer(m, memoryKind(m), memoryNote(m), backupIo, { deleting = null }) { scope.launch { repo.deleteMilestone(m.id) }; deleting = null } }
+        FirstsPage(babyName, all, onBack = { filter = "Tümü" }, onAdd = { addingFirst = it ?: "" }, onOpen = { m -> open(m, all.filter { memoryKind(it) == "İlk kez" }) }, modifier = modifier)
         return
     }
     val shown = when (filter) {
-        "İlkler" -> all.filter { memoryKind(it) == "İlk kez" }
+        "Favoriler" -> all.filter { it.id in favs }
         "Aylık" -> all.filter { memoryKind(it) == "Aylık" }
         else -> all
     }
 
-    DetailPage("Anılar", onBack, modifier, subtitle = "${all.size} anı", action = "Ekle", onAction = { adding = true }) {
-        Row(Modifier.padding(20.dp)) { ChoiceRow(listOf("Tümü", "İlkler", "Aylık"), filter, height = 40) { filter = it } }
-        if (filter == "Aylık" && stats != null) {
-            MonthlyCard(
-                babyName, stats, monthPhoto,
-                onPickPhoto = { picker.pick(PhotoSource.GALLERY) { p -> if (p != null) { monthPhoto = p; scope.launch { repo.setSetting("monthly_photo_${stats.months}", p) } } } },
-                onPreview = { story = true },
-                onSave = {
-                    if (!savedMonthly) scope.launch { repo.addMilestone("$babyName ${stats.months} aylık oldu", stats.date.toString(), "[Aylık]", monthPhoto) }
-                },
-                saved = savedMonthly,
-            )
-            if (stats.height == null) FootNote("Boy ölçümü bu ay girilmediyse ilgili kutu “Ölçüm yok” olarak görünür.")
-            Spacer(Modifier.height(16.dp))
-        }
-        if (all.isEmpty()) {
-            Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                BebekIcon(BebekIcons.Image, null, size = 28.dp, tint = c.textMuted)
-                Text("İlk anınızı saklayın", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong, modifier = Modifier.padding(top = 12.dp))
-                Text("İlk gülümseme, diş veya adım… Ekle'ye dokunarak fotoğraflı bir anı ekleyin.", fontSize = 14.sp, color = c.textMuted, modifier = Modifier.padding(top = 4.dp))
+    if (all.isEmpty()) {
+        DetailPage("Anılar", onBack, modifier, subtitle = babyName.ifBlank { null }) {
+            Column(Modifier.fillMaxWidth().padding(start = 32.dp, end = 32.dp, top = 110.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Box(Modifier.size(64.dp).clip(CircleShape).background(c.surface).border(1.dp, c.border, CircleShape), contentAlignment = Alignment.Center) {
+                    Icon(BtIcons.Fotograf, null, Modifier.size(28.dp), tint = c.textMuted)
+                }
+                Text("İlk anıyı ekleyin", fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong, modifier = Modifier.padding(top = 16.dp))
+                Text("Fotoğraf ve kısa bir not ekleyin; tarih ve bebeğin yaşı otomatik yazılır. Ay dönümlerinde bunlardan bir kart hazırlarız.",
+                    fontSize = 16.sp, lineHeight = 24.sp, color = c.textMuted, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 8.dp))
+                PrimaryAction("Fotoğraf ekle", top = 20.dp) { adding = true }
+            }
+            Box(Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp).fillMaxWidth().height(52.dp).clip(RoundedCornerShape(10.dp)).clickable { addingNoPhoto = true; adding = true }, contentAlignment = Alignment.Center) {
+                Text("Fotoğrafsız not ekle", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = c.action)
             }
         }
-        // Group by baby's age in months
-        val groups = shown.groupBy { m ->
-            val d = runCatching { LocalDate.parse(m.date) }.getOrNull()
-            if (birth != null && d != null) {
-                val months = (d.year - birth.year) * 12 + (d.monthNumber - birth.monthNumber) - if (d.dayOfMonth < birth.dayOfMonth) 1 else 0
-                "${months.coerceAtLeast(0)}. ay"
-            } else d?.let { "${it.year}" } ?: ""
+    } else Column(modifier.fillMaxSize().background(c.background)) {
+        Row(Modifier.fillMaxWidth().padding(start = 8.dp, top = 8.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(48.dp).clip(CircleShape).clickable(onClick = onBack), contentAlignment = Alignment.Center) {
+                Icon(LineIcons.ChevronLeft, "Geri", Modifier.size(22.dp), tint = c.textStrong)
+            }
+            Column(Modifier.weight(1f).padding(start = 4.dp)) {
+                Text("Anılar", fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong)
+                Text(listOf(babyName, "${all.size} anı").filter { it.isNotBlank() }.joinToString(" · "), fontSize = 13.sp, color = c.textMuted)
+            }
+            Row(
+                Modifier.padding(end = 12.dp).height(40.dp).clip(RoundedCornerShape(20.dp)).background(c.action).clickable { addingNoPhoto = false; adding = true }.padding(horizontal = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(BtIcons.Ekle, null, Modifier.size(18.dp), tint = c.actionContent)
+                Text("Ekle", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = c.actionContent, modifier = Modifier.padding(start = 6.dp))
+            }
         }
-        groups.forEach { (label, items) ->
-            Text(label, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong, modifier = Modifier.padding(start = 20.dp, bottom = 8.dp))
-            Column(Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                items.chunked(3).forEach { row ->
-                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        row.forEach { m ->
-                            Box(
-                                Modifier.weight(1f).aspectRatio(1f).clip(RoundedCornerShape(4.dp))
-                                    .background(TILE_TINTS[(m.id % TILE_TINTS.size).toInt()])
-                                    .clickable { deleting = m },
-                            ) {
-                                m.photoPath?.let { AsyncImage(com.berkeozkul.babylog.photo.photoUri(it), m.title, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
-                                val hasPhoto = m.photoPath != null
-                                Box(
-                                    Modifier.align(Alignment.BottomStart).fillMaxWidth().then(
-                                        if (hasPhoto) Modifier.background(
-                                            androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color.Transparent, Color(0xB3000000)))
-                                        ) else Modifier,
-                                    ).padding(start = 8.dp, end = 8.dp, top = 18.dp, bottom = 6.dp),
-                                ) {
-                                    Text(
-                                        m.title, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, lineHeight = 15.sp,
-                                        color = if (hasPhoto) Color.White else Color(0xFF202522), maxLines = 2, overflow = TextOverflow.Ellipsis,
-                                    )
-                                }
-                            }
-                        }
-                        repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
+        Box(Modifier.fillMaxWidth().height(1.dp).background(c.border))
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+            Row(Modifier.padding(start = 20.dp, end = 20.dp, top = 18.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf("Tümü", "İlkler", "Favoriler", "Aylık").forEach { f ->
+                    val sel = filter == f
+                    Row(
+                        Modifier.weight(1f).height(44.dp).clip(RoundedCornerShape(10.dp)).background(if (sel) c.actionContainer else c.surface)
+                            .border(if (sel) 2.dp else 1.dp, if (sel) c.action else c.border, RoundedCornerShape(10.dp)).clickable { filter = f },
+                        horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        if (sel) Icon(LineIcons.Check, null, Modifier.padding(end = 4.dp).size(14.dp), tint = c.textStrong)
+                        Text(f, fontSize = 15.sp, fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Normal, color = c.textStrong, maxLines = 1)
                     }
                 }
             }
+            if (filter == "Aylık" && stats != null) {
+                Spacer(Modifier.height(16.dp))
+                MonthlyCard(
+                    babyName, stats, monthPhoto,
+                    onPickPhoto = { picker.pick(PhotoSource.GALLERY) { p -> if (p != null) { monthPhoto = p; scope.launch { repo.setSetting("monthly_photo_${stats.months}", p) } } } },
+                    onPreview = { story = true },
+                    onSave = {
+                        if (!savedMonthly) scope.launch { repo.addMilestone("$babyName ${stats.months} aylık oldu", stats.date.toString(), "[Aylık]", monthPhoto) }
+                    },
+                    saved = savedMonthly,
+                )
+                if (stats.height == null) FootNote("Boy ölçümü bu ay girilmediyse ilgili kutu “Ölçüm yok” olarak görünür.")
+            }
+            if (shown.isEmpty()) {
+                Text(if (filter == "Favoriler") "Henüz favori anı yok. Bir anıyı açıp kalbe dokunun." else "Bu bölümde henüz anı yok.",
+                    fontSize = 15.sp, lineHeight = 22.sp, color = c.textMuted, modifier = Modifier.padding(20.dp))
+            }
+            // Takvim ayına göre grupla: "Aralık 2026"
+            val groups = shown.groupBy { m -> runCatching { LocalDate.parse(m.date) }.getOrNull()?.let { it.year * 100 + it.monthNumber } ?: 0 }
+            groups.forEach { (key, items) ->
+                val dates = items.mapNotNull { runCatching { LocalDate.parse(it.date) }.getOrNull() }
+                val weeks = if (birth != null && dates.isNotEmpty()) {
+                    val a = (birth.daysUntil(dates.min()) / 7).coerceAtLeast(0); val b = (birth.daysUntil(dates.max()) / 7 + 1).coerceAtLeast(1)
+                    "$a–$b. hafta"
+                } else ""
+                Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 18.dp), verticalAlignment = Alignment.Bottom) {
+                    Text(if (key == 0) "Tarihsiz" else "${MONTHS_LONG[key % 100 - 1]} ${key / 100}", fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong, modifier = Modifier.weight(1f))
+                    Text(weeks, fontSize = 13.sp, color = c.textMuted)
+                }
+                val hero = items.firstOrNull { it.id == cover } ?: items.firstOrNull { it.photoPath != null } ?: items.first()
+                val rest = items.filter { it.id != hero.id }
+                val heroDate = runCatching { LocalDate.parse(hero.date) }.getOrNull()
+                Column(
+                    Modifier.padding(start = 20.dp, end = 20.dp, top = 10.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(c.surface)
+                        .border(1.dp, c.border, RoundedCornerShape(14.dp)).clickable { open(hero, shown) }.padding(10.dp),
+                ) {
+                    MemoryPhoto(hero, Modifier.fillMaxWidth().height(190.dp).clip(RoundedCornerShape(10.dp)))
+                    Column(Modifier.padding(start = 4.dp, end = 4.dp, top = 10.dp, bottom = 4.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(hero.title, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                            if (hero.id in favs) Icon(BtIcons.Kalp, "Favori", Modifier.padding(start = 8.dp).size(18.dp), tint = c.action)
+                            Icon(LineIcons.ChevronRight, null, Modifier.padding(start = 8.dp).size(18.dp), tint = c.textMuted)
+                        }
+                        Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                            if (memoryKind(hero) != "Gündelik") { KindBadge(memoryKind(hero)); Spacer(Modifier.width(8.dp)) }
+                            Text(listOfNotNull(heroDate?.let { trShortDate(it) }, memoryAge(birth, heroDate)).joinToString(" · "), fontSize = 13.sp, color = c.textMuted)
+                        }
+                    }
+                }
+                rest.chunked(2).forEach { pair ->
+                    Row(Modifier.padding(start = 20.dp, end = 20.dp, top = 14.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                        pair.forEach { m ->
+                            val d = runCatching { LocalDate.parse(m.date) }.getOrNull()
+                            Column(Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).clickable { open(m, shown) }) {
+                                MemoryPhoto(m, Modifier.fillMaxWidth().height(150.dp).clip(RoundedCornerShape(12.dp)))
+                                Text(m.title, fontSize = 15.sp, lineHeight = 19.5.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp))
+                                Text(listOfNotNull(d?.let { trShortDate(it) }, memoryAge(birth, d)).joinToString(" · "), fontSize = 13.sp, color = c.textMuted, modifier = Modifier.padding(top = 2.dp))
+                                if (memoryKind(m) != "Gündelik") Box(Modifier.padding(top = 4.dp)) { KindBadge(memoryKind(m)) }
+                            }
+                        }
+                        if (pair.size == 1) Spacer(Modifier.weight(1f))
+                    }
+                }
+            }
+            FootNote("Fotoğraflar cihazda saklanır; yedeğe dahil etmek isteğe bağlıdır.", top = 24)
             Spacer(Modifier.height(16.dp))
         }
-        val firsts = all.filter { memoryKind(it) == "İlk kez" }
-        if (firsts.isNotEmpty() && filter != "Aylık") {
-            Text("İlkler", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong, modifier = Modifier.padding(start = 20.dp, top = 8.dp, bottom = 4.dp))
-            RowDivider()
-            firsts.forEach { m ->
-                val d = runCatching { LocalDate.parse(m.date) }.getOrNull()
-                ListRow(m.title, memoryNote(m), icon = BebekIcons.Heart, trailing = d?.let { trShortDate(it) }, onClick = { deleting = m })
-            }
-        }
-        FootNote("Fotoğraflar cihazda saklanır; yedeğe dahil etmek isteğe bağlıdır.")
     }
 
-    if (adding) AddMemorySheet(picker, onDismiss = { adding = false }) { title, date, kind, note, photo ->
+    if (adding) AddMemorySheet(picker, askPhoto = !addingNoPhoto, onDismiss = { adding = false }) { title, date, kind, note, photo ->
         val tagged = when (kind) { "Aylık" -> "[Aylık] $note"; "Gündelik" -> "[Gündelik] $note"; else -> note }.trim().ifBlank { null }
         scope.launch { repo.addMilestone(title, date.toString(), tagged, photo); adding = false }
     }
-    deleting?.let { m -> MemoryViewer(m, memoryKind(m), memoryNote(m), backupIo, { deleting = null }) { scope.launch { repo.deleteMilestone(m.id) }; deleting = null } }
 }
 
 @Composable
@@ -202,6 +261,7 @@ private fun MemoryDialog(m: Milestone, onClose: () -> Unit, onDelete: () -> Unit
 @Composable
 private fun AddMemorySheet(
     picker: PhotoPicker,
+    askPhoto: Boolean = true,
     onDismiss: () -> Unit,
     onSave: (String, LocalDate, String, String, String?) -> Unit,
 ) {
@@ -213,7 +273,7 @@ private fun AddMemorySheet(
     var photo by remember { mutableStateOf<String?>(null) }
     var picking by remember { mutableStateOf(false) }
     DesignSheet("Anı ekle", onDismiss) {
-        Box(
+        if (askPhoto) Box(
             Modifier.padding(top = 16.dp).fillMaxWidth().height(140.dp).clip(RoundedCornerShape(10.dp)).background(Color(0xFFD7CCD6))
                 .clickable { picker.pick(PhotoSource.GALLERY) { if (it != null) photo = it } },
         ) {

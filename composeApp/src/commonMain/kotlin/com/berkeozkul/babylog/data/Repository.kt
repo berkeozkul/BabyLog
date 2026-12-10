@@ -204,6 +204,10 @@ class Repository(private val driverFactory: DriverFactory) {
             q.insertMilestone(activeBabyId.value, title, date, note, photoPath)
         }
 
+    suspend fun updateMilestone(id: Long, title: String, date: String, note: String?, photoPath: String?) = withContext(Dispatchers.Default) {
+        q.updateMilestone(title, date, note, photoPath, id)
+    }
+
     suspend fun deleteMilestone(id: Long) = withContext(Dispatchers.Default) {
         q.deleteMilestone(id)
     }

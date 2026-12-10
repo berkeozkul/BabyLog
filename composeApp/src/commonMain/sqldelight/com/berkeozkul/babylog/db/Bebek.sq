@@ -156,6 +156,9 @@ INSERT INTO milestone(babyId, title, date, note, photoPath) VALUES (?, ?, ?, ?, 
 deleteMilestone:
 DELETE FROM milestone WHERE id = ?;
 
+updateMilestone:
+UPDATE milestone SET title = ?, date = ?, note = ?, photoPath = ? WHERE id = ?;
+
 careSince:
 SELECT * FROM careDone WHERE babyId = ? AND date >= ?;
 
