@@ -1,5 +1,10 @@
 package com.berkeozkul.babylog.ui
 
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.defaultMinSize
+
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.ui.graphics.graphicsLayer
@@ -598,6 +603,8 @@ fun TodayDayScreen(
                     }
                 }
 
+                item { DayRecentAndNext(events, sleepingEvent, wakeResult, now) }
+
                 medDoses.forEach { d ->
                     item(key = "med_${d.name}") {
                         MedTimerCard(d, now, onGiven = { giveDose(d) }, onSkip = {
@@ -627,7 +634,6 @@ fun TodayDayScreen(
                 birth?.let { b -> com.berkeozkul.babylog.model.currentOrSoonPhase(b, today)?.let { ph ->
                     item { GrowthPhaseCard(b, today, ph) { showPhases = true } }
                 } }
-                item { DayRecentAndNext(events.firstOrNull { it.id != sleepingEvent?.id }, sleepingEvent != null) }
                 item { DayMetrics(events, sleepingEvent, now) }
                 item { DayActivityRail(events, now) { editEvent = it } }
                 val todayAll = events + growthAsEvents(growthAll, today)
@@ -1017,36 +1023,88 @@ private fun DayActiveTimer(
 }
 
 @Composable
-private fun DayRecentAndNext(event: Event?, sleeping: Boolean) {
-    Column(Modifier.padding(horizontal = 20.dp, vertical = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Row(verticalAlignment = Alignment.Top) {
-            Text("SON KAYIT", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = DayMuted, modifier = Modifier.width(72.dp))
-            Text(
-                if (event == null) AnnotatedString("Henüz kayıt yok") else buildAnnotatedString {
-                    withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) { append(dayEventStyle(event.type).label) }
-                    append(" ${dayTime(event.at)}${event.detail?.let { " · $it" }.orEmpty()}")
-                },
-                fontSize = 15.sp,
-                lineHeight = 21.sp,
-                color = DayInk,
-                modifier = Modifier.weight(1f),
-            )
+private fun DayRecentAndNext(events: List<Event>, sleepingEvent: Event?, wake: WakeWindowResult?, now: LocalDateTime) {
+    val event = events.firstOrNull { it.id != sleepingEvent?.id }
+    fun ago(at: String): String = runCatching {
+        val m = minutesBetween(LocalDateTime.parse(at), now).coerceAtLeast(0)
+        when { m < 1 -> "az önce"; m < 60 -> "$m dk önce"; else -> "${m / 60} sa ${m % 60} dk önce" }
+    }.getOrDefault("")
+    val feeds = setOf("NURSE", "FEED", "FOOD")
+    val lastFeed = events.firstOrNull { it.type in feeds }
+    val lastSide = events.firstOrNull { it.type == "NURSE" }?.detail?.let { d ->
+        when { d.contains("Sağ") -> "Sağ"; d.contains("Sol") -> "Sol"; else -> null }
+    }
+    val nextSide = when (lastSide) { "Sağ" -> "Sol"; "Sol" -> "Sağ"; else -> null }
+    // Sıradaki tahmin: (başlık, zaman, açıklama, ikon)
+    data class Next(val title: String, val whenText: String, val note: String, val icon: ImageVector)
+    val next = when {
+        sleepingEvent != null -> Next("Beslenme", "uyanınca", "Genelde uyanıştan kısa süre sonra" + (nextSide?.let { " · $it taraftan başla" } ?: ""), LineIcons.Nurse)
+        wake != null && minutesBetween(wake.wakeAt, now) < 8 * 60 -> {
+            val mid = wake.start
+            val left = minutesBetween(now, mid)
+            Next("Uyku", if (left > 0) "${dayTimeFromDate(wake.start)}–${dayTimeFromDate(wake.end)}" else "şimdi uygun", "Uyanıklık penceresine göre", LineIcons.Sleep)
         }
-        Row(verticalAlignment = Alignment.Top) {
-            Text("SIRADA", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = DayMuted, modifier = Modifier.width(72.dp))
-            Text(
-                buildAnnotatedString {
-                    append("Muhtemelen ")
-                    withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) { append(if (sleeping) "beslenme" else "uyku veya beslenme") }
-                    append(if (sleeping) ", uyandıktan sonra." else ". Bebeğinizin sinyallerini izleyin.")
-                },
-                fontSize = 15.sp,
-                lineHeight = 21.sp,
-                color = DayInk,
-                modifier = Modifier.weight(1f),
-            )
+        lastFeed != null -> {
+            val due = runCatching { LocalDateTime.parse(lastFeed.at) }.getOrNull()?.let { minutesBetween(it, now) }
+            val left = (150 - (due ?: 0))
+            Next("Beslenme", if (left > 0) "~${compactMinutes(left)} sonra" else "her an", "Son beslenmeden ~2,5 sa sonra" + (nextSide?.let { " · $it taraf" } ?: ""), LineIcons.Nurse)
+        }
+        else -> Next("Uyku veya beslenme", "sinyallere göre", "Bebeğinizin işaretlerini izleyin", LineIcons.Sleep)
+    }
+    Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 16.dp).height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(
+            Modifier.weight(1f).fillMaxHeight().defaultMinSize(minHeight = 128.dp).clip(RoundedCornerShape(14.dp)).background(DaySurface)
+                .border(1.dp, DayOutline, RoundedCornerShape(14.dp)).padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("SON KAYIT", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.5.sp, color = DayMuted, modifier = Modifier.weight(1f))
+                if (event != null) Text(ago(event.at), fontSize = 12.sp, color = DayMuted, maxLines = 1)
+            }
+            if (event == null) {
+                Text("Henüz kayıt yok", fontSize = 15.sp, color = DayMuted)
+            } else {
+                val st = dayEventStyle(event.type)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(DaySegment), contentAlignment = Alignment.Center) {
+                        Icon(st.icon, null, tint = DayInk, modifier = Modifier.size(20.dp))
+                    }
+                    Column(Modifier.padding(start = 10.dp)) {
+                        Text(st.label, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = DayInk, maxLines = 1)
+                        Text(dayTime(event.at), fontSize = 14.sp, color = DayMuted)
+                    }
+                }
+                event.detail?.takeIf { it.isNotBlank() }?.let { Text(it, fontSize = 13.sp, lineHeight = 18.sp, color = DayMuted, maxLines = 2) }
+            }
+        }
+        Column(
+            Modifier.weight(1f).fillMaxHeight().defaultMinSize(minHeight = 128.dp).clip(RoundedCornerShape(14.dp)).background(DaySegment).padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("SIRADA", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.5.sp, color = DayMuted, modifier = Modifier.weight(1f))
+                Text("tahmin", fontSize = 12.sp, color = DayMuted)
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(40.dp).dashedBorder(DayMuted.copy(alpha = 0.6f)), contentAlignment = Alignment.Center) {
+                    Icon(next.icon, null, tint = DayInk, modifier = Modifier.size(20.dp))
+                }
+                Column(Modifier.padding(start = 10.dp)) {
+                    Text(next.title, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = DayInk, maxLines = 1)
+                    Text(next.whenText, fontSize = 14.sp, color = DayMuted, maxLines = 1)
+                }
+            }
+            Text(next.note, fontSize = 13.sp, lineHeight = 18.sp, color = DayMuted)
         }
     }
+}
+
+private fun Modifier.dashedBorder(color: Color): Modifier = drawBehind {
+    val stroke = androidx.compose.ui.graphics.drawscope.Stroke(
+        width = 1.5.dp.toPx(),
+        pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 3.dp.toPx())),
+    )
+    drawRoundRect(color, cornerRadius = androidx.compose.ui.geometry.CornerRadius(12.dp.toPx()), style = stroke)
 }
 
 @Composable
