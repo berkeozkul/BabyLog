@@ -313,7 +313,7 @@ private fun SummaryCard(baby: Baby, tab: GrowthTab, points: List<GPoint>, sex: S
         }
         ChartLegend(baby.name)
         Text(
-            "Noktalar yeşil alanın içinde kaldıkça büyüme olağan. Önemli olan tek ölçüm değil, çizginin alanla aynı yönde ilerlemesi. Kaynak: DSÖ (WHO) standartları.",
+            "Noktalar renkli alanın içinde kaldıkça büyüme olağan. Önemli olan tek ölçüm değil, çizginin alanla aynı yönde ilerlemesi. Kaynak: DSÖ (WHO) standartları.",
             fontSize = 13.sp, lineHeight = 19.sp, color = GrowthMuted, modifier = Modifier.padding(top = 10.dp),
         )
     }
@@ -432,8 +432,7 @@ private fun GrowthCurve(
     var lo = visible.minOfOrNull { it.value.toFloat() } ?: 0f
     var hi = visible.maxOfOrNull { it.value.toFloat() } ?: 1f
     if (sex != null) {
-        var a = 0f
-        while (a <= xMaxMonths) { val (l, h) = whoBand(tab.metric, sex, a); lo = minOf(lo, l); hi = maxOf(hi, h); a += .25f }
+        for (i in 0..60) { val (l, h) = whoBand(tab.metric, sex, xMaxMonths * i / 60f); lo = minOf(lo, l); hi = maxOf(hi, h) }
     }
     val step = listOf(0.5f, 1f, 2f, 5f, 10f).first { (hi - lo) / it <= 4f }
     val yMin = floor(lo / step) * step
@@ -481,18 +480,21 @@ private fun GrowthCurve(
             }
         }
         if (sex != null) {
+            // Örnekleme adımı eksen genişliğine göre; son nokta her zaman dahil (bant ve ortalama uç uca kapansın).
+            val samples = (0..60).map { xMaxMonths * it / 60f }
             val area = Path()
-            var a = 0f
-            area.moveTo(x(0f), y(whoBand(tab.metric, sex, 0f).second))
-            while (a <= xMaxMonths) { area.lineTo(x(a), y(whoBand(tab.metric, sex, a).second)); a += .25f }
-            a = xMaxMonths
-            while (a >= 0f) { area.lineTo(x(a), y(whoBand(tab.metric, sex, a).first)); a -= .25f }
+            samples.forEachIndexed { i, a ->
+                val p = Offset(x(a), y(whoBand(tab.metric, sex, a).second))
+                if (i == 0) area.moveTo(p.x, p.y) else area.lineTo(p.x, p.y)
+            }
+            samples.asReversed().forEach { a -> area.lineTo(x(a), y(whoBand(tab.metric, sex, a).first)) }
             area.close()
             drawPath(area, band)
             val med = Path()
-            a = 0f
-            med.moveTo(x(0f), y(whoMedian(tab.metric, sex, 0f)))
-            while (a <= xMaxMonths) { med.lineTo(x(a), y(whoMedian(tab.metric, sex, a))); a += .25f }
+            samples.forEachIndexed { i, a ->
+                val p = Offset(x(a), y(whoMedian(tab.metric, sex, a)))
+                if (i == 0) med.moveTo(p.x, p.y) else med.lineTo(p.x, p.y)
+            }
             drawPath(med, teal.copy(alpha = .7f), style = Stroke(1.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 3.dp.toPx()))))
             val ort = measurer.measure("Ort.", TextStyle(fontSize = 10.sp, color = teal))
             drawText(ort, topLeft = Offset(right + 4.dp.toPx(), y(whoMedian(tab.metric, sex, xMaxMonths)) - ort.size.height / 2))
