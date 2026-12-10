@@ -36,7 +36,7 @@ import kotlinx.datetime.monthsUntil
 import kotlinx.datetime.plus
 
 /** Sekme ekranlarının üst barındaki düğmelerin hedefleri; App sağlar. */
-internal class TabBarActions(
+internal data class TabBarActions(
     val onBaby: () -> Unit = {},
     val onNotifications: () -> Unit = {},
 )
@@ -64,13 +64,15 @@ internal fun babyAgeText(birthDate: String): String {
 internal fun TabTopBar(
     repo: Repository,
     baby: Baby,
-    title: String,
+    title: String?,
     modifier: Modifier = Modifier,
     meta: (@Composable () -> Unit)? = null,
     extra: List<TopBarAction> = emptyList(),
+    onBaby: (() -> Unit)? = null,
 ) {
     val c = LocalBebekColors.current
-    val actions = LocalTabBarActions.current
+    val base = LocalTabBarActions.current
+    val actions = if (onBaby != null) base.copy(onBaby = onBaby) else base
     Column(modifier.fillMaxWidth().background(c.background).padding(start = 20.dp, end = 20.dp, top = 12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Box(Modifier.clip(CircleShape).clickable(onClick = actions.onBaby)) { BabyAvatar(repo, baby.id, baby.name, size = 44) }
@@ -84,7 +86,7 @@ internal fun TabTopBar(
             RoundIconButton(LineIcons.Bell, "Bildirimler", actions.onNotifications)
             extra.forEach { RoundIconButton(it.icon, it.label, it.onClick) }
         }
-        Row(Modifier.fillMaxWidth().padding(top = 18.dp, bottom = 4.dp), verticalAlignment = Alignment.Bottom) {
+        if (title != null) Row(Modifier.fillMaxWidth().padding(top = 18.dp, bottom = 4.dp), verticalAlignment = Alignment.Bottom) {
             Text(title, fontSize = 28.sp, lineHeight = 34.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong, modifier = Modifier.weight(1f))
             if (meta != null) Box(Modifier.padding(bottom = 6.dp)) { meta() }
         }

@@ -515,7 +515,7 @@ fun TodayDayScreen(
             Modifier.fillMaxSize(),
             contentPadding = PaddingValues(bottom = if (selectedAnalysis) 16.dp else 96.dp),
         ) {
-            item { DayTopBar(repo, baby, today, onMic = { speech.start() }) { switchingBaby = true } }
+            item { TabTopBar(repo, baby, title = null, modifier = Modifier.padding(bottom = 12.dp), extra = listOf(TopBarAction(LineIcons.Mic, "Sesle kayıt") { speech.start() }), onBaby = { switchingBaby = true }) }
             item {
                 WeekStrip(repo, today, viewDay ?: today, events.size, onPick = { d -> viewDay = if (d == today) null else d }, onCalendar = { showHistory = true })
             }

@@ -102,7 +102,7 @@ import kotlinx.datetime.plus
 import kotlinx.datetime.toInstant
 
 enum class Tab(val title: String) {
-    TODAY("Bugün"),
+    TODAY("Ana sayfa"),
     HEALTH("Sağlık"),
     MOM("Anne"),
     GROWTH("Büyüme"),
