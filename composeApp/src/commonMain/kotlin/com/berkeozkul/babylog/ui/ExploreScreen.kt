@@ -3,76 +3,365 @@ package com.berkeozkul.babylog.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.berkeozkul.babylog.data.BackupIo
 import com.berkeozkul.babylog.data.Repository
 import com.berkeozkul.babylog.db.Baby
 import com.berkeozkul.babylog.model.GUIDES
 import com.berkeozkul.babylog.model.GUIDE_CATEGORIES
 import com.berkeozkul.babylog.model.Guide
+import com.berkeozkul.babylog.model.guideAgeLabel
+import kotlinx.coroutines.launch
 import kotlinx.datetime.LocalDate
+import kotlinx.datetime.daysUntil
 import kotlinx.datetime.monthsUntil
 
+private const val BOOKMARK = "M6.5 3.5 h11 v17 l-5.5 -4 -5.5 4z"
+private const val READ_KEY = "guide_read"
+private const val SAVED_KEY = "guide_saved"
+private val SUGGESTED = listOf("ek gıda", "gaz sancısı", "uyku düzeni", "emzirme pozisyonu")
+private val HEALTH_WORDS = listOf("ateş", "ates", "öksür", "kusma", "ishal", "döküntü", "hasta")
+
+private fun catIcon(cat: String): ImageVector = when (cat) {
+    "Gelişim" -> BtIcons.Gelisim
+    "Bakım" -> BtIcons.Bez
+    "Uyku" -> BtIcons.Uyku
+    "Beslenme" -> BtIcons.Emzirme
+    "Sağlık" -> BtIcons.Ates
+    "Anne" -> BtIcons.Kalp
+    else -> BtIcons.Kesfet
+}
+
+private fun normalize(s: String) = s.lowercase().replace('ı', 'i').replace('ğ', 'g').replace('ü', 'u').replace('ş', 's').replace('ö', 'o').replace('ç', 'c')
+
+private fun matches(g: Guide, q: String): Boolean {
+    val text = normalize(g.searchText + " " + g.category)
+    return normalize(q).split(' ').filter { it.isNotBlank() }.all { w -> text.contains(w) || (w.length > 4 && text.contains(w.dropLast(2))) }
+}
+
+private enum class ExploreView { HOME, CATEGORY, SAVED }
+
 @Composable
-fun ExploreScreen(baby: Baby, modifier: Modifier = Modifier, onBack: () -> Unit, onDevelopment: () -> Unit = {}, showDevLink: Boolean = true) {
+fun ExploreScreen(
+    repo: Repository, baby: Baby, backupIo: BackupIo, modifier: Modifier = Modifier,
+    onBack: () -> Unit, onAskAssistant: () -> Unit = {},
+) {
     val c = LocalBebekColors.current
-    val age = runCatching { LocalDate.parse(baby.birthDate).monthsUntil(Repository.today()) }.getOrDefault(0)
+    val scope = rememberCoroutineScope()
+    val birth = runCatching { LocalDate.parse(baby.birthDate) }.getOrNull()
+    val age = birth?.monthsUntil(Repository.today()) ?: 0
+    val week = (birth?.daysUntil(Repository.today()) ?: 0) / 7 + 1
     var query by remember { mutableStateOf("") }
+    var focused by remember { mutableStateOf(false) }
     var cat by remember { mutableStateOf<String?>(null) }
+    var view by remember { mutableStateOf(ExploreView.HOME) }
     var open by remember { mutableStateOf<Guide?>(null) }
+    var read by remember { mutableStateOf(setOf<String>()) }
+    var saved by remember { mutableStateOf(listOf<String>()) }
+
+    LaunchedEffect(Unit) {
+        read = repo.getSetting(READ_KEY).orEmpty().split(',').filter { it.isNotBlank() }.toSet()
+        saved = repo.getSetting(SAVED_KEY).orEmpty().split(',').filter { it.isNotBlank() }
+    }
+    fun toggleSave(g: Guide) {
+        saved = if (g.id in saved) saved - g.id else listOf(g.id) + saved
+        scope.launch { repo.setSetting(SAVED_KEY, saved.joinToString(",")) }
+    }
+    fun markRead(g: Guide) {
+        read = read + g.id
+        scope.launch { repo.setSetting(READ_KEY, read.joinToString(",")) }
+    }
 
     open?.let { g ->
-        DetailPage(g.title, { open = null }, modifier, subtitle = g.category) {
-            g.body.forEach { p ->
-                Text(p, fontSize = 16.sp, lineHeight = 24.sp, color = c.textStrong, modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
-            }
-            FootNote("Genel bilgilendirme amaçlıdır; endişeniz varsa doktorunuza danışın.")
+        GuideReader(g, g.id in saved, onBack = { open = null }, modifier = modifier,
+            onSave = { toggleSave(g) },
+            onShare = { backupIo.shareMessage(g.title + "\n\n" + g.short + "\n\n" + g.sections.joinToString("\n\n") { s -> s.heading + "\n" + (listOf(s.text) + s.bullets.map { "• $it" }).filter { it.isNotBlank() }.joinToString("\n") }) },
+            onAsk = { scope.launch { addDoctorQuestion(repo, "“${g.title}” hakkında sormak istediğim:", g.category) } },
+            onDone = { markRead(g); open = null })
+        return
+    }
+
+    val fits = { g: Guide -> age in g.minAgeMonths..g.maxAgeMonths }
+    val sorted = remember(age) { GUIDES.sortedWith(compareBy({ if (fits(it)) 0 else 1 }, { it.minAgeMonths })) }
+
+    if (view == ExploreView.SAVED) {
+        val list = saved.mapNotNull { id -> GUIDES.firstOrNull { it.id == id } }
+        DetailPage("Kaydedilenler", { view = ExploreView.HOME }, modifier, subtitle = if (list.isEmpty()) null else "${list.size} rehber") {
+            if (list.isEmpty()) {
+                EmptyState(BOOKMARK, "Henüz kaydedilen rehber yok",
+                    "Bir rehberi okurken üstteki kitap işaretine dokunun; çevrimdışıyken de buradan açabilirsiniz.") {
+                    PrimaryAction("Rehberlere göz at", modifier = Modifier.padding(horizontal = 20.dp), top = 24.dp) { view = ExploreView.HOME }
+                }
+            } else GuideRows(list, read, saved) { open = it }
         }
         return
     }
 
-    DetailPage("Keşfet", onBack, modifier, subtitle = "${baby.name} · $age ay için öneriler") {
+    DetailPage("Keşfet", onBack, modifier, subtitle = "${baby.name} · $age ay için öneriler", action = "Kaydedilenler", onAction = { view = ExploreView.SAVED }) {
+        // Arama kutusu
+        val active = focused || query.isNotEmpty()
         Row(
-            Modifier.padding(20.dp).fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(c.surface)
-                .border(1.dp, c.border, RoundedCornerShape(12.dp)).padding(14.dp),
+            Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp).fillMaxWidth().height(48.dp).clip(RoundedCornerShape(10.dp))
+                .background(c.surface).border(if (active) 2.dp else 1.dp, if (active) c.action else c.border, RoundedCornerShape(10.dp))
+                .padding(horizontal = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
+            Icon(LineIcons.Search, null, Modifier.size(20.dp), tint = c.textMuted)
+            Spacer(Modifier.width(10.dp))
             BasicTextField(query, { query = it }, singleLine = true, cursorBrush = SolidColor(c.action),
-                textStyle = TextStyle(fontSize = 16.sp, color = c.textStrong), modifier = Modifier.fillMaxWidth(),
-                decorationBox = { inner -> if (query.isEmpty()) Text("Rehberlerde ara", fontSize = 16.sp, color = c.textMuted); inner() })
+                textStyle = TextStyle(fontSize = 16.sp, color = c.textStrong),
+                modifier = Modifier.weight(1f).onFocusChanged { focused = it.isFocused },
+                decorationBox = { inner -> Box { if (query.isEmpty()) Text("Rehberlerde ara", fontSize = 16.sp, color = c.textMuted); inner() } })
+            if (query.isNotEmpty()) {
+                Box(Modifier.size(32.dp).clip(CircleShape).clickable { query = "" }, contentAlignment = Alignment.Center) {
+                    Icon(LineIcons.Close, "Temizle", Modifier.size(18.dp), tint = c.textMuted)
+                }
+            }
         }
-        if (showDevLink && query.isBlank() && cat == null) {
-            SectionCaps("BU HAFTA")
-            ListRow("Haftalık gelişim ve oyunlar", "Yolculuk", onClick = onDevelopment)
+
+        val q = query.trim()
+        if (q.isNotEmpty()) {
+            val list = sorted.filter { matches(it, q) }
+            if (list.isEmpty()) {
+                EmptyState(LineIcons.Search, "Sonuç bulunamadı", "Başka bir kelimeyle deneyin ya da sorunuzu Asistan'a sorun.") {
+                    Box(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(top = 20.dp), contentAlignment = Alignment.Center) {
+                        SecondaryAction("Asistan'a sor", Modifier.fillMaxWidth(), onClick = onAskAssistant)
+                    }
+                    SectionCaps("Önerilen aramalar")
+                    Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        SUGGESTED.forEach { s -> Chip(s, selected = false) { query = s } }
+                    }
+                }
+            } else {
+                Text("“$q” için ${list.size} sonuç", fontSize = 14.sp, color = c.textMuted, modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 4.dp))
+                if (HEALTH_WORDS.any { normalize(q).contains(normalize(it)) }) {
+                    InfoBox("Rehberler genel bilgi verir. 3 aydan küçük bebekte 38 °C ve üzeri ateşte doktorunuzu arayın.")
+                }
+                GuideRows(list, read, saved) { open = it }
+            }
+            Spacer(Modifier.height(24.dp))
+            return@DetailPage
         }
-        val q = query.trim().lowercase()
-        val list = GUIDES.filter { (cat == null || it.category == cat) && (q.isEmpty() || it.title.lowercase().contains(q) || it.body.any { b -> b.lowercase().contains(q) }) }
-            .sortedBy { if (age in it.minAgeMonths..it.maxAgeMonths) 0 else 1 }
-        SectionCaps(if (q.isNotEmpty()) "SONUÇLAR (${list.size})" else if (cat != null) cat!!.uppercase() else "YAŞINA UYGUN")
-        if (list.isEmpty()) Text("Sonuç bulunamadı.", fontSize = 15.sp, color = c.textMuted, modifier = Modifier.padding(20.dp))
-        list.forEach { g ->
-            ListRow(g.title, g.category + if (age in g.minAgeMonths..g.maxAgeMonths) " · yaşına uygun" else "", onClick = { open = g })
+
+        // Kategori çipleri
+        Row(
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, top = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Chip("Hepsi", selected = cat == null) { cat = null }
+            GUIDE_CATEGORIES.forEach { k -> Chip(k, selected = cat == k, icon = catIcon(k)) { cat = if (cat == k) null else k } }
         }
+
+        val selected = cat
+        if (selected != null) {
+            val list = sorted.filter { it.category == selected }
+            SectionCaps("$selected · ${list.size} rehber")
+            GuideRows(list, read, saved) { open = it }
+            Spacer(Modifier.height(24.dp))
+            return@DetailPage
+        }
+
+        // Haftanın rehberi
+        val featured = sorted.firstOrNull { fits(it) && it.id !in read } ?: sorted.first()
+        FeaturedCard(featured, week, featured.id in saved, onSave = { toggleSave(featured) }) { open = featured }
+
+        Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 24.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("Yaşına uygun", fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong, modifier = Modifier.weight(1f))
+            Text("Tümü", fontSize = 15.sp, fontWeight = FontWeight.Medium, color = c.action,
+                modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { view = ExploreView.CATEGORY }.padding(horizontal = 12.dp, vertical = 10.dp))
+        }
+        val forAge = sorted.filter { fits(it) && it.id != featured.id }
+        GuideRows(if (view == ExploreView.CATEGORY) sorted.filter { it.id != featured.id } else forAge.take(6), read, saved) { open = it }
         Spacer(Modifier.height(24.dp))
+    }
+}
+
+@Composable
+private fun Chip(text: String, selected: Boolean, icon: ImageVector? = null, onClick: () -> Unit) {
+    val c = LocalBebekColors.current
+    Row(
+        Modifier.height(40.dp).clip(RoundedCornerShape(20.dp))
+            .background(if (selected) c.textStrong else c.surface)
+            .then(if (selected) Modifier else Modifier.border(1.dp, c.border, RoundedCornerShape(20.dp)))
+            .clickable(onClick = onClick).padding(horizontal = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (icon != null) {
+            Icon(icon, null, Modifier.size(18.dp), tint = if (selected) c.background else c.textMuted)
+            Spacer(Modifier.width(6.dp))
+        }
+        Text(text, fontSize = 14.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium, color = if (selected) c.background else c.textStrong)
+    }
+}
+
+@Composable
+private fun FeaturedCard(g: Guide, week: Int, saved: Boolean, onSave: () -> Unit, onOpen: () -> Unit) {
+    val c = LocalBebekColors.current
+    Column(
+        Modifier.padding(start = 20.dp, end = 20.dp, top = 20.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp))
+            .background(c.surface).border(1.dp, c.border, RoundedCornerShape(14.dp)).clickable(onClick = onOpen),
+    ) {
+        Box(Modifier.fillMaxWidth().height(120.dp).background(c.actionContainer)) {
+            Icon(catIcon(g.category), null, Modifier.align(Alignment.Center).size(48.dp), tint = c.action.copy(alpha = 0.55f))
+            Text("BU HAFTA · $week. HAFTA", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.5.sp, color = c.action,
+                modifier = Modifier.align(Alignment.BottomStart).padding(12.dp).clip(RoundedCornerShape(6.dp)).background(c.surface).padding(horizontal = 8.dp, vertical = 4.dp))
+            Box(Modifier.align(Alignment.TopEnd).padding(4.dp).size(44.dp).clip(CircleShape).clickable(onClick = onSave), contentAlignment = Alignment.Center) {
+                Icon(if (saved) BebekIcons.navSelected(BOOKMARK) else BebekIcons.line(BOOKMARK), if (saved) "Kaydedildi" else "Kaydet", Modifier.size(22.dp), tint = c.action)
+            }
+        }
+        Column(Modifier.padding(16.dp)) {
+            Text(g.title, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong, lineHeight = 24.sp)
+            Text(g.short, fontSize = 14.sp, color = c.textMuted, lineHeight = 20.sp, modifier = Modifier.padding(top = 6.dp))
+            Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("${g.minutes} dk okuma · ${g.category}", fontSize = 13.sp, color = c.textMuted, modifier = Modifier.weight(1f))
+                Text("Oku", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = c.action)
+            }
+        }
+    }
+}
+
+@Composable
+private fun GuideRows(list: List<Guide>, read: Set<String>, saved: List<String>, onOpen: (Guide) -> Unit) {
+    val c = LocalBebekColors.current
+    list.forEachIndexed { i, g ->
+        Row(Modifier.fillMaxWidth().clickable { onOpen(g) }.padding(horizontal = 20.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(44.dp).clip(RoundedCornerShape(10.dp)).background(c.surfaceSubtle), contentAlignment = Alignment.Center) {
+                Icon(catIcon(g.category), null, Modifier.size(22.dp), tint = c.textStrong)
+            }
+            Column(Modifier.weight(1f).padding(start = 14.dp, end = 8.dp)) {
+                Text(g.title, fontSize = 16.sp, fontWeight = FontWeight.Medium, color = c.textStrong)
+                Text("${g.category} · ${g.minutes} dk okuma", fontSize = 13.sp, color = c.textMuted)
+            }
+            when {
+                g.id in read -> Text("Okundu", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = c.success, modifier = Modifier.padding(end = 6.dp))
+                g.id in saved -> Icon(BebekIcons.navSelected(BOOKMARK), "Kaydedildi", Modifier.padding(end = 6.dp).size(18.dp), tint = c.action)
+            }
+            Icon(LineIcons.ChevronRight, null, Modifier.size(18.dp), tint = c.textMuted)
+        }
+        if (i < list.lastIndex) RowDivider(inset = 78)
+    }
+}
+
+@Composable
+private fun InfoBox(text: String) {
+    val c = LocalBebekColors.current
+    Row(Modifier.padding(horizontal = 20.dp, vertical = 8.dp).fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(c.surfaceSubtle).padding(14.dp)) {
+        Icon(LineIcons.Warning, null, Modifier.size(20.dp), tint = c.warning)
+        Text(text, fontSize = 14.sp, lineHeight = 20.sp, color = c.textStrong, modifier = Modifier.padding(start = 10.dp))
+    }
+}
+
+@Composable
+private fun EmptyState(icon: Any, title: String, body: String, extra: @Composable ColumnScope.() -> Unit = {}) {
+    val c = LocalBebekColors.current
+    Column(Modifier.fillMaxWidth().padding(top = 48.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(Modifier.size(64.dp).clip(CircleShape).background(c.surfaceSubtle), contentAlignment = Alignment.Center) {
+            Icon(if (icon is ImageVector) icon else BebekIcons.line(icon as String), null, Modifier.size(28.dp), tint = c.textMuted)
+        }
+        Text(title, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong, modifier = Modifier.padding(top = 16.dp))
+        Text(body, fontSize = 15.sp, lineHeight = 22.sp, color = c.textMuted, textAlign = TextAlign.Center, modifier = Modifier.padding(horizontal = 40.dp, vertical = 8.dp))
+        Column(Modifier.fillMaxWidth(), content = extra)
+    }
+}
+
+@Composable
+private fun GuideReader(
+    g: Guide, saved: Boolean, onBack: () -> Unit, modifier: Modifier,
+    onSave: () -> Unit, onShare: () -> Unit, onAsk: () -> Unit, onDone: () -> Unit,
+) {
+    val c = LocalBebekColors.current
+    val scroll = rememberScrollState()
+    val progress by remember { derivedStateOf { if (scroll.maxValue <= 0) 1f else scroll.value.toFloat() / scroll.maxValue } }
+    var asked by remember(g.id) { mutableStateOf(false) }
+    Column(modifier.fillMaxSize().background(c.background)) {
+        Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconBtn(LineIcons.ChevronLeft, "Geri", onBack)
+            Spacer(Modifier.weight(1f))
+            IconBtn(if (saved) BebekIcons.navSelected(BOOKMARK) else BebekIcons.line(BOOKMARK), if (saved) "Kaydedildi" else "Kaydet", onSave, if (saved) c.action else c.textStrong)
+            IconBtn(BtIcons.Paylas, "Paylaş", onShare)
+        }
+        Box(Modifier.fillMaxWidth().height(3.dp).background(c.border)) {
+            Box(Modifier.fillMaxWidth(progress).height(3.dp).background(c.action))
+        }
+        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(scroll).padding(horizontal = 20.dp)) {
+            Text("${g.category.uppercase()} · ${guideAgeLabel(g)}", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.8.sp, color = c.action, modifier = Modifier.padding(top = 20.dp))
+            Text(g.title, fontSize = 26.sp, lineHeight = 32.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong, modifier = Modifier.padding(top = 8.dp))
+            Text("${g.minutes} dk okuma · genel bilgi", fontSize = 13.sp, color = c.textMuted, modifier = Modifier.padding(top = 6.dp))
+            Column(Modifier.padding(top = 20.dp).fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(c.surfaceSubtle).padding(16.dp)) {
+                Text("Kısaca:", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong)
+                Text(g.short, fontSize = 16.sp, lineHeight = 24.sp, color = c.textStrong, modifier = Modifier.padding(top = 4.dp))
+            }
+            g.sections.forEach { s ->
+                Text(s.heading, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong, modifier = Modifier.padding(top = 24.dp, bottom = 6.dp))
+                if (s.text.isNotBlank()) Text(s.text, fontSize = 16.sp, lineHeight = 25.sp, color = c.textStrong)
+                s.bullets.forEach { b ->
+                    Row(Modifier.padding(top = 8.dp)) {
+                        Icon(LineIcons.Check, null, Modifier.padding(top = 2.dp).size(20.dp), tint = c.action)
+                        Text(b, fontSize = 16.sp, lineHeight = 25.sp, color = c.textStrong, modifier = Modifier.padding(start = 10.dp))
+                    }
+                }
+            }
+            g.warn?.let { w ->
+                Row(Modifier.padding(top = 24.dp).fillMaxWidth().clip(RoundedCornerShape(10.dp)).border(1.5.dp, c.warning, RoundedCornerShape(10.dp)).padding(16.dp)) {
+                    Icon(LineIcons.Warning, null, Modifier.size(22.dp), tint = c.warning)
+                    Column(Modifier.padding(start = 12.dp)) {
+                        Text("Doktorunuzu arayın", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong)
+                        Text(w, fontSize = 15.sp, lineHeight = 22.sp, color = c.textStrong, modifier = Modifier.padding(top = 4.dp))
+                    }
+                }
+            }
+            Text("Genel bilgilendirme amaçlıdır; tıbbi tavsiye yerine geçmez.", fontSize = 13.sp, color = c.textMuted, modifier = Modifier.padding(vertical = 24.dp))
+        }
+        Box(Modifier.fillMaxWidth().height(1.dp).background(c.border))
+        Row(Modifier.fillMaxWidth().background(c.surface).padding(horizontal = 20.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            SecondaryAction(if (asked) "Soru eklendi" else "Doktora sor", Modifier.weight(1f)) { if (!asked) { asked = true; onAsk() } }
+            PrimaryAction("Okudum", modifier = Modifier.weight(1f), top = 0.dp, onClick = onDone)
+        }
+    }
+}
+
+@Composable
+private fun IconBtn(icon: ImageVector, desc: String, onClick: () -> Unit, tint: Color = LocalBebekColors.current.textStrong) {
+    Box(Modifier.size(48.dp).clip(CircleShape).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
+        Icon(icon, desc, Modifier.size(22.dp), tint = tint)
     }
 }
