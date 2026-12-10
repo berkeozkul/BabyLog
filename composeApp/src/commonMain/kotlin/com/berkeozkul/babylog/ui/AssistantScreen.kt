@@ -53,6 +53,10 @@ private val PRESETS = listOf(
 )
 
 private const val CHAT_KEY = "assistant_chat"
+private const val CHATS_KEY = "assistant_chats"
+
+@kotlinx.serialization.Serializable
+private data class Conversation(val id: Long, val title: String, val updatedAt: String, val messages: List<ChatMessage>)
 
 private val TOPIC_PROMPTS = mapOf(
     "Uyku" to listOf("Son bir haftada gece kaç kez uyandı?", "Bugün bir sonraki uykusu ne zaman olmalı?", "Gündüz uykuları yaşına göre yeterli mi?"),
@@ -74,19 +78,67 @@ fun AssistantScreen(repo: Repository, baby: Baby, modifier: Modifier = Modifier,
     var question by remember { mutableStateOf("") }
     var loading by remember { mutableStateOf(false) }
     val messages = remember { mutableStateListOf<ChatMessage>() }
+    val chats = remember { mutableStateListOf<Conversation>() }
+    var currentId by remember { mutableStateOf(0L) }
+    var showChats by remember { mutableStateOf(false) }
+    val json = remember { kotlinx.serialization.json.Json { ignoreUnknownKeys = true } }
     @Suppress("DEPRECATION") val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
 
     LaunchedEffect(Unit) {
         apiKey = repo.getSetting(KEY_GEMINI)?.ifBlank { null }
         keyLoaded = true
+        repo.getSetting(CHATS_KEY)?.let { raw -> runCatching { json.decodeFromString<List<Conversation>>(raw) }.getOrNull()?.let { chats.addAll(it) } }
+        // Eski tek sohbeti listeye taşı
         repo.getSetting(CHAT_KEY)?.let { raw ->
-            runCatching { kotlinx.serialization.json.Json.decodeFromString<List<ChatMessage>>(raw) }.getOrNull()?.let { messages.addAll(it) }
+            runCatching { json.decodeFromString<List<ChatMessage>>(raw) }.getOrNull()?.takeIf { it.isNotEmpty() }?.let { old ->
+                chats.add(0, Conversation(1L, old.firstOrNull { it.fromUser }?.text?.take(60) ?: "Sohbet", Repository.now().toString(), old))
+            }
+            repo.setSetting(CHAT_KEY, "")
+            repo.setSetting(CHATS_KEY, json.encodeToString(chats.toList()))
         }
+        chats.firstOrNull()?.let { currentId = it.id; messages.addAll(it.messages) }
     }
 
     fun persist() {
-        val snapshot = messages.toList().takeLast(60)
-        scope.launch { repo.setSetting(CHAT_KEY, kotlinx.serialization.json.Json.encodeToString(snapshot)) }
+        if (messages.isNotEmpty()) {
+            if (currentId == 0L) currentId = (chats.maxOfOrNull { it.id } ?: 0L) + 1
+            val conv = Conversation(currentId, messages.firstOrNull { it.fromUser }?.text?.take(60) ?: "Sohbet", Repository.now().toString(), messages.toList().takeLast(80))
+            chats.removeAll { it.id == currentId }
+            chats.add(0, conv)
+        }
+        val all = chats.toList().take(50)
+        scope.launch { repo.setSetting(CHATS_KEY, json.encodeToString(all)) }
+    }
+
+    fun newChat() { persist(); messages.clear(); currentId = 0L; showChats = false }
+
+    if (showChats) {
+        DetailPage("Sohbetler", { showChats = false }, modifier, subtitle = "${chats.size} sohbet", action = "Yeni sohbet", onAction = { newChat() }) {
+            if (chats.isEmpty()) Text("Henüz kayıtlı sohbet yok.", fontSize = 15.sp, color = c.textMuted, modifier = Modifier.padding(20.dp))
+            chats.toList().forEach { conv ->
+                val selected = conv.id == currentId
+                Row(
+                    Modifier.fillMaxWidth().background(if (selected) c.actionContainer else c.background)
+                        .clickable { messages.clear(); messages.addAll(conv.messages); currentId = conv.id; showChats = false }
+                        .padding(horizontal = 20.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(conv.title, fontSize = 16.sp, fontWeight = FontWeight.Medium, color = c.textStrong, maxLines = 1,
+                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                        Text(trShortDateTime(conv.updatedAt) + " · ${conv.messages.size} mesaj", fontSize = 13.sp, color = c.textMuted)
+                    }
+                    Text("Sil", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = c.error,
+                        modifier = Modifier.clickable {
+                            chats.removeAll { it.id == conv.id }
+                            if (conv.id == currentId) { messages.clear(); currentId = 0L }
+                            scope.launch { repo.setSetting(CHATS_KEY, json.encodeToString(chats.toList())) }
+                        }.padding(8.dp))
+                }
+                Box(Modifier.fillMaxWidth().height(1.dp).background(c.border))
+            }
+        }
+        return
     }
 
     fun ask(q: String) {
@@ -113,8 +165,8 @@ fun AssistantScreen(repo: Repository, baby: Baby, modifier: Modifier = Modifier,
     DetailPage(
         "Asistan", onBack, modifier.imePadding(),
         subtitle = "${baby.name}'in kayıtlarını kullanır",
-        action = if (messages.isNotEmpty()) "Yeni sohbet" else null,
-        onAction = { messages.clear(); persist() },
+        action = if (messages.isNotEmpty() || chats.isNotEmpty()) "Sohbetler" else null,
+        onAction = { persist(); showChats = true },
         bottom = if (apiKey != null) ({
             Text("Asistan tıbbi tavsiye vermez. Acil durumda 112.", fontSize = 12.sp, color = c.textMuted, modifier = Modifier.padding(bottom = 8.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
