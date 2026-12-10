@@ -1286,7 +1286,13 @@ private fun DayQuickFab(repo: Repository, types: List<String>, sleepingFor: Int?
     @Composable fun color(t: String) = when (t) { "ALL" -> DayMuted; "MED" -> DayHealth; else -> dayEventStyle(t).color }
 
     androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
-        val fab = 60.dp; val m = 16.dp
+        val fab = 52.dp; val m = 16.dp
+        // Menü kapanırken de çizili kalır: ters animasyon bitince kaldırılır.
+        var rendered by remember { mutableStateOf(false) }
+        LaunchedEffect(open) {
+            if (open) rendered = true
+            else if (rendered) { kotlinx.coroutines.delay(items.size * 18L + 200); rendered = false }
+        }
         val wPx = with(density) { maxWidth.toPx() }; val hPx = with(density) { maxHeight.toPx() }
         val fabPx = with(density) { fab.toPx() }; val mPx = with(density) { m.toPx() }
         val minY = with(density) { 120.dp.toPx() }; val maxY = hPx - fabPx - mPx
@@ -1303,20 +1309,23 @@ private fun DayQuickFab(repo: Repository, types: List<String>, sleepingFor: Int?
         val rot by androidx.compose.animation.core.animateFloatAsState(if (open) 45f else 0f, androidx.compose.animation.core.tween(240))
         val press by androidx.compose.animation.core.animateFloatAsState(if (dragging) 1.08f else 1f)
 
-        if (open) {
+        if (rendered) {
             val scrimA = remember { androidx.compose.animation.core.Animatable(0f) }
-            LaunchedEffect(Unit) { scrimA.animateTo(1f, androidx.compose.animation.core.tween(180)) }
+            LaunchedEffect(open) { scrimA.animateTo(if (open) 1f else 0f, androidx.compose.animation.core.tween(if (open) 180 else 200)) }
             Box(Modifier.fillMaxSize().graphicsLayer { alpha = scrimA.value }.background(DayBackground.copy(alpha = 0.85f))
                 .clickable(indication = null, interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }) { open = false })
             val up = ay.value > hPx / 2
-            val rowH = with(density) { 60.dp.toPx() }
+            val rowH = with(density) { 52.dp.toPx() }
             val n = items.size
             items.forEachIndexed { k, t ->
                 val idx = if (up) n - 1 - k else k
-                val rowY = if (up) ay.value - (n - k) * rowH - with(density) { 6.dp.toPx() } + (fabPx - with(density) { 52.dp.toPx() }) / 2
+                val rowY = if (up) ay.value - (n - k) * rowH - with(density) { 6.dp.toPx() } + (fabPx - with(density) { 44.dp.toPx() }) / 2
                            else ay.value + fabPx + with(density) { 6.dp.toPx() } + k * rowH
                 val anim = remember(t) { androidx.compose.animation.core.Animatable(0f) }
-                LaunchedEffect(t) { kotlinx.coroutines.delay(idx * 28L); anim.animateTo(1f, androidx.compose.animation.core.tween(260, easing = androidx.compose.animation.core.CubicBezierEasing(.16f, 1f, .3f, 1f))) }
+                LaunchedEffect(t, open) {
+                    if (open) { kotlinx.coroutines.delay(idx * 28L); anim.animateTo(1f, androidx.compose.animation.core.tween(260, easing = androidx.compose.animation.core.CubicBezierEasing(.16f, 1f, .3f, 1f))) }
+                    else { kotlinx.coroutines.delay((n - 1 - idx) * 18L); anim.animateTo(0f, androidx.compose.animation.core.tween(180, easing = androidx.compose.animation.core.CubicBezierEasing(.7f, 0f, .84f, 0f))) }
+                }
                 val fromY = ay.value - rowY
                 val primary = t == "WAKE"
                 Row(
@@ -1337,17 +1346,17 @@ private fun DayQuickFab(repo: Repository, types: List<String>, sleepingFor: Int?
                             label(t) + if (primary && sleepingFor != null) " · ${sleepingFor / 60}:${(sleepingFor % 60).toString().padStart(2, '0')}" else "",
                             fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = DayInk, maxLines = 1,
                             modifier = Modifier.clip(RoundedCornerShape(10.dp)).background(DaySurface).border(1.dp, DayOutline, RoundedCornerShape(10.dp))
-                                .clickable { open = false; onAction(t) }.padding(horizontal = 12.dp, vertical = 7.dp),
+                                .clickable(enabled = open) { open = false; onAction(t) }.padding(horizontal = 12.dp, vertical = 7.dp),
                         )
                     }
                     val btn = @Composable {
                         Box(
-                            Modifier.size(52.dp).clip(CircleShape).background(if (primary) DayTeal else DaySurface)
-                                .border(if (primary) 0.dp else 1.dp, DayOutline, CircleShape).clickable { open = false; onAction(t) }
+                            Modifier.size(44.dp).clip(CircleShape).background(if (primary) DayTeal else DaySurface)
+                                .border(if (primary) 0.dp else 1.dp, DayOutline, CircleShape).clickable(enabled = open) { open = false; onAction(t) }
                                 .semantics { contentDescription = label(t) },
                             contentAlignment = Alignment.Center,
                         ) {
-                            Icon(icon(t), null, tint = if (primary) LocalBebekColors.current.actionContent else DayInk, modifier = Modifier.size(22.dp))
+                            Icon(icon(t), null, tint = if (primary) LocalBebekColors.current.actionContent else DayInk, modifier = Modifier.size(20.dp))
                             Box(Modifier.align(Alignment.TopEnd).offset((-6).dp, 6.dp).size(8.dp).clip(CircleShape).background(color(t))
                                 .border(1.5.dp, if (primary) DayTeal else DaySurface, CircleShape))
                         }
@@ -1397,7 +1406,7 @@ private fun DayQuickFab(repo: Repository, types: List<String>, sleepingFor: Int?
                 },
             contentAlignment = Alignment.Center,
         ) {
-            Icon(LineIcons.Plus, null, tint = LocalBebekColors.current.actionContent, modifier = Modifier.size(28.dp).graphicsLayer { rotationZ = rot })
+            Icon(LineIcons.Plus, null, tint = LocalBebekColors.current.actionContent, modifier = Modifier.size(24.dp).graphicsLayer { rotationZ = rot })
         }
         if (sleeping && !open) {
             val mins = sleepingFor ?: 0
