@@ -1,0 +1,409 @@
+package com.berkeozkul.babylog.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.berkeozkul.babylog.data.Repository
+import com.berkeozkul.babylog.db.Baby
+import com.berkeozkul.babylog.db.Event
+import com.berkeozkul.babylog.model.CARE_ITEMS
+import com.berkeozkul.babylog.model.DEV_ITEMS
+import com.berkeozkul.babylog.model.VACCINE_SCHEDULE
+import com.berkeozkul.babylog.model.activeMedDoses
+import kotlinx.coroutines.launch
+import kotlinx.datetime.DatePeriod
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.LocalDateTime
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.daysUntil
+import kotlinx.datetime.plus
+import kotlinx.datetime.toInstant
+
+private val WD_SHORT = listOf("Pzt", "Sal", "Çar", "Per", "Cum", "Cmt", "Paz")
+private val MON_CAPS = listOf("OCA", "ŞUB", "MAR", "NİS", "MAY", "HAZ", "TEM", "AĞU", "EYL", "EKİ", "KAS", "ARA")
+
+private fun periodLabel(m: Int) = if (m == 0) "Doğum" else "$m. ay"
+
+/** Sağlık ana ekranı (tasarım: Sağlık · yeniden tasarım). */
+@Composable
+internal fun HealthHome(repo: Repository, baby: Baby, modifier: Modifier, onNavigate: (HealthTab) -> Unit) {
+    val c = LocalBebekColors.current
+    val scope = rememberCoroutineScope()
+    val today = Repository.today()
+    val now = Repository.now()
+    val temps by repo.eventsOfType("TEMP", 10).collectAsState(initial = emptyList())
+    val meds by repo.eventsOfType("MED", 40).collectAsState(initial = emptyList())
+    val symptoms by repo.eventsOfType("SYMPTOM", 10).collectAsState(initial = emptyList())
+    val doneVaccines by repo.vaccinesDone().collectAsState(initial = emptyList())
+    val doctorItems by repo.doctorItems().collectAsState(initial = emptyList())
+    val teeth by repo.teeth().collectAsState(initial = emptyList())
+    val devDone by repo.devDone().collectAsState(initial = emptyList())
+    var record by remember { mutableStateOf<String?>(null) }
+
+    val birth = runCatching { LocalDate.parse(baby.birthDate) }.getOrNull()
+    val doneMap = doneVaccines.associate { it.vaccineKey to it.doneDate }
+    val periods = VACCINE_SCHEDULE.groupBy { it.monthDue }.entries.sortedBy { it.key }.map { (m, list) ->
+        Triple(m, birth?.plus(DatePeriod(months = m)), list.all { it.key in doneMap })
+    }
+    val donePeriods = periods.count { it.third }
+    val nextPeriod = periods.firstOrNull { !it.third }
+    val overdue = nextPeriod?.second?.let { it < today } == true
+
+    // Ateş uyarısı: son 24 saatte 38 °C ve üzeri
+    val fever = temps.firstOrNull()?.let { e ->
+        val v = e.detail?.substringBefore("°")?.trim()?.replace(',', '.')?.toDoubleOrNull()
+        val at = runCatching { LocalDateTime.parse(e.at) }.getOrNull()
+        if (v != null && v >= 38.0 && at != null && minutesBetween(at, now) < 24 * 60) Triple(e, v, at) else null
+    }
+    val under3m = birth == null || birth.plus(DatePeriod(months = 3)) > today
+    val newborn = birth != null && birth.daysUntil(today) <= 30 && "hepb_0" !in doneMap
+
+    val appts = doctorItems.filter { it.kind == "APPT" && it.done == 0L }
+        .mapNotNull { a -> runCatching { LocalDate.parse(a.date) }.getOrNull()?.let { it to a } }
+        .filter { it.first >= today }.sortedBy { it.first }
+    val nextAppt = appts.firstOrNull()
+    val openQuestions = doctorItems.count { it.kind == "QUESTION" && it.done == 0L }
+    val hasDoctor = doctorItems.isNotEmpty()
+    val activeMeds = activeMedDoses(meds, now)
+    val routines = CARE_ITEMS.filter { !it.forMom }
+    val devCount = devDone.count { d -> DEV_ITEMS.any { it.key == d.itemKey } }
+    val recent = (temps + meds + symptoms).sortedByDescending { it.at }.take(3)
+
+    LazyColumn(modifier.fillMaxSize().background(c.background), contentPadding = PaddingValues(bottom = 24.dp)) {
+        item { TabTopBar(repo, baby, "Sağlık", extra = listOf(TopBarAction(BtIcons.Rapor, "Doktor raporu") { onNavigate(HealthTab.REPORT) })) }
+        // Durum
+        item {
+            when {
+                fever != null -> FeverCard(fever.second, fever.third, fever.first.detail, temps.size <= 1, under3m, now,
+                    onDoctor = { onNavigate(HealthTab.DOCTOR) }, onMeasure = { record = "Ateş" })
+                newborn -> NewbornCard { scope.launch { repo.setVaccineDone("hepb_0", true) } }
+                else -> StatusCard(
+                    if (overdue) "Geciken aşı var" else "Takipte her şey güncel",
+                    nextPeriod?.let { (m, d, _) -> "Sıradaki: ${periodLabel(m)} aşıları${d?.let { " · ${trShortDate(it)}" }.orEmpty()}" }
+                        ?: "Tüm aşı dönemleri tamamlandı",
+                    warn = overdue,
+                ) { onNavigate(HealthTab.VACCINES) }
+            }
+        }
+        // Hızlı kayıt
+        item {
+            Row(Modifier.padding(start = 20.dp, end = 20.dp, top = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                QuickTile(BtIcons.Ates, "Ateş", Modifier.weight(1f)) { record = "Ateş" }
+                QuickTile(BtIcons.Ilac, "İlaç", Modifier.weight(1f)) { record = "İlaç" }
+                QuickTile(LineIcons.Health, "Belirti", Modifier.weight(1f)) { record = "Belirti" }
+                QuickTile(BtIcons.Asi, "Aşı", Modifier.weight(1f)) { onNavigate(HealthTab.VACCINES) }
+            }
+        }
+        // Randevu
+        item {
+            if (nextAppt != null) {
+                val (d, a) = nextAppt
+                val m = a.m()
+                HCard(Modifier.padding(top = 14.dp).clickable { onNavigate(HealthTab.DOCTOR) }) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                        Column(
+                            Modifier.width(52.dp).drawBehind { drawLine(c.border, androidx.compose.ui.geometry.Offset(size.width, 0f), androidx.compose.ui.geometry.Offset(size.width, size.height), 1.dp.toPx()) }
+                                .padding(end = 12.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            Text(MON_CAPS[d.monthNumber - 1], fontSize = 12.sp, fontWeight = FontWeight.Bold, color = c.action)
+                            Text("${d.dayOfMonth}", fontSize = 24.sp, lineHeight = 24.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong)
+                            Text(WD_SHORT[d.dayOfWeek.ordinal], fontSize = 12.sp, color = c.textMuted)
+                        }
+                        Column(Modifier.weight(1f)) {
+                            Text(a.text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong)
+                            val line = listOfNotNull(m.time, m.doctor ?: m.place).joinToString(" · ")
+                            if (line.isNotBlank()) Text(line, fontSize = 14.sp, color = c.textMuted)
+                            if (openQuestions > 0) Text("$openQuestions soru hazır", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = c.action, modifier = Modifier.padding(top = 4.dp))
+                        }
+                        Icon(LineIcons.ChevronRight, null, tint = c.textMuted, modifier = Modifier.size(18.dp))
+                    }
+                }
+            } else if (!hasDoctor) {
+                Column(
+                    Modifier.padding(start = 20.dp, end = 20.dp, top = 20.dp).fillMaxWidth()
+                        .drawBehind {
+                            drawRoundRect(c.border, cornerRadius = CornerRadius(14.dp.toPx()),
+                                style = Stroke(1.5.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 4.dp.toPx()))))
+                        }.padding(18.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Icon(BtIcons.Doktor, null, tint = c.textMuted, modifier = Modifier.size(24.dp))
+                    Text("Doktorunuzu ekleyin", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong, modifier = Modifier.padding(top = 8.dp))
+                    Text("Randevular, sorular ve raporlar için.", fontSize = 14.sp, color = c.textMuted, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 4.dp))
+                    OutlineBtn("Doktor ekle", Modifier.padding(top = 12.dp)) { onNavigate(HealthTab.DOCTOR) }
+                }
+            }
+        }
+        // Aşı takvimi
+        if (!newborn) item {
+            HCard(Modifier.padding(top = 14.dp).clickable { onNavigate(HealthTab.VACCINES) }) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(BtIcons.Asi, null, tint = c.textStrong, modifier = Modifier.size(20.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text("Aşı takvimi", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong, modifier = Modifier.weight(1f))
+                    Text("$donePeriods / ${periods.size} dönem", fontSize = 13.sp, color = c.textMuted)
+                }
+                Row(Modifier.padding(top = 12.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    periods.forEach { (_, _, done) ->
+                        Box(Modifier.weight(1f).height(8.dp).clip(RoundedCornerShape(4.dp)).background(if (done) c.action else c.border))
+                    }
+                }
+                Row(Modifier.padding(top = 8.dp).fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text(
+                        periods.filter { it.third }.takeLast(2).joinToString(" · ") { "${periodLabel(it.first)} ✓" }.ifEmpty { "Henüz işaretlenmedi" },
+                        fontSize = 13.sp, color = c.textMuted,
+                    )
+                    nextPeriod?.let { (m, d, _) ->
+                        Text(
+                            buildAnnotatedString {
+                                append("Sıradaki: ")
+                                withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = if (overdue) c.warning else c.textStrong)) {
+                                    append(periodLabel(m) + (d?.let { " · ${trShortDate(it)}" } ?: ""))
+                                }
+                            },
+                            fontSize = 13.sp, color = c.textMuted,
+                        )
+                    }
+                }
+            }
+        }
+        // Bölümler
+        item {
+            val tiles = listOf(
+                Triple(BtIcons.Doktor, "Doktor", "Randevu, sorular, notlar") to HealthTab.DOCTOR,
+                Triple(BtIcons.Ilac, "İlaçlar", if (activeMeds.isEmpty()) "Aktif ilaç yok" else "${activeMeds.size} aktif ilaç") to HealthTab.ILLNESS,
+                Triple(BtIcons.Gelisim, "Gelişim", "$devCount / ${DEV_ITEMS.size} adım") to HealthTab.DEV,
+                Triple(BtIcons.Dis, "Diş", if (teeth.isEmpty()) "Henüz diş yok" else "${teeth.size} diş") to HealthTab.TEETH,
+                Triple(BtIcons.Rapor, "Doktor raporu", "PDF oluştur") to HealthTab.REPORT,
+                Triple(BtIcons.Vitamin, "Rutinler", routines.firstOrNull()?.let { r -> "${r.name.substringBefore(" ·")} · her gün${r.time.takeIf { it.isNotBlank() }?.let { " $it" }.orEmpty()}" } ?: "Günlük bakım") to HealthTab.CARE,
+            )
+            Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                tiles.chunked(2).forEach { row ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        row.forEach { (t, tab) -> SectionTile(t.first, t.second, t.third, Modifier.weight(1f)) { onNavigate(tab) } }
+                    }
+                }
+            }
+        }
+        // Son kayıtlar
+        if (recent.isNotEmpty()) {
+            item {
+                Row(Modifier.padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 6.dp).fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
+                    Text("Son sağlık kayıtları", fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong, modifier = Modifier.weight(1f))
+                    Text("Tümü", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = c.action, modifier = Modifier.clickable { onNavigate(HealthTab.ILLNESS) })
+                }
+            }
+            recent.forEach { e -> item(key = "r${e.id}") { RecentRow(e, today) } }
+        }
+        item {
+            Text(
+                "BabyLog kayıt tutmanıza yardımcı olur, tanı koymaz ve doktor muayenesinin yerini tutmaz. Acil durumda 112.",
+                fontSize = 12.sp, lineHeight = 17.sp, color = c.textMuted, modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 14.dp),
+            )
+        }
+    }
+    record?.let { kind ->
+        HealthRecordSheet(initial = kind, lastDoses = meds, onDismiss = { record = null }) { type, detail ->
+            scope.launch { repo.addEvent(type, detail); record = null }
+        }
+    }
+}
+
+private fun minutesBetween(a: LocalDateTime, b: LocalDateTime): Long {
+    val tz = TimeZone.currentSystemDefault()
+    return (b.toInstant(tz) - a.toInstant(tz)).inWholeMinutes
+}
+
+@Composable
+private fun HCard(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    val c = LocalBebekColors.current
+    Column(
+        Modifier.padding(horizontal = 20.dp).then(modifier).fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(c.surface)
+            .border(1.dp, c.border, RoundedCornerShape(14.dp)).padding(horizontal = 16.dp, vertical = 14.dp),
+    ) { content() }
+}
+
+@Composable
+private fun StatusCard(title: String, body: String, warn: Boolean, onClick: () -> Unit) {
+    val c = LocalBebekColors.current
+    Row(
+        Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp))
+            .background(if (warn) c.surface else c.actionContainer)
+            .let { if (warn) it.border(1.5.dp, c.warning, RoundedCornerShape(14.dp)) else it }
+            .clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Box(Modifier.size(40.dp).clip(CircleShape).background(if (warn) c.surfaceSubtle else c.surface), contentAlignment = Alignment.Center) {
+            Icon(if (warn) LineIcons.Warning else LineIcons.Check, null, tint = if (warn) c.warning else c.action, modifier = Modifier.size(22.dp))
+        }
+        Column(Modifier.weight(1f)) {
+            Text(title, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong)
+            Text(body, fontSize = 14.sp, color = c.textStrong.copy(alpha = .85f))
+        }
+    }
+}
+
+@Composable
+private fun FeverCard(value: Double, at: LocalDateTime, detail: String?, first: Boolean, under3m: Boolean, now: LocalDateTime, onDoctor: () -> Unit, onMeasure: () -> Unit) {
+    val c = LocalBebekColors.current
+    val mins = minutesBetween(at, now)
+    val ago = when { mins < 60 -> "$mins dk önce"; mins < 24 * 60 -> "${mins / 60} sa önce"; else -> "dün" }
+    val place = detail?.substringAfter("·", "")?.trim().orEmpty()
+    val v = ((value * 10).toInt()).let { "${it / 10},${it % 10}" }
+    Column(
+        Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(c.surface)
+            .border(1.5.dp, c.warning, RoundedCornerShape(14.dp)).padding(horizontal = 16.dp, vertical = 14.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Box(Modifier.size(40.dp).clip(CircleShape).background(c.surfaceSubtle), contentAlignment = Alignment.Center) {
+                Icon(BtIcons.Ates, null, tint = c.warning, modifier = Modifier.size(22.dp))
+            }
+            Column(Modifier.weight(1f)) {
+                Text("$v °C · $ago", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong)
+                Text(listOf(place, if (first) "ilk ateş kaydı" else "").filter { it.isNotBlank() }.joinToString(" · ").ifEmpty { "Ateş kaydı" }, fontSize = 14.sp, color = c.textMuted)
+            }
+        }
+        Text(
+            if (under3m) "3 aydan küçük bebeklerde 38 °C ve üzeri ateşte doktorunuzu hemen arayın."
+            else "Beslenmeyi reddediyor, çok uykulu ya da nefes almakta zorlanıyorsa doktorunuzu arayın. Çok halsizse 112.",
+            fontSize = 14.sp, lineHeight = 20.sp, color = c.textStrong, modifier = Modifier.padding(top = 10.dp),
+        )
+        Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                Modifier.heightIn(min = 44.dp).clip(RoundedCornerShape(10.dp)).background(c.action).clickable(onClick = onDoctor).padding(horizontal = 16.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Icon(BtIcons.Telefon, null, tint = c.actionContent, modifier = Modifier.size(18.dp))
+                Text("Doktoru ara", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = c.actionContent)
+            }
+            OutlineBtn("Yeniden ölç", onClick = onMeasure)
+        }
+    }
+}
+
+@Composable
+private fun NewbornCard(onHepB: () -> Unit) {
+    val c = LocalBebekColors.current
+    Column(
+        Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(c.surface)
+            .border(1.dp, c.border, RoundedCornerShape(14.dp)).padding(16.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Icon(BtIcons.Asi, null, tint = c.action, modifier = Modifier.size(16.dp))
+            Text("AŞI TAKVİMİ HAZIR", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, letterSpacing = .26.sp, color = c.action)
+        }
+        Text(
+            "Doğum tarihine göre T.C. Sağlık Bakanlığı takvimi oluşturuldu. Hastanede yapılan Hepatit B aşısını işaretleyin.",
+            fontSize = 15.sp, lineHeight = 22.sp, color = c.textStrong, modifier = Modifier.padding(top = 8.dp),
+        )
+        PrimaryAction("Hepatit B yapıldı", top = 12.dp, onClick = onHepB)
+    }
+}
+
+@Composable
+private fun QuickTile(icon: ImageVector, label: String, modifier: Modifier, onClick: () -> Unit) {
+    val c = LocalBebekColors.current
+    Column(
+        modifier.heightIn(min = 76.dp).clip(RoundedCornerShape(12.dp)).background(c.surface).border(1.dp, c.border, RoundedCornerShape(12.dp))
+            .clickable(onClick = onClick).padding(vertical = 12.dp),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
+    ) {
+        Icon(icon, null, tint = c.textStrong, modifier = Modifier.size(22.dp))
+        Text(label, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong)
+    }
+}
+
+@Composable
+private fun SectionTile(icon: ImageVector, title: String, sub: String, modifier: Modifier, onClick: () -> Unit) {
+    val c = LocalBebekColors.current
+    Column(
+        modifier.heightIn(min = 84.dp).clip(RoundedCornerShape(12.dp)).background(c.surface).border(1.dp, c.border, RoundedCornerShape(12.dp))
+            .clickable(onClick = onClick).padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Icon(icon, null, tint = c.textStrong, modifier = Modifier.size(20.dp))
+        Text(title, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong)
+        Text(sub, fontSize = 12.sp, lineHeight = 16.sp, color = c.textMuted, maxLines = 2)
+    }
+}
+
+@Composable
+private fun OutlineBtn(text: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    val c = LocalBebekColors.current
+    Box(
+        modifier.heightIn(min = 44.dp).clip(RoundedCornerShape(10.dp)).background(c.surface).border(1.dp, c.border, RoundedCornerShape(10.dp))
+            .clickable(onClick = onClick).padding(horizontal = 16.dp),
+        contentAlignment = Alignment.Center,
+    ) { Text(text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong) }
+}
+
+@Composable
+private fun RecentRow(e: Event, today: LocalDate) {
+    val c = LocalBebekColors.current
+    val at = runCatching { LocalDateTime.parse(e.at) }.getOrNull()
+    val icon = when (e.type) { "TEMP" -> BtIcons.Ates; "MED" -> BtIcons.Ilac; else -> LineIcons.Health }
+    val title = when (e.type) {
+        "TEMP" -> "Ateş ${e.detail?.substringBefore("·")?.trim().orEmpty()}"
+        "MED" -> e.detail?.substringBefore(" · her")?.trim().orEmpty().ifEmpty { "İlaç" }
+        else -> e.detail.orEmpty().ifEmpty { "Belirti" }
+    }
+    val v = if (e.type == "TEMP") e.detail?.substringBefore("°")?.trim()?.replace(',', '.')?.toDoubleOrNull() else null
+    val day = at?.let { if (it.date == today) "Bugün" else trShortDate(it.date) }
+    val sub = listOfNotNull(day?.let { d -> at.let { "$d ${sheetTime(it)}" } }, e.author).joinToString(" · ")
+    Row(
+        Modifier.fillMaxWidth().drawBehind { drawLine(c.border, androidx.compose.ui.geometry.Offset(0f, 0f), androidx.compose.ui.geometry.Offset(size.width, 0f), 1.dp.toPx()) }
+            .padding(horizontal = 20.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Box(Modifier.size(36.dp).clip(RoundedCornerShape(10.dp)).background(c.surfaceSubtle), contentAlignment = Alignment.Center) {
+            Icon(icon, null, tint = c.textStrong, modifier = Modifier.size(18.dp))
+        }
+        Column(Modifier.weight(1f)) {
+            Text(title, fontSize = 15.sp, fontWeight = FontWeight.Medium, color = c.textStrong, maxLines = 1)
+            Text(sub, fontSize = 13.sp, color = c.textMuted)
+        }
+        if (v != null) Text(if (v >= 38.0) "Ateş" else "Normal", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = if (v >= 38.0) c.warning else c.success)
+    }
+}

@@ -143,7 +143,7 @@ fun MomRedesignScreen(repo: Repository, baby: Baby, modifier: Modifier = Modifie
         modifier.fillMaxSize().background(MomBackground),
         contentPadding = PaddingValues(bottom = 24.dp),
     ) {
-        item { MomHeader(baby) }
+        item { TabTopBar(repo, baby, "Anne", meta = { TopBarMeta("Yalnızca sizde", LineIcons.Lock) }) }
         item {
             MomMoodSection(currentMood, weekMoods) { mood ->
                 scope.launch { repo.addEvent("MOOD", mood.stored) }

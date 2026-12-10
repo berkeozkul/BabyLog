@@ -863,10 +863,6 @@ private fun DayTopBar(repo: Repository, baby: Baby, today: LocalDate, onMic: () 
                 color = DayMuted,
             )
         }
-        Icon(LineIcons.Check, contentDescription = null, tint = DaySuccess, modifier = Modifier.size(14.dp))
-        Spacer(Modifier.width(4.dp))
-        Text("Eşitlendi", fontSize = 12.sp, fontWeight = FontWeight.Medium, color = DaySuccess)
-        Spacer(Modifier.width(12.dp))
         Box(
             Modifier.size(36.dp).clip(CircleShape).border(1.dp, DayOutline, CircleShape).clickable(onClick = onMic),
             contentAlignment = Alignment.Center,

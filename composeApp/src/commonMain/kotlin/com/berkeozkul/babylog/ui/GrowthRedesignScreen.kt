@@ -24,6 +24,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -117,7 +118,23 @@ fun GrowthRedesignScreen(repo: Repository, baby: Baby, modifier: Modifier = Modi
         modifier.fillMaxSize().background(GrowthBg),
         contentPadding = PaddingValues(bottom = 28.dp),
     ) {
-        item { GrowthHeader(baby, birth, showAdd = entries.isNotEmpty(), onAdd = { showSheet = true }) }
+        item {
+            TabTopBar(repo, baby, "Büyüme", meta = latest?.let { l ->
+                runCatching { LocalDate.parse(l.date) }.getOrNull()?.let { d -> { TopBarMeta("Son ölçüm ${trShortDate(d)}") } }
+            })
+        }
+        if (entries.isNotEmpty()) item {
+            Row(
+                Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp).fillMaxWidth().height(44.dp).clip(RoundedCornerShape(10.dp))
+                    .background(LocalBebekColors.current.surface).border(1.dp, LocalBebekColors.current.border, RoundedCornerShape(10.dp))
+                    .clickable { showSheet = true },
+                horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(BtIcons.Ekle, null, tint = GrowthInk, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+                Text("Ölçüm ekle", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = GrowthInk)
+            }
+        }
         if (entries.isEmpty()) {
             item { GrowthNoData(onAdd = { showSheet = true }) }
         } else {

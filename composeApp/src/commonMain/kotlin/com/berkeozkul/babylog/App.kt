@@ -315,7 +315,12 @@ fun App(
                 Overlay.VOICE -> com.berkeozkul.babylog.ui.VoiceSettingsPage(repo, baby?.name.orEmpty(), onBack = { overlay = Overlay.NONE }, modifier = mod)
                 Overlay.WAKE_WINDOW -> WakeWindowSettingsScreen(repo, notifier, mod, onBack = { overlay = Overlay.NOTIFICATIONS })
 
-                Overlay.NONE -> when (tab) {
+                Overlay.NONE -> androidx.compose.runtime.CompositionLocalProvider(
+                    com.berkeozkul.babylog.ui.LocalTabBarActions provides com.berkeozkul.babylog.ui.TabBarActions(
+                        onBaby = { overlay = Overlay.BABY_PROFILES },
+                        onNotifications = { overlay = Overlay.NOTIFICATIONS },
+                    ),
+                ) { when (tab) {
                     Tab.TODAY -> TodayAdaptiveScreen(
                         repo, baby!!, notifier, mod,
                         darkMode = darkMode,
@@ -333,6 +338,7 @@ fun App(
                     Tab.GROWTH -> GrowthRedesignScreen(repo, baby!!, mod)
                     Tab.MORE -> MoreScreen(
                         modifier = mod,
+                        repo = repo, baby = baby,
                         onMemories = { overlay = Overlay.MEMORIES },
                         onSounds = { overlay = Overlay.SOUNDS },
                         onExplore = { overlay = Overlay.EXPLORE },
@@ -352,7 +358,7 @@ fun App(
                             appScope.launch { repo.setSetting("appearance_dark", enabled.toString()) }
                         },
                     )
-                }
+                } }
             }
             }
         }

@@ -78,7 +78,7 @@ import kotlinx.datetime.monthsUntil
 import kotlinx.datetime.plus
 import kotlinx.datetime.toInstant
 
-private enum class HealthTab(val title: String) {
+internal enum class HealthTab(val title: String) {
     GENERAL("Genel"),
     VACCINES("Aşılar"),
     ILLNESS("Kayıtlar"),
@@ -107,33 +107,14 @@ fun HealthScreen(repo: Repository, baby: Baby, backupIo: BackupIo, modifier: Mod
         else -> Unit
     }
 
-    Column(modifier.fillMaxSize()) {
-        Box(Modifier.fillMaxWidth().background(LocalBebekColors.current.background)) {
-            Column(Modifier.padding(top = 20.dp)) {
-                Text(
-                    "${baby.name} · ${healthAgeText(baby.birthDate)}",
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = LocalBebekColors.current.textMuted,
-                    modifier = Modifier.padding(horizontal = 20.dp),
-                )
-                Text(
-                    "Sağlık",
-                    fontSize = 28.sp,
-                    lineHeight = 34.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = LocalBebekColors.current.textStrong,
-                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
-                )
-            }
+    androidx.compose.runtime.LaunchedEffect(HealthDeepLink.openReport) {
+        if (HealthDeepLink.openReport) { tab = HealthTab.REPORT; HealthDeepLink.openReport = false }
+    }
+    when (tab) {
+        HealthTab.CARE -> Column(modifier.fillMaxSize()) {
+            DetailPage("Rutinler", back, Modifier.weight(1f)) { CareSection(repo, baby) }
         }
-        Spacer(Modifier.height(20.dp))
-
-        when (tab) {
-            HealthTab.GENERAL -> HealthOverview(repo, baby, onNavigate = { tab = it })
-            HealthTab.CARE -> CareSection(repo, baby)
-            else -> Unit
-        }
+        else -> HealthHome(repo, baby, modifier, onNavigate = { tab = it })
     }
 }
 
