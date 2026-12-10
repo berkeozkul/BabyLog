@@ -2,6 +2,7 @@ package com.berkeozkul.babylog.ui
 
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -169,7 +170,7 @@ fun AssistantScreen(repo: Repository, baby: Baby, modifier: Modifier = Modifier,
     DetailPage(
         "Asistan", onBack, modifier.imePadding(),
         subtitle = "${baby.name}'in kayıtlarını kullanır",
-        action = if (messages.isNotEmpty() || chats.isNotEmpty()) "Sohbetler" else null,
+        action = "Sohbetler",
         onAction = { persist(); showChats = true },
         bottom = if (apiKey != null) ({
             Text("Asistan tıbbi tavsiye vermez. Acil durumda 112.", fontSize = 12.sp, color = c.textMuted, modifier = Modifier.padding(bottom = 8.dp))
@@ -409,7 +410,7 @@ private fun ChatList(
                         Box(Modifier.fillMaxWidth().height(1.dp).background(c.border))
                     }
                 }
-                Text("Sola kaydırınca Sabitle / Sil.", fontSize = 13.sp, lineHeight = 19.sp, color = c.textMuted, modifier = Modifier.padding(20.dp))
+                Text("Sola kaydırınca Sabitle / Sil. Aynı eylemler satıra basılı tutunca da açılır.", fontSize = 13.sp, lineHeight = 19.sp, color = c.textMuted, modifier = Modifier.padding(20.dp))
             }
         }
         confirm?.let { conv ->
@@ -433,6 +434,7 @@ private fun ChatList(
     }
 }
 
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun SwipeChatRow(conv: Conversation, open: Boolean, onSwipe: (Boolean) -> Unit, onClick: () -> Unit, onPin: () -> Unit, onDelete: () -> Unit) {
     val c = LocalBebekColors.current
@@ -463,7 +465,7 @@ private fun SwipeChatRow(conv: Conversation, open: Boolean, onSwipe: (Boolean) -
                         onDragCancel = { dragging = false },
                     ) { _, d -> drag = (drag + d).coerceIn(-max, 0f) }
                 }
-                .clickable(onClick = onClick).defaultMinSize(minHeight = 76.dp).padding(horizontal = 20.dp, vertical = 12.dp),
+                .combinedClickable(onClick = onClick, onLongClick = { onSwipe(!open) }).defaultMinSize(minHeight = 76.dp).padding(horizontal = 20.dp, vertical = 12.dp),
             verticalAlignment = Alignment.Top,
         ) {
             Box(Modifier.padding(top = 2.dp).size(40.dp).clip(RoundedCornerShape(12.dp)).background(c.surfaceSubtle), contentAlignment = Alignment.Center) {
