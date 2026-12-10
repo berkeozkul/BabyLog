@@ -153,8 +153,11 @@ fun App(
     }
 
     // Seçili aksanı yükle; cinsiyet değişip aksan yeni listede yoksa Yeşil'e döner.
+    LaunchedEffect(repo) { com.berkeozkul.babylog.ui.AccentStore.restore(repo) }
     LaunchedEffect(repo, baby?.id, baby?.gender) {
-        com.berkeozkul.babylog.ui.AccentStore.load(repo, baby?.gender)
+        // Bebek henüz yüklenmediyse denetleme: aksi hâlde kayıtlı renk yanlışlıkla Yeşil'e döner.
+        val b = baby ?: return@LaunchedEffect
+        com.berkeozkul.babylog.ui.AccentStore.load(repo, b.gender)
     }
 
     // Bu telefonun push adreslerini (iOS canlı etkinlik) aileye kaydet
