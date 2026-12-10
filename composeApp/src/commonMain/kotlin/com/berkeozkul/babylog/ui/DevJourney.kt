@@ -237,7 +237,6 @@ internal fun TodayShortcuts(week: Int?, onAssistant: () -> Unit, onDev: () -> Un
             ) {
                 IconBadge(t.first, size = 34.dp)
                 Text(t.second, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong, modifier = Modifier.padding(top = 6.dp))
-                Text(t.third, fontSize = 12.sp, color = c.textMuted)
             }
         }
     }
