@@ -248,8 +248,13 @@ fun HomeSettingsScreen(
         SectionCaps("Görünüm", top = 4)
         val accentOptions = accentsFor(gender)
         if (accentOptions.size > 1) {
-            AccentPicker(accentOptions, AccentStore.current, Modifier.padding(horizontal = 20.dp)) { a -> scope.launch { AccentStore.set(repo, a) } }
-            Spacer(Modifier.height(12.dp))
+            var savedNote by remember { mutableStateOf(false) }
+            AccentPicker(accentOptions, AccentStore.current, Modifier.padding(horizontal = 20.dp)) { a -> scope.launch { AccentStore.set(repo, a); savedNote = true } }
+            FootNote(
+                if (savedNote) "✓ Kaydedildi. Uygulama, açılış ekranı ve ana ekran simgesi bu renge geçti."
+                else "Seçtiğiniz renk hemen uygulanır ve kaydedilir; ayrıca kaydetmeniz gerekmez. Ana ekran simgesi de bu renge geçer.",
+                top = 8,
+            )
         } else FootNote("Bebek profiline cinsiyet eklediğinizde uygulama rengi seçenekleri burada görünür.", top = 0)
         SectionCaps("Widget")
         ListRow("Ana ekran widget'ı", "Telefonunuzun ana ekranından ekleyin", trailing = bar.take(3).joinToString(", ") { quickBarLabel(it) }, chevron = false)

@@ -139,8 +139,8 @@ fun App(
     var syncError by remember { mutableStateOf(false) }
     val appScope = rememberCoroutineScope()
 
-    LaunchedEffect(Unit) {
-        if (!showsBrandSplash) return@LaunchedEffect
+    LaunchedEffect(com.berkeozkul.babylog.ui.AccentStore.ready) {
+        if (!showsBrandSplash || !com.berkeozkul.babylog.ui.AccentStore.ready) return@LaunchedEffect
         delay(3_200)
         showsBrandSplash = false
     }
@@ -218,9 +218,9 @@ fun App(
 
     AppTheme(com.berkeozkul.babylog.ui.AccentStore.current) {
       // Paint the whole window, including the areas under the status and home bars.
-      Box(Modifier.fillMaxSize().background(if (showsBrandSplash) com.berkeozkul.babylog.ui.LocalAppAccent.current.logo else MaterialTheme.colorScheme.background)) {
+      Box(Modifier.fillMaxSize().background(if (showsBrandSplash) (if (com.berkeozkul.babylog.ui.AccentStore.ready) com.berkeozkul.babylog.ui.LocalAppAccent.current.logo else androidx.compose.ui.graphics.Color.Transparent) else MaterialTheme.colorScheme.background)) {
         if (showsBrandSplash) {
-            BrandSplashScreen()
+            if (com.berkeozkul.babylog.ui.AccentStore.ready) BrandSplashScreen()
             return@AppTheme
         }
 

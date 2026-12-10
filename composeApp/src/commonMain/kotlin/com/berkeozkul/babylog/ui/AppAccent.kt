@@ -65,7 +65,12 @@ object AccentStore {
     /** Kayıtlı aksanı olduğu gibi yükler (açılışta, bebek bilgisi gelmeden önce splash için). */
     suspend fun restore(repo: Repository) {
         current = repo.getSetting(KEY)?.let { v -> AppAccent.entries.firstOrNull { it.name == v } } ?: AppAccent.Green
+        ready = true
     }
+
+    /** Kayıtlı aksan okundu mu? Okunmadan açılış ekranı çizilmez (önce yeşil görünüp sonra değişmesin). */
+    var ready by mutableStateOf(false)
+        private set
 
     /** Bebeğin cinsiyetine göre denetler; kayıtlı aksan listede yoksa Yeşil'e döner. Bebek yüklendikten sonra çağrılır. */
     suspend fun load(repo: Repository, gender: String?) {
@@ -73,11 +78,13 @@ object AccentStore {
         val valid = if (saved in accentsFor(gender)) saved else AppAccent.Green
         current = valid
         if (valid != saved) repo.setSetting(KEY, valid.name)
+        applyLauncherIcon(valid)
     }
 
     suspend fun set(repo: Repository, accent: AppAccent) {
         current = accent
         repo.setSetting(KEY, accent.name)
+        applyLauncherIcon(accent)
     }
 
     /** Onboarding gibi henüz kaydedilmemiş durumlarda yalnızca önizleme için. */
