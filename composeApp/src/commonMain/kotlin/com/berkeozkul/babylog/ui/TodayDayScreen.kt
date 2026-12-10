@@ -336,14 +336,18 @@ fun TodayDayScreen(
     var shiftPlan by remember { mutableStateOf<com.berkeozkul.babylog.model.ShiftPlan?>(null) }
     var handover by remember { mutableStateOf(false) }
     var handoverEvents by remember { mutableStateOf(emptyList<Event>()) }
-    LaunchedEffect(allEvents.size) { shiftPlan = com.berkeozkul.babylog.model.ShiftPlan.decode(repo.getSetting(com.berkeozkul.babylog.model.ShiftPlan.KEY)) }
-    LaunchedEffect(shiftPlan, now.hour) {
+    var shiftNight by remember { mutableStateOf(emptyList<com.berkeozkul.babylog.model.NightBlock>()) }
+    LaunchedEffect(allEvents.size, now.hour) {
+        shiftPlan = com.berkeozkul.babylog.model.ShiftPlan.decode(repo.getSetting(com.berkeozkul.babylog.model.ShiftPlan.KEY))
+        shiftNight = shiftPlan?.let { repo.nightBlocks(it, nightDateFor(it.night, Repository.now())) }.orEmpty()
+    }
+    LaunchedEffect(shiftPlan, shiftNight, now.hour) {
         val p = shiftPlan ?: return@LaunchedEffect notifier.cancel("shift_handover")
         if (!p.notify) return@LaunchedEffect notifier.cancel("shift_handover")
         val n = Repository.now()
-        val (owner, next) = com.berkeozkul.babylog.model.currentShift(p.todayHours(), n.hour)
-        val day = if (next >= 24) today.plus(DatePeriod(days = 1)) else today
-        val at = LocalDateTime(day, kotlinx.datetime.LocalTime(next % 24, 0)).toInstant(TimeZone.currentSystemDefault()).toEpochMilliseconds() - 10 * 60_000L
+        val duty = dutyNow(p, nightDateFor(p.night, n), shiftNight, n)
+        val owner = duty.who
+        val at = duty.until.toInstant(TimeZone.currentSystemDefault()).toEpochMilliseconds() - 10 * 60_000L
         val to = p.names.getOrElse(1 - owner) { "" }
         notifier.schedule(
             "shift_handover", "Nöbet 10 dk sonra $to'da",
@@ -530,7 +534,7 @@ fun TodayDayScreen(
                 val wk = birth?.let { (com.berkeozkul.babylog.model.ageInDays(it, today) / 7 + 1).coerceIn(1, 53) }
                 TodayShortcuts(wk, onAssistant = onOpenAssistant, onDev = { showDev = true }, onExplore = onOpenExplore)
             }
-            shiftPlan?.let { p -> item { ShiftStrip(p, now) { handover = true } } }
+            shiftPlan?.let { p -> item { ShiftStrip(p, now, shiftNight) { handover = true } } }
             item { PartnerShiftRequestCard(repo) }
             val emptyDay = events.isEmpty() && sleepingEvent == null && nursing == null && !selectedAnalysis
             item { NowPlayingBar(onOpen = onOpenSounds) }
@@ -707,7 +711,7 @@ fun TodayDayScreen(
             }, onDismiss = { explainWake = false })
         }
         if (handover) shiftPlan?.let { p ->
-            HandoverSheet(repo, p, handoverEvents) { handover = false }
+            HandoverSheet(repo, p, handoverEvents, shiftNight) { handover = false }
         }
         if (speech.listening) {
             Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.45f)).clickable { speech.stop() })
