@@ -138,3 +138,11 @@ private class CameraDelegate(
         onResult(null)
     }
 }
+
+actual fun resolvePhotoPath(path: String): String {
+    val fm = platform.Foundation.NSFileManager.defaultManager
+    if (fm.fileExistsAtPath(path)) return path
+    val dir = NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, true).first() as String
+    val candidate = "$dir/${path.substringAfterLast('/')}"
+    return if (fm.fileExistsAtPath(candidate)) candidate else path
+}

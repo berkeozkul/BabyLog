@@ -34,7 +34,7 @@ internal fun BabyAvatar(repo: Repository, babyId: Long, name: String, size: Int 
     LaunchedEffect(babyId) { BabyPhotos.load(repo, babyId) }
     val photo = BabyPhotos.path(babyId)
     Box(Modifier.size(size.dp).clip(CircleShape).background(c.actionContainer), contentAlignment = Alignment.Center) {
-        if (photo != null) AsyncImage("file://$photo", name, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+        if (photo != null) AsyncImage(com.berkeozkul.babylog.photo.photoUri(photo), name, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
         else Text(name.take(1).uppercase(), fontSize = (size * 0.4).sp, fontWeight = FontWeight.SemiBold, color = c.textStrong)
     }
 }

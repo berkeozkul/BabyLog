@@ -145,7 +145,7 @@ fun MemoriesScreen(
                                     .background(TILE_TINTS[(m.id % TILE_TINTS.size).toInt()])
                                     .clickable { deleting = m },
                             ) {
-                                m.photoPath?.let { AsyncImage("file://$it", m.title, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
+                                m.photoPath?.let { AsyncImage(com.berkeozkul.babylog.photo.photoUri(it), m.title, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
                                 Text(
                                     m.title, fontSize = 11.sp, color = Color(0xFF202522), maxLines = 1, overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.align(Alignment.BottomStart).padding(6.dp),
@@ -208,7 +208,7 @@ private fun AddMemorySheet(
             Modifier.padding(top = 16.dp).fillMaxWidth().height(140.dp).clip(RoundedCornerShape(10.dp)).background(Color(0xFFD7CCD6))
                 .clickable { picker.pick(PhotoSource.GALLERY) { if (it != null) photo = it } },
         ) {
-            photo?.let { AsyncImage("file://$it", null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
+            photo?.let { AsyncImage(com.berkeozkul.babylog.photo.photoUri(it), null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
             Text(
                 if (photo == null) "Fotoğraf seç" else "Değiştir", fontSize = 12.sp, color = Color.White,
                 modifier = Modifier.align(Alignment.BottomEnd).padding(8.dp).clip(RoundedCornerShape(4.dp)).background(Color(0x99000000)).padding(horizontal = 8.dp, vertical = 4.dp),

@@ -61,7 +61,7 @@ internal fun MemoryViewer(
     ) {
         Box(Modifier.fillMaxSize().background(if (photo != null) Color.Black else c.background)) {
             if (photo != null) {
-                ZoomableImage("file://$photo", m.title, onTap = { chrome = !chrome })
+                ZoomableImage(com.berkeozkul.babylog.photo.photoUri(photo), m.title, onTap = { chrome = !chrome })
             } else {
                 Column(Modifier.align(Alignment.Center).padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     Box(Modifier.size(72.dp).clip(CircleShape).background(c.surface).border(1.dp, c.border, CircleShape), contentAlignment = Alignment.Center) {
@@ -104,7 +104,7 @@ internal fun MemoryViewer(
                         ViewerAction(BebekIcons.line("M12 4 v11M7 10 l5 5 5 -5M5 20 h14"), "İndir", photo != null, Modifier.weight(1f)) {
                             backupIo.savePhotoToGallery(photo) { ok -> toast = if (ok) "Galeriye kaydedildi" else "Kaydedilemedi · izinleri kontrol edin" }
                         }
-                        ViewerAction(BebekIcons.line(BebekIcons.Upload), "Paylaş", photo != null, Modifier.weight(1f)) { backupIo.sharePhoto(photo) }
+                        ViewerAction(BebekIcons.line(BebekIcons.Upload), "Paylaş", photo != null, Modifier.weight(1f)) { photo?.let { backupIo.sharePhoto(com.berkeozkul.babylog.photo.resolvePhotoPath(it)) } }
                     }
                     ViewerAction(BebekIcons.line("M4 7 h16M10 11 v6M14 11 v6M6 7 l1 12 a2 2 0 0 0 2 2 h6 a2 2 0 0 0 2 -2 l1 -12M9 7 V4 h6 v3"), "Sil", photo != null, Modifier.weight(1f), danger = true) { confirmDelete = true }
                 }

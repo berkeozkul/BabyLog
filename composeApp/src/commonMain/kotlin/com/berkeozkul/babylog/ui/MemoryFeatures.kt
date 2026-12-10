@@ -113,7 +113,7 @@ internal fun MonthlyCard(
                 .then(if (photo == null) Modifier.dashed(c.border).clickable(onClick = onPickPhoto) else Modifier.clickable(onClick = onPickPhoto)),
             contentAlignment = Alignment.Center,
         ) {
-            if (photo != null) AsyncImage("file://$photo", null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+            if (photo != null) AsyncImage(com.berkeozkul.babylog.photo.photoUri(photo!!), null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
             else Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Icon(LineIcons.Image, null, tint = Color(0xFF5D655F), modifier = Modifier.size(20.dp))
                 Text("Bu ayın fotoğrafını ekleyin", fontSize = 15.sp, color = Color(0xFF5D655F))
@@ -171,7 +171,7 @@ internal fun StoryPreviewPage(babyName: String, s: MonthlyStats, photo: String?,
                     .clip(RoundedCornerShape(16.dp)).background(theme.bg),
             ) {
                 Box(Modifier.fillMaxWidth().height(270.dp).background(Color(0xFFD6CBD2))) {
-                    photo?.let { AsyncImage("file://$it", null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
+                    photo?.let { AsyncImage(com.berkeozkul.babylog.photo.photoUri(it), null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
                     Box(Modifier.matchParentSize().background(Brush.verticalGradient(0.6f to Color.Transparent, 1f to theme.bg)))
                 }
                 Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 228.dp)) {
@@ -256,7 +256,7 @@ internal fun FirstsPage(babyName: String, all: List<Milestone>, onBack: () -> Un
                         }
                         plainNote(f)?.let { Text(it, fontSize = 14.sp, lineHeight = 20.sp, color = c.textMuted, modifier = Modifier.padding(top = 2.dp)) }
                         f.photoPath?.let {
-                            AsyncImage("file://$it", f.title, contentScale = ContentScale.Crop,
+                            AsyncImage(com.berkeozkul.babylog.photo.photoUri(it), f.title, contentScale = ContentScale.Crop,
                                 modifier = Modifier.padding(top = 10.dp).fillMaxWidth().height(140.dp).clip(RoundedCornerShape(10.dp)).background(Color(0xFFD9CFC0)))
                         }
                     }
@@ -295,7 +295,7 @@ internal fun AddFirstSheet(picker: PhotoPicker, preset: String?, onDismiss: () -
                 .dashed(c.border).clickable { picker.pick(PhotoSource.GALLERY) { if (it != null) photo = it } },
             contentAlignment = Alignment.Center,
         ) {
-            if (photo != null) AsyncImage("file://$photo", null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+            if (photo != null) AsyncImage(com.berkeozkul.babylog.photo.photoUri(photo!!), null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
             else Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Icon(LineIcons.Image, null, tint = c.textMuted, modifier = Modifier.size(20.dp))
                 Text("Fotoğraf seç", fontSize = 15.sp, color = c.textMuted)

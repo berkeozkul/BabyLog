@@ -58,7 +58,7 @@ internal fun embedMilestonePhotos(
     milestones: List<MilestoneDto>,
     readBase64: (String) -> String?,
 ): List<MilestoneDto> = milestones.map { item ->
-    item.copy(photoData = item.photoPath?.let(readBase64))
+    item.copy(photoData = item.photoPath?.let { readBase64(com.berkeozkul.babylog.photo.resolvePhotoPath(it)) })
 }
 
 internal fun restoreMilestonePhotos(

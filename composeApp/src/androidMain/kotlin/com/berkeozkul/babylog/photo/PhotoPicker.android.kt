@@ -110,3 +110,5 @@ actual class PhotoPicker(private val activity: ComponentActivity) {
         return sample
     }
 }
+
+actual fun resolvePhotoPath(path: String): String = path

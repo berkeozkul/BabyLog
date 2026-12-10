@@ -372,7 +372,7 @@ private fun QuestionSheet(repo: Repository, editing: DoctorItem?, initial: Strin
             Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 photos.forEach { p ->
                     Box(Modifier.size(56.dp).clip(RoundedCornerShape(8.dp)).clickable { photos = photos - p }) {
-                        coil3.compose.AsyncImage("file://$p", null, contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.size(56.dp))
+                        coil3.compose.AsyncImage(com.berkeozkul.babylog.photo.photoUri(p), null, contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.size(56.dp))
                     }
                 }
                 if (photos.size < 4) PrepButton(LineIcons.Image, "Fotoğraf") {
@@ -515,7 +515,7 @@ private fun ExamMode(repo: Repository, appt: DoctorItem, questions: List<DoctorI
             }
             if (m.photos.isNotEmpty()) Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 m.photos.forEach { p ->
-                    coil3.compose.AsyncImage("file://$p", null, contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                    coil3.compose.AsyncImage(com.berkeozkul.babylog.photo.photoUri(p), null, contentScale = androidx.compose.ui.layout.ContentScale.Crop,
                         modifier = Modifier.weight(1f).height(140.dp).clip(RoundedCornerShape(10.dp)))
                 }
             }
