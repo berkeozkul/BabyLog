@@ -6,6 +6,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -80,6 +82,7 @@ private fun matches(g: Guide, q: String): Boolean {
 
 private enum class ExploreView { HOME, CATEGORY, SAVED }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ExploreScreen(
     repo: Repository, baby: Baby, backupIo: BackupIo, modifier: Modifier = Modifier,
@@ -125,22 +128,34 @@ fun ExploreScreen(
 
     if (view == ExploreView.SAVED) {
         val list = saved.mapNotNull { id -> GUIDES.firstOrNull { it.id == id } }
-        DetailPage("Kaydedilenler", { view = ExploreView.HOME }, modifier, subtitle = if (list.isEmpty()) null else "${list.size} rehber") {
+        DetailPage("Kaydedilenler", { view = ExploreView.HOME }, modifier, subtitle = "Keşfet") {
             if (list.isEmpty()) {
                 EmptyState(BOOKMARK, "Henüz kaydedilen rehber yok",
-                    "Bir rehberi okurken üstteki kitap işaretine dokunun; çevrimdışıyken de buradan açabilirsiniz.") {
-                    PrimaryAction("Rehberlere göz at", modifier = Modifier.padding(horizontal = 20.dp), top = 24.dp) { view = ExploreView.HOME }
+                    "Bir rehberi okurken üstteki kitap işaretine dokunun; çevrimdışıyken de buradan açabilirsiniz.", top = 120) {
+                    PrimaryAction("Rehberlere göz at", modifier = Modifier.padding(horizontal = 32.dp), top = 20.dp) { view = ExploreView.HOME }
                 }
             } else GuideRows(list, read, saved) { open = it }
         }
         return
     }
 
-    DetailPage("Keşfet", onBack, modifier, subtitle = "${baby.name} · $age ay için öneriler", action = "Kaydedilenler", onAction = { view = ExploreView.SAVED }) {
+    if (view == ExploreView.CATEGORY) {
+        DetailPage("Tüm rehberler", { view = ExploreView.HOME }, modifier, subtitle = "${baby.name} · $age ay") {
+            Text("TÜM REHBERLER · ${sorted.size} REHBER", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.5.sp, color = c.textMuted,
+                modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 6.dp))
+            GuideRows(sorted, read, saved) { open = it }
+            Spacer(Modifier.height(24.dp))
+        }
+        return
+    }
+
+    val home = query.isBlank() && cat == null
+    DetailPage("Keşfet", onBack, modifier, subtitle = if (home) "${baby.name} · $age ay için öneriler" else "${baby.name} · $age ay",
+        action = if (home) "Kaydedilenler" else null, onAction = { view = ExploreView.SAVED }) {
         // Arama kutusu
         val active = focused || query.isNotEmpty()
         Row(
-            Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp).fillMaxWidth().height(48.dp).clip(RoundedCornerShape(10.dp))
+            Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp).fillMaxWidth().height(48.dp).clip(RoundedCornerShape(10.dp))
                 .background(c.surface).border(if (active) 2.dp else 1.dp, if (active) c.action else c.border, RoundedCornerShape(10.dp))
                 .padding(horizontal = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -162,21 +177,28 @@ fun ExploreScreen(
         if (q.isNotEmpty()) {
             val list = sorted.filter { matches(it, q) }
             if (list.isEmpty()) {
-                EmptyState(LineIcons.Search, "Sonuç bulunamadı", "Başka bir kelimeyle deneyin ya da sorunuzu Asistan'a sorun.") {
-                    Box(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(top = 20.dp), contentAlignment = Alignment.Center) {
-                        SecondaryAction("Asistan'a sor", Modifier.fillMaxWidth(), onClick = onAskAssistant)
-                    }
-                    SectionCaps("Önerilen aramalar")
-                    Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        SUGGESTED.forEach { s -> Chip(s, selected = false) { query = s } }
+                EmptyState(LineIcons.Search, "Sonuç bulunamadı", "Başka bir kelimeyle deneyin ya da sorunuzu Asistan'a sorun.", top = 60)
+                Row(
+                    Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp).fillMaxWidth().height(52.dp).clip(RoundedCornerShape(10.dp)).background(c.surface)
+                        .border(1.dp, c.border, RoundedCornerShape(10.dp)).clickable(onClick = onAskAssistant),
+                    horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(BtIcons.Asistan, null, Modifier.size(18.dp), tint = c.textStrong)
+                    Text("Asistan'a sor", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong, modifier = Modifier.padding(start = 8.dp))
+                }
+                Text("ÖNERİLEN ARAMALAR", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = c.textMuted, modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 6.dp))
+                FlowRow(Modifier.padding(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SUGGESTED.forEach { s ->
+                        Text(s, fontSize = 14.sp, color = c.textStrong, modifier = Modifier.clip(RoundedCornerShape(10.dp)).border(1.dp, c.border, RoundedCornerShape(10.dp))
+                            .clickable { query = s }.padding(horizontal = 12.dp, vertical = 8.dp))
                     }
                 }
             } else {
-                Text("“$q” için ${list.size} sonuç", fontSize = 14.sp, color = c.textMuted, modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 4.dp))
-                if (HEALTH_WORDS.any { normalize(q).contains(normalize(it)) }) {
-                    InfoBox("Rehberler genel bilgi verir. 3 aydan küçük bebekte 38 °C ve üzeri ateşte doktorunuzu arayın.")
-                }
+                Text("“$q” için ${list.size} sonuç", fontSize = 13.sp, color = c.textMuted, modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 4.dp))
                 GuideRows(list, read, saved) { open = it }
+                if (HEALTH_WORDS.any { normalize(q).contains(normalize(it)) }) {
+                    InfoBox("Rehberler genel bilgi verir. Bebeğinizin ateşi varsa kaydını alın; 3 aydan küçük bebekte 38 °C ve üzeri ateşte doktorunuzu arayın.")
+                }
             }
             Spacer(Modifier.height(24.dp))
             return@DetailPage
@@ -184,7 +206,7 @@ fun ExploreScreen(
 
         // Kategori çipleri
         Row(
-            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, top = 12.dp),
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, top = 14.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Chip("Hepsi", selected = cat == null) { cat = null }
@@ -194,7 +216,8 @@ fun ExploreScreen(
         val selected = cat
         if (selected != null) {
             val list = sorted.filter { it.category == selected }
-            SectionCaps("$selected · ${list.size} rehber")
+            Text("${selected.uppercase()} · ${list.size} REHBER", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.5.sp, color = c.textMuted,
+                modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 6.dp))
             GuideRows(list, read, saved) { open = it }
             Spacer(Modifier.height(24.dp))
             return@DetailPage
@@ -204,13 +227,13 @@ fun ExploreScreen(
         val featured = sorted.firstOrNull { fits(it) && it.id !in read } ?: sorted.first()
         FeaturedCard(featured, week, featured.id in saved, onSave = { toggleSave(featured) }) { open = featured }
 
-        Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 24.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("Yaşına uygun", fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong, modifier = Modifier.weight(1f))
-            Text("Tümü", fontSize = 15.sp, fontWeight = FontWeight.Medium, color = c.action,
+            Text("Tümü", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = c.action,
                 modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { view = ExploreView.CATEGORY }.padding(horizontal = 12.dp, vertical = 10.dp))
         }
         val forAge = sorted.filter { fits(it) && it.id != featured.id }
-        GuideRows(if (view == ExploreView.CATEGORY) sorted.filter { it.id != featured.id } else forAge.take(6), read, saved) { open = it }
+        GuideRows(forAge.take(6), read, saved) { open = it }
         Spacer(Modifier.height(24.dp))
     }
 }
@@ -226,10 +249,10 @@ private fun Chip(text: String, selected: Boolean, icon: ImageVector? = null, onC
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (icon != null) {
-            Icon(icon, null, Modifier.size(18.dp), tint = if (selected) c.background else c.textMuted)
+            Icon(icon, null, Modifier.size(16.dp), tint = if (selected) c.background else c.textStrong)
             Spacer(Modifier.width(6.dp))
         }
-        Text(text, fontSize = 14.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium, color = if (selected) c.background else c.textStrong)
+        Text(text, fontSize = 14.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal, color = if (selected) c.background else c.textStrong)
     }
 }
 
@@ -237,21 +260,20 @@ private fun Chip(text: String, selected: Boolean, icon: ImageVector? = null, onC
 private fun FeaturedCard(g: Guide, week: Int, saved: Boolean, onSave: () -> Unit, onOpen: () -> Unit) {
     val c = LocalBebekColors.current
     Column(
-        Modifier.padding(start = 20.dp, end = 20.dp, top = 20.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp))
+        Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp))
             .background(c.surface).border(1.dp, c.border, RoundedCornerShape(14.dp)).clickable(onClick = onOpen),
     ) {
         Box(Modifier.fillMaxWidth().height(120.dp).background(c.actionContainer)) {
-            Icon(catIcon(g.category), null, Modifier.align(Alignment.Center).size(48.dp), tint = c.action.copy(alpha = 0.55f))
             Text("BU HAFTA · $week. HAFTA", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.5.sp, color = c.action,
-                modifier = Modifier.align(Alignment.BottomStart).padding(12.dp).clip(RoundedCornerShape(6.dp)).background(c.surface).padding(horizontal = 8.dp, vertical = 4.dp))
-            Box(Modifier.align(Alignment.TopEnd).padding(4.dp).size(44.dp).clip(CircleShape).clickable(onClick = onSave), contentAlignment = Alignment.Center) {
+                modifier = Modifier.align(Alignment.BottomStart).padding(start = 14.dp, bottom = 12.dp).clip(RoundedCornerShape(6.dp)).background(c.surface).padding(horizontal = 8.dp, vertical = 3.dp))
+            Box(Modifier.align(Alignment.TopEnd).padding(top = 1.dp, end = 3.dp).size(44.dp).clip(CircleShape).clickable(onClick = onSave), contentAlignment = Alignment.Center) {
                 Icon(if (saved) BebekIcons.navSelected(BOOKMARK) else BebekIcons.line(BOOKMARK), if (saved) "Kaydedildi" else "Kaydet", Modifier.size(22.dp), tint = c.action)
             }
         }
-        Column(Modifier.padding(16.dp)) {
-            Text(g.title, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong, lineHeight = 24.sp)
-            Text(g.short, fontSize = 14.sp, color = c.textMuted, lineHeight = 20.sp, modifier = Modifier.padding(top = 6.dp))
-            Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.padding(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 14.dp)) {
+            Text(g.title, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong, lineHeight = 23.sp)
+            Text(g.short, fontSize = 14.sp, color = c.textMuted, lineHeight = 20.sp, modifier = Modifier.padding(top = 4.dp))
+            Row(Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("${g.minutes} dk okuma · ${g.category}", fontSize = 13.sp, color = c.textMuted, modifier = Modifier.weight(1f))
                 Text("Oku", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = c.action)
             }
@@ -262,43 +284,44 @@ private fun FeaturedCard(g: Guide, week: Int, saved: Boolean, onSave: () -> Unit
 @Composable
 private fun GuideRows(list: List<Guide>, read: Set<String>, saved: List<String>, onOpen: (Guide) -> Unit) {
     val c = LocalBebekColors.current
-    list.forEachIndexed { i, g ->
+    if (list.isNotEmpty()) RowDivider()
+    list.forEach { g ->
         Row(Modifier.fillMaxWidth().clickable { onOpen(g) }.padding(horizontal = 20.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(44.dp).clip(RoundedCornerShape(10.dp)).background(c.surfaceSubtle), contentAlignment = Alignment.Center) {
                 Icon(catIcon(g.category), null, Modifier.size(22.dp), tint = c.textStrong)
             }
             Column(Modifier.weight(1f).padding(start = 14.dp, end = 8.dp)) {
-                Text(g.title, fontSize = 16.sp, fontWeight = FontWeight.Medium, color = c.textStrong)
+                Text(g.title, fontSize = 16.sp, lineHeight = 21.sp, fontWeight = FontWeight.Medium, color = c.textStrong)
                 Text("${g.category} · ${g.minutes} dk okuma", fontSize = 13.sp, color = c.textMuted)
             }
             when {
                 g.id in read -> Text("Okundu", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = c.success, modifier = Modifier.padding(end = 6.dp))
-                g.id in saved -> Icon(BebekIcons.navSelected(BOOKMARK), "Kaydedildi", Modifier.padding(end = 6.dp).size(18.dp), tint = c.action)
+                g.id in saved -> Icon(BebekIcons.line(BOOKMARK), "Kaydedildi", Modifier.padding(end = 6.dp).size(18.dp), tint = c.action)
             }
             Icon(LineIcons.ChevronRight, null, Modifier.size(18.dp), tint = c.textMuted)
         }
-        if (i < list.lastIndex) RowDivider(inset = 78)
+        RowDivider()
     }
 }
 
 @Composable
 private fun InfoBox(text: String) {
     val c = LocalBebekColors.current
-    Row(Modifier.padding(horizontal = 20.dp, vertical = 8.dp).fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(c.surfaceSubtle).padding(14.dp)) {
-        Icon(LineIcons.Warning, null, Modifier.size(20.dp), tint = c.warning)
+    Row(Modifier.padding(start = 20.dp, end = 20.dp, top = 32.dp).fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(c.surfaceSubtle).padding(12.dp)) {
+        Icon(LineIcons.Warning, null, Modifier.padding(top = 1.dp).size(18.dp), tint = c.warning)
         Text(text, fontSize = 14.sp, lineHeight = 20.sp, color = c.textStrong, modifier = Modifier.padding(start = 10.dp))
     }
 }
 
 @Composable
-private fun EmptyState(icon: Any, title: String, body: String, extra: @Composable ColumnScope.() -> Unit = {}) {
+private fun EmptyState(icon: Any, title: String, body: String, top: Int = 48, extra: @Composable ColumnScope.() -> Unit = {}) {
     val c = LocalBebekColors.current
-    Column(Modifier.fillMaxWidth().padding(top = 48.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(Modifier.size(64.dp).clip(CircleShape).background(c.surfaceSubtle), contentAlignment = Alignment.Center) {
+    Column(Modifier.fillMaxWidth().padding(top = top.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(Modifier.size(64.dp).clip(CircleShape).background(c.surface).border(1.dp, c.border, CircleShape), contentAlignment = Alignment.Center) {
             Icon(if (icon is ImageVector) icon else BebekIcons.line(icon as String), null, Modifier.size(28.dp), tint = c.textMuted)
         }
-        Text(title, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong, modifier = Modifier.padding(top = 16.dp))
-        Text(body, fontSize = 15.sp, lineHeight = 22.sp, color = c.textMuted, textAlign = TextAlign.Center, modifier = Modifier.padding(horizontal = 40.dp, vertical = 8.dp))
+        Text(title, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 16.dp, start = 32.dp, end = 32.dp))
+        Text(body, fontSize = 16.sp, lineHeight = 24.sp, color = c.textMuted, textAlign = TextAlign.Center, modifier = Modifier.padding(start = 32.dp, end = 32.dp, top = 8.dp))
         Column(Modifier.fillMaxWidth(), content = extra)
     }
 }
@@ -319,42 +342,54 @@ private fun GuideReader(
             IconBtn(if (saved) BebekIcons.navSelected(BOOKMARK) else BebekIcons.line(BOOKMARK), if (saved) "Kaydedildi" else "Kaydet", onSave, if (saved) c.action else c.textStrong)
             IconBtn(BtIcons.Paylas, "Paylaş", onShare)
         }
-        Box(Modifier.fillMaxWidth().height(3.dp).background(c.border)) {
+        Box(Modifier.fillMaxWidth().height(3.dp).background(c.surfaceSubtle)) {
             Box(Modifier.fillMaxWidth(progress).height(3.dp).background(c.action))
         }
         Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(scroll).padding(horizontal = 20.dp)) {
-            Text("${g.category.uppercase()} · ${guideAgeLabel(g)}", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.8.sp, color = c.action, modifier = Modifier.padding(top = 20.dp))
-            Text(g.title, fontSize = 26.sp, lineHeight = 32.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong, modifier = Modifier.padding(top = 8.dp))
-            Text("${g.minutes} dk okuma · genel bilgi", fontSize = 13.sp, color = c.textMuted, modifier = Modifier.padding(top = 6.dp))
-            Column(Modifier.padding(top = 20.dp).fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(c.surfaceSubtle).padding(16.dp)) {
-                Text("Kısaca:", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong)
-                Text(g.short, fontSize = 16.sp, lineHeight = 24.sp, color = c.textStrong, modifier = Modifier.padding(top = 4.dp))
-            }
+            Text("${g.category.uppercase()} · ${guideAgeLabel(g)}", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.5.sp, color = c.action, modifier = Modifier.padding(top = 16.dp))
+            Text(g.title, fontSize = 26.sp, lineHeight = 32.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong, modifier = Modifier.padding(top = 6.dp))
+            Text("${g.minutes} dk okuma · Genel bilgilendirme", fontSize = 13.sp, color = c.textMuted, modifier = Modifier.padding(top = 8.dp))
+            Text(
+                androidx.compose.ui.text.buildAnnotatedString {
+                    pushStyle(androidx.compose.ui.text.SpanStyle(fontWeight = FontWeight.Bold)); append("Kısaca: "); pop(); append(g.short)
+                },
+                fontSize = 15.sp, lineHeight = 22.5.sp, color = c.textStrong,
+                modifier = Modifier.padding(top = 16.dp).fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(c.surfaceSubtle).padding(horizontal = 14.dp, vertical = 12.dp),
+            )
             g.sections.forEach { s ->
-                Text(s.heading, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong, modifier = Modifier.padding(top = 24.dp, bottom = 6.dp))
+                Text(s.heading, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong, modifier = Modifier.padding(top = 20.dp, bottom = 6.dp))
                 if (s.text.isNotBlank()) Text(s.text, fontSize = 16.sp, lineHeight = 25.sp, color = c.textStrong)
                 s.bullets.forEach { b ->
-                    Row(Modifier.padding(top = 8.dp)) {
-                        Icon(LineIcons.Check, null, Modifier.padding(top = 2.dp).size(20.dp), tint = c.action)
-                        Text(b, fontSize = 16.sp, lineHeight = 25.sp, color = c.textStrong, modifier = Modifier.padding(start = 10.dp))
+                    Row(Modifier.padding(vertical = 6.dp)) {
+                        Icon(LineIcons.Check, null, Modifier.padding(top = 3.dp).size(18.dp), tint = c.action)
+                        Text(b, fontSize = 16.sp, lineHeight = 23.sp, color = c.textStrong, modifier = Modifier.padding(start = 10.dp))
                     }
                 }
             }
             g.warn?.let { w ->
-                Row(Modifier.padding(top = 24.dp).fillMaxWidth().clip(RoundedCornerShape(10.dp)).border(1.5.dp, c.warning, RoundedCornerShape(10.dp)).padding(16.dp)) {
-                    Icon(LineIcons.Warning, null, Modifier.size(22.dp), tint = c.warning)
-                    Column(Modifier.padding(start = 12.dp)) {
-                        Text("Doktorunuzu arayın", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong)
-                        Text(w, fontSize = 15.sp, lineHeight = 22.sp, color = c.textStrong, modifier = Modifier.padding(top = 4.dp))
+                Column(Modifier.padding(top = 20.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(c.surface).border(1.5.dp, c.warning, RoundedCornerShape(14.dp)).padding(14.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(LineIcons.Warning, null, Modifier.size(18.dp), tint = c.warning)
+                        Text("Doktorunuzu arayın", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = c.warning, modifier = Modifier.padding(start = 8.dp))
                     }
+                    Text(w, fontSize = 15.sp, lineHeight = 22.5.sp, color = c.textStrong, modifier = Modifier.padding(top = 6.dp))
                 }
             }
             Text("Genel bilgilendirme amaçlıdır; tıbbi tavsiye yerine geçmez.", fontSize = 13.sp, color = c.textMuted, modifier = Modifier.padding(vertical = 24.dp))
         }
         Box(Modifier.fillMaxWidth().height(1.dp).background(c.border))
-        Row(Modifier.fillMaxWidth().background(c.surface).padding(horizontal = 20.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            SecondaryAction(if (asked) "Soru eklendi" else "Doktora sor", Modifier.weight(1f)) { if (!asked) { asked = true; onAsk() } }
-            PrimaryAction("Okudum", modifier = Modifier.weight(1f), top = 0.dp, onClick = onDone)
+        Row(Modifier.fillMaxWidth().background(c.background).padding(horizontal = 20.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                Modifier.height(48.dp).clip(RoundedCornerShape(10.dp)).background(c.surface).border(1.dp, c.border, RoundedCornerShape(10.dp))
+                    .clickable { if (!asked) { asked = true; onAsk() } }.padding(horizontal = 16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(if (asked) LineIcons.Check else BtIcons.Doktor, null, Modifier.size(18.dp), tint = c.textStrong)
+                Text(if (asked) "Eklendi" else "Doktora sor", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong, modifier = Modifier.padding(start = 8.dp))
+            }
+            Box(Modifier.weight(1f).height(48.dp).clip(RoundedCornerShape(10.dp)).background(c.action).clickable(onClick = onDone), contentAlignment = Alignment.Center) {
+                Text("Okudum", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = c.actionContent)
+            }
         }
     }
 }
