@@ -20,10 +20,10 @@ import android.os.Looper
  */
 actual class NoisePlayer(private val context: Context) {
 
-    actual fun play(type: NoiseType, timerMinutes: Int) {
+    actual fun play(mix: SoundMix, durationMs: Long) {
+        SoundEngine.mix = mix
         val intent = Intent(context, NoiseService::class.java)
-            .putExtra("type", type.name)
-            .putExtra("timer", timerMinutes)
+            .putExtra("duration", durationMs)
         context.startForegroundService(intent)
     }
 
@@ -70,26 +70,25 @@ class NoiseService : Service() {
             stopEverything()
             return START_NOT_STICKY
         }
-        val type = intent?.getStringExtra("type")
-            ?.let { runCatching { NoiseType.valueOf(it) }.getOrNull() }
-        if (type == null) {
+        val mix = SoundEngine.mix
+        if (mix == null || intent == null) {
             stopEverything()
             return START_NOT_STICKY
         }
-        val timerMinutes = intent.getIntExtra("timer", 0)
+        val durationMs = intent.getLongExtra("duration", 0L)
 
-        startForeground(NOTIF_ID, buildNotification(type, timerMinutes))
-        startPlayback(type)
+        startForeground(NOTIF_ID, buildNotification(mix.name, durationMs))
+        startPlayback(mix)
 
         handler.removeCallbacks(stopRunnable)
-        if (timerMinutes > 0) {
-            handler.postDelayed(stopRunnable, timerMinutes * 60_000L)
+        if (durationMs > 0) {
+            handler.postDelayed(stopRunnable, durationMs)
         }
         return START_NOT_STICKY
     }
 
-    private fun buildNotification(type: NoiseType, timerMinutes: Int): Notification {
-        val label = type.label
+    private fun buildNotification(label: String, durationMs: Long): Notification {
+        val timerMinutes = ((durationMs + 59_999) / 60_000).toInt()
         val stopIntent = PendingIntent.getService(
             this, 0,
             Intent(this, NoiseService::class.java).setAction(ACTION_STOP),
@@ -108,7 +107,7 @@ class NoiseService : Service() {
             .build()
     }
 
-    private fun startPlayback(type: NoiseType) {
+    private fun startPlayback(mix: SoundMix) {
         stopPlayback()
         val minBuf = AudioTrack.getMinBufferSize(
             SAMPLE_RATE,
@@ -136,7 +135,7 @@ class NoiseService : Service() {
         running = true
         audioTrack.play()
         thread = Thread {
-            val generator = NoiseGenerator(type)
+            val generator = MixGenerator(mix)
             val buffer = ShortArray(2048)
             while (running) {
                 for (i in buffer.indices) {

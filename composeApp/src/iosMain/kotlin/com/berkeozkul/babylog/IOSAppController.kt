@@ -260,7 +260,7 @@ class IOSAppController {
 
     fun playNoise(type: String, timerMinutes: Int) {
         val noise = runCatching { NoiseType.valueOf(type) }.getOrDefault(NoiseType.WHITE)
-        noisePlayer.play(noise, timerMinutes)
+        noisePlayer.play(com.berkeozkul.babylog.sound.SoundMix(listOf(noise)).also { com.berkeozkul.babylog.sound.SoundEngine.mix = it; com.berkeozkul.babylog.sound.SoundEngine.endsAt = 0L }, timerMinutes * 60_000L)
     }
 
     fun stopNoise() = noisePlayer.stop()

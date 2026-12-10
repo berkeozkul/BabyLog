@@ -293,7 +293,7 @@ fun App(
 
                 Overlay.EXPLORE -> ExploreScreen(repo, baby!!, backupIo, mod, onBack = { overlay = Overlay.NONE }, onAskAssistant = { overlay = Overlay.ASSISTANT })
                 Overlay.DEV -> com.berkeozkul.babylog.ui.DevelopmentPage(repo, baby!!, onBack = { overlay = Overlay.EXPLORE }, modifier = mod)
-                Overlay.SOUNDS -> SoundsScreen(noisePlayer, mod, onBack = { overlay = Overlay.NONE })
+                Overlay.SOUNDS -> SoundsScreen(noisePlayer, mod, onBack = { overlay = Overlay.NONE }, repo = repo, babyName = baby?.name.orEmpty())
 
                 Overlay.FAMILY_SYNC -> FamilySyncScreen(repo, backupIo, mod, onBack = { overlay = Overlay.NONE })
 

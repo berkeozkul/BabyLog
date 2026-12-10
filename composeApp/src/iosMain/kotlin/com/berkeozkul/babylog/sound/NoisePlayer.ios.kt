@@ -24,9 +24,9 @@ actual class NoisePlayer {
     private var sourceNode: AVAudioSourceNode? = null
     private var generation = 0
 
-    actual fun play(type: NoiseType, timerMinutes: Int) {
+    actual fun play(mix: SoundMix, durationMs: Long) {
         stop()
-        val generator = NoiseGenerator(type)
+        val generator = MixGenerator(mix)
 
         val node = AVAudioSourceNode { _, _, frameCount, audioBufferList ->
             val abl: CPointer<AudioBufferList>? = audioBufferList
@@ -57,9 +57,9 @@ actual class NoisePlayer {
         audioEngine.startAndReturnError(null)
 
         generation++
-        if (timerMinutes > 0) {
+        if (durationMs > 0) {
             val g = generation
-            val delayNs = timerMinutes.toLong() * 60L * 1_000_000_000L
+            val delayNs = durationMs * 1_000_000L
             dispatch_after(dispatch_time(DISPATCH_TIME_NOW, delayNs), dispatch_get_main_queue()) {
                 if (g == generation) stop()
             }
