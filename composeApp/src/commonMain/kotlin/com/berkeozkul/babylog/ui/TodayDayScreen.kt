@@ -202,6 +202,7 @@ fun TodayDayScreen(
     var quickBarTypes by remember { mutableStateOf(DEFAULT_QUICK_BAR) }
     LaunchedEffect(repo) { quickBarTypes = repo.quickBar() }
     var editEvent by remember { mutableStateOf<Event?>(null) }
+    var editGrowth by remember { mutableStateOf<com.berkeozkul.babylog.db.Growth?>(null) }
     var deletedEvent by remember { mutableStateOf<Event?>(null) }
     var notificationPrefs by remember { mutableStateOf(NotificationPreferences()) }
     var nursing by remember { mutableStateOf<Pair<LocalDateTime, String>?>(null) }
@@ -524,7 +525,9 @@ fun TodayDayScreen(
                 item { SummaryRow(summarize(pastEvents)) }
                 val pastAll = pastEvents + growthAsEvents(growthAll, vd)
                 item { FlowHeader("Günün akışı", viewFilter.size != HISTORY_FILTERS.size || viewWho != EVERYONE) { viewFilterOpen = true } }
-                item { FlowList(pastAll.filter { it.inFilter(viewFilter, viewWho, me) }, showAuthor = pastAll.any { it.author != null }) }
+                item { FlowList(pastAll.filter { it.inFilter(viewFilter, viewWho, me) }, showAuthor = pastAll.any { it.author != null }) { e ->
+                    if (e.type == "GROWTH") editGrowth = growthAll.firstOrNull { it.id == -e.id }
+                } }
                 if (pastAll.isEmpty()) item {
                     Text("Bu gün için kayıt yok", color = DayMuted, fontSize = 15.sp, modifier = Modifier.padding(20.dp))
                 }
@@ -650,7 +653,7 @@ fun TodayDayScreen(
                 } else {
                     item {
                         FlowList(todayAll.filter { it.inFilter(viewFilter, viewWho, me) }, now = now, showAuthor = todayAll.any { it.author != null }) { e ->
-                            if (e.type != "GROWTH") editEvent = e
+                            if (e.type != "GROWTH") editEvent = e else editGrowth = growthAll.firstOrNull { it.id == -e.id }
                         }
                     }
                 }
@@ -830,6 +833,11 @@ fun TodayDayScreen(
         }
     }
 
+    editGrowth?.let { r ->
+        GrowthEditSheet(r, birth, onDismiss = { editGrowth = null },
+            onSave = { d, h, w -> scope.launch { repo.updateGrowth(r.id, d, h, w); editGrowth = null } },
+            onDelete = { scope.launch { repo.deleteGrowth(r.id); editGrowth = null } })
+    }
     editEvent?.let { event ->
         EditEventSheet(
             event = event,

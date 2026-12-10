@@ -555,6 +555,7 @@ internal fun DayDetailPage(repo: Repository, baby: Baby, day: LocalDate, onBack:
     var showFilter by remember { mutableStateOf(false) }
     var adding by remember { mutableStateOf(false) }
     val growth by repo.growth().collectAsState(initial = emptyList())
+    var editGrowth by remember { mutableStateOf<com.berkeozkul.babylog.db.Growth?>(null) }
     val me = myAuthorName(repo)
     val all = ev + growthAsEvents(growth, day)
     val shown = all.filter { it.inFilter(filter, who, me) }
@@ -585,11 +586,18 @@ internal fun DayDetailPage(repo: Repository, baby: Baby, day: LocalDate, onBack:
             SummaryRow(summarize(ev))
             DayBar(ev)
             FlowHeader("Günün akışı · ${shown.size} kayıt", filter.size != HISTORY_FILTERS.size || who != EVERYONE) { showFilter = true }
-            FlowList(shown, showAuthor = all.any { it.author != null })
+            FlowList(shown, showAuthor = all.any { it.author != null }) { e ->
+                if (e.type == "GROWTH") editGrowth = growth.firstOrNull { it.id == -e.id }
+            }
             Spacer(Modifier.height(24.dp))
         }
     }
 
+    editGrowth?.let { r ->
+        GrowthEditSheet(r, birth, onDismiss = { editGrowth = null },
+            onSave = { d, h, w -> scope.launch { repo.updateGrowth(r.id, d, h, w); editGrowth = null } },
+            onDelete = { scope.launch { repo.deleteGrowth(r.id); editGrowth = null } })
+    }
     if (showFilter) HistoryFilterSheet(filter, who, all.mapNotNull { it.author }.distinct(), me, onDismiss = { showFilter = false }) { f, w -> filter = f; who = w; showFilter = false }
     if (adding) AddToDaySheet(day, onDismiss = { adding = false }) { type, time, detail ->
         com.berkeozkul.babylog.ui.EventClock.set(LocalDateTime(day, time))

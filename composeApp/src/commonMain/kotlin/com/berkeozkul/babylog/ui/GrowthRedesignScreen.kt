@@ -530,9 +530,9 @@ private fun GrowthTablePage(entries: List<Growth>, birth: LocalDate?, sex: Sex?,
 
 /** Ölçümü düzenle: tarih, kilo, boy; sil. */
 @Composable
-private fun GrowthEditSheet(row: Growth, birth: LocalDate?, onDismiss: () -> Unit, onSave: (String, Double?, Double?) -> Unit, onDelete: () -> Unit) {
+internal fun GrowthEditSheet(row: Growth, birth: LocalDate?, onDismiss: () -> Unit, onSave: (String, Double?, Double?) -> Unit, onDelete: () -> Unit) {
     fun num(d: Double?) = d?.let(::growthNumber) ?: ""
-    var date by remember(row.id) { mutableStateOf(runCatching { LocalDate.parse(row.date) }.getOrNull() ?: Repository.today()) }
+    var date by remember(row.id) { mutableStateOf(runCatching { LocalDate.parse(row.date.take(10)) }.getOrNull() ?: Repository.today()) }
     var weight by remember(row.id) { mutableStateOf(num(row.weightKg)) }
     var height by remember(row.id) { mutableStateOf(num(row.heightCm)) }
     var pick by remember { mutableStateOf(false) }
@@ -546,7 +546,7 @@ private fun GrowthEditSheet(row: Growth, birth: LocalDate?, onDismiss: () -> Uni
         FieldLabel("Boy (cm)")
         DecimalInput(height, { height = it }, "örn. 50,5")
         PrimaryAction("Kaydet", enabled = parse(weight) != null || parse(height) != null) {
-            onSave(date.toString(), parse(height), parse(weight))
+            onSave(date.toString() + row.date.drop(10), parse(height), parse(weight))
         }
         SecondaryAction(if (confirm) "Silmek için tekrar dokunun" else "Ölçümü sil", modifier = Modifier.padding(top = 8.dp)) {
             if (confirm) onDelete() else confirm = true
