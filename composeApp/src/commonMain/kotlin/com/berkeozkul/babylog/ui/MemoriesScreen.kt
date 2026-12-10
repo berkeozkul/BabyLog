@@ -146,10 +146,19 @@ fun MemoriesScreen(
                                     .clickable { deleting = m },
                             ) {
                                 m.photoPath?.let { AsyncImage(com.berkeozkul.babylog.photo.photoUri(it), m.title, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
-                                Text(
-                                    m.title, fontSize = 11.sp, color = Color(0xFF202522), maxLines = 1, overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.align(Alignment.BottomStart).padding(6.dp),
-                                )
+                                val hasPhoto = m.photoPath != null
+                                Box(
+                                    Modifier.align(Alignment.BottomStart).fillMaxWidth().then(
+                                        if (hasPhoto) Modifier.background(
+                                            androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color.Transparent, Color(0xB3000000)))
+                                        ) else Modifier,
+                                    ).padding(start = 8.dp, end = 8.dp, top = 18.dp, bottom = 6.dp),
+                                ) {
+                                    Text(
+                                        m.title, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, lineHeight = 15.sp,
+                                        color = if (hasPhoto) Color.White else Color(0xFF202522), maxLines = 2, overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
                             }
                         }
                         repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
