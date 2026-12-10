@@ -273,6 +273,14 @@ fun AssistantScreen(repo: Repository, baby: Baby, modifier: Modifier = Modifier,
                     }
                 }
                 if (loading) CircularProgressIndicator(color = c.action, modifier = Modifier.size(24.dp))
+                if (messages.isNotEmpty() && !loading) {
+                    Text(
+                        "+ Yeni sohbet", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = c.action,
+                        modifier = Modifier.align(Alignment.CenterHorizontally).clip(RoundedCornerShape(20.dp))
+                            .border(1.dp, c.border, RoundedCornerShape(20.dp)).clickable { newChat() }
+                            .padding(horizontal = 16.dp, vertical = 9.dp),
+                    )
+                }
             }
         }
     }
