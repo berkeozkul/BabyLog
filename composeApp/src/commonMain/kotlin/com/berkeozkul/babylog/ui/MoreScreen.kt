@@ -87,7 +87,6 @@ fun MoreScreen(
                 color = colors.text, modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 24.dp, bottom = 16.dp),
             )
         }
-        item { MoreStatusCard(colors, onFamilySync, onDataAndBackup) }
         item {
             MoreSection("AİLE", colors, listOf(
                 MoreItem(LineIcons.Baby, "Bebek profilleri", "", onBabyProfiles),

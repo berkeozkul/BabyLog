@@ -53,7 +53,7 @@ internal fun babyAgeText(birthDate: String): String {
     val birth = runCatching { LocalDate.parse(birthDate) }.getOrNull() ?: return ""
     val m = birth.monthsUntil(Repository.today()).coerceAtLeast(0)
     val d = birth.plus(DatePeriod(months = m)).daysUntil(Repository.today()).coerceAtLeast(0)
-    return "$m ay $d gün"
+    return when { m == 0 -> "$d gün"; d == 0 -> "$m ay"; else -> "$m ay $d gün" }
 }
 
 /**
