@@ -1,7 +1,7 @@
 package com.berkeozkul.babylog.ui
 
 import androidx.compose.ui.unit.IntOffset
-import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.semantics.selected
@@ -1259,7 +1259,7 @@ private fun DayRecordRow(event: Event, active: Boolean, onClick: () -> Unit) {
 
 
 
-/** Hızlı ekle: sürüklenebilir tek düğme. Dokun: menü açılır; basılı tut + sürükle: taşı, kenara yapışır. */
+/** Hızlı ekle: sürüklenebilir tek düğme. Dokun: menü açılır; sürükle: taşı, kenara yapışır. */
 @Composable
 private fun DayQuickFab(repo: Repository, types: List<String>, sleepingFor: Int?, onAction: (String) -> Unit) {
     val scope = rememberCoroutineScope()
@@ -1358,9 +1358,9 @@ private fun DayQuickFab(repo: Repository, types: List<String>, sleepingFor: Int?
         }
 
         if (hint && !open) {
-            Text("Basılı tut, istediğin yere taşı", fontSize = 13.sp, fontWeight = FontWeight.Medium, color = DayBackground,
-                modifier = Modifier.offset { IntOffset(if (right) (ax.value - with(density) { 220.dp.toPx() }).toInt() else (ax.value + fabPx + 8).toInt(), (ay.value + with(density) { 16.dp.toPx() }).toInt()) }
-                    .clip(RoundedCornerShape(8.dp)).background(DayInk).padding(horizontal = 10.dp, vertical = 6.dp))
+            Text("Sürükleyerek taşı", fontSize = 11.sp, fontWeight = FontWeight.Medium, color = DayBackground,
+                modifier = Modifier.offset { IntOffset(if (right) (ax.value - with(density) { 128.dp.toPx() }).toInt() else (ax.value + fabPx + 8).toInt(), (ay.value + with(density) { 20.dp.toPx() }).toInt()) }
+                    .clip(RoundedCornerShape(6.dp)).background(DayInk.copy(alpha = 0.85f)).padding(horizontal = 8.dp, vertical = 4.dp))
         }
 
         Box(
@@ -1373,14 +1373,14 @@ private fun DayQuickFab(repo: Repository, types: List<String>, sleepingFor: Int?
                 .background(DayTeal)
                 .semantics { contentDescription = if (open) "Hızlı ekle menüsünü kapat" else "Hızlı ekle" }
                 .pointerInput(Unit) {
-                    detectDragGesturesAfterLongPress(
-                        onDragStart = { dragging = true; open = false; hint = false },
+                    var px = 0f; var py = 0f
+                    detectDragGestures(
+                        onDragStart = { px = ax.value; py = ay.value; dragging = true; open = false; hint = false },
                         onDrag = { ch, d ->
                             ch.consume()
-                            scope.launch {
-                                ax.snapTo((ax.value + d.x).coerceIn(mPx, wPx - fabPx - mPx))
-                                ay.snapTo((ay.value + d.y).coerceIn(minY, maxY))
-                            }
+                            px = (px + d.x).coerceIn(mPx, wPx - fabPx - mPx)
+                            py = (py + d.y).coerceIn(minY, maxY)
+                            scope.launch { ax.snapTo(px); ay.snapTo(py) }
                         },
                         onDragEnd = {
                             right = ax.value + fabPx / 2 > wPx / 2
