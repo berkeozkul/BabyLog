@@ -1,0 +1,2 @@
+ALTER TABLE growth ADD COLUMN headCm REAL;
+ALTER TABLE growth ADD COLUMN place TEXT;

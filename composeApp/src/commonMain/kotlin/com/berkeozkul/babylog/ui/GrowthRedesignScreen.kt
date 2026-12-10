@@ -1,31 +1,42 @@
 package com.berkeozkul.babylog.ui
 
-import androidx.compose.runtime.ReadOnlyComposable
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Text
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -35,14 +46,29 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.berkeozkul.babylog.data.Repository
@@ -54,10 +80,14 @@ import com.berkeozkul.babylog.model.whoBand
 import com.berkeozkul.babylog.model.whoMedian
 import com.berkeozkul.babylog.model.whoPercentile
 import kotlinx.coroutines.launch
+import kotlinx.datetime.DatePeriod
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.daysUntil
-import kotlin.math.max
-import kotlin.math.min
+import kotlinx.datetime.plus
+import kotlin.math.abs
+import kotlin.math.ceil
+import kotlin.math.floor
+import kotlin.math.roundToInt
 
 private val GrowthBg: Color
     @Composable @ReadOnlyComposable get() = LocalBebekColors.current.background
@@ -72,105 +102,721 @@ private val GrowthInk: Color
 private val GrowthMuted: Color
     @Composable @ReadOnlyComposable get() = LocalBebekColors.current.textMuted
 private val GrowthTeal: Color
-    @Composable @ReadOnlyComposable get() = LocalBebekColors.current.action
+    @Composable @ReadOnlyComposable get() = MaterialTheme.colorScheme.primary
 private val GrowthBandOuter: Color
     @Composable @ReadOnlyComposable get() = LocalBebekColors.current.chartBandOuter
-private val GrowthBandInner: Color
-    @Composable @ReadOnlyComposable get() = LocalBebekColors.current.chartBandInner
-private val GrowthMedian: Color
-    @Composable @ReadOnlyComposable get() = LocalBebekColors.current.chartMedian
 private val GrowthWarning: Color
     @Composable @ReadOnlyComposable get() = LocalBebekColors.current.warning
 
-private enum class GrowthTab(val label: String) { WEIGHT("Kilo"), HEIGHT("Boy"), HEAD("Baş çevresi") }
+private enum class GrowthTab(val label: String, val metric: GrowthMetric, val unit: String, val noun: String, val more: String) {
+    WEIGHT("Kilo", GrowthMetric.WEIGHT, "kg", "kilo", "ağır"),
+    HEIGHT("Boy", GrowthMetric.HEIGHT, "cm", "boy", "uzun"),
+    HEAD("Baş çevresi", GrowthMetric.HEAD, "cm", "baş çevresi", "büyük"),
+}
+
+private fun Growth.valueOf(tab: GrowthTab): Double? = when (tab) {
+    GrowthTab.WEIGHT -> weightKg
+    GrowthTab.HEIGHT -> heightCm
+    GrowthTab.HEAD -> headCm
+}
+
+/** Bir ölçü için tek nokta: ölçüm satırı, yaş (ay), değer ve persentil. */
+private class GPoint(val row: Growth, val date: LocalDate, val days: Int, val months: Float, val value: Double, val pct: Int?)
+
+private fun growthDate(row: Growth): LocalDate? = runCatching { LocalDate.parse(row.date.take(10)) }.getOrNull()
+
+private fun pointsFor(entries: List<Growth>, tab: GrowthTab, birth: LocalDate?, sex: Sex?): List<GPoint> =
+    entries.mapNotNull { row ->
+        val v = row.valueOf(tab) ?: return@mapNotNull null
+        val d = growthDate(row) ?: return@mapNotNull null
+        val days = birth?.daysUntil(d)?.coerceAtLeast(0) ?: return@mapNotNull null
+        val m = days / 30.44f
+        GPoint(row, d, days, m, v, sex?.let { whoPercentile(tab.metric, it, m, v.toFloat()) })
+    }.sortedBy { it.date }
+
+private fun fmtValue(v: Double, tab: GrowthTab): String {
+    val scale = if (tab == GrowthTab.WEIGHT) 100 else 10
+    val n = (v * scale).roundToInt()
+    val whole = n / scale
+    val frac = (abs(n) % scale).toString().padStart(if (scale == 100) 2 else 1, '0')
+    return "$whole,$frac"
+}
+
+private fun fmtUnit(v: Double, tab: GrowthTab) = "${fmtValue(v, tab)} ${tab.unit}"
+
+private fun fmtDelta(d: Double, tab: GrowthTab): String {
+    val sign = if (d >= 0) "+" else "−"
+    val a = abs(d)
+    return if (tab == GrowthTab.WEIGHT && a < 1.0) "$sign${(a * 1000).roundToInt()} g" else "$sign${fmtUnit(a, tab)}"
+}
+
+internal fun growthNumber(value: Double): String =
+    if (value == value.toLong().toDouble()) value.toLong().toString() else value.toString().replace('.', ',')
+
+private fun ageText(days: Int): String = when {
+    days == 0 -> "Doğum"
+    days < 30 -> "$days gün"
+    days % 30 == 0 -> "${days / 30} ay"
+    else -> "${days / 30} ay ${days % 30} gün"
+}
+
+private fun sinceText(d: LocalDate): String = when (val n = d.daysUntil(Repository.today())) {
+    0 -> "bugün"
+    1 -> "dün"
+    else -> "$n gün önce"
+}
+
+/** Türkiye'de olağan çocuk sağlığı kontrolleri (ay). */
+private val CHECKUP_MONTHS = listOf(1, 2, 4, 6, 9, 12, 15, 18, 24)
+
+/** Persentil eğri çizgileri; iki çizgi aşağı inmek dikkat ister. */
+private val MAJOR_LINES = listOf(3, 15, 50, 85, 97)
 
 @Composable
 fun GrowthRedesignScreen(repo: Repository, baby: Baby, modifier: Modifier = Modifier) {
     val scope = rememberCoroutineScope()
     val entries by repo.growth().collectAsState(initial = emptyList())
     val sizes by repo.eventsOfType("SIZE", 60).collectAsState(initial = emptyList())
-    var selected by remember { mutableStateOf(GrowthTab.WEIGHT) }
-    var showSheet by remember { mutableStateOf(false) }
+    var tab by remember { mutableStateOf(GrowthTab.WEIGHT) }
+    var adding by remember { mutableStateOf(false) }
+    var sizesSheet by remember { mutableStateOf(false) }
     var editRow by remember { mutableStateOf<Growth?>(null) }
-    var tableOpen by remember { mutableStateOf(false) }
+    var detail by remember { mutableStateOf(false) }
+    var questionAdded by remember { mutableStateOf(false) }
     val birth = remember(baby.birthDate) { runCatching { LocalDate.parse(baby.birthDate) }.getOrNull() }
-    val sex = when (baby.gender) { "BOY" -> Sex.BOY; "GIRL" -> Sex.GIRL; else -> null }
-    if (tableOpen) {
-        GrowthTablePage(entries, birth, sex, onBack = { tableOpen = false }, onEdit = { editRow = it }, modifier = modifier)
-        editRow?.let { r -> GrowthEditSheet(r, birth, onDismiss = { editRow = null },
-            onSave = { d, h, w -> scope.launch { repo.updateGrowth(r.id, d, h, w); editRow = null } },
-            onDelete = { scope.launch { repo.deleteGrowth(r.id); editRow = null } }) }
-        return
-    }
-    fun ageMonths(date: String): Float? {
-        val measured = runCatching { LocalDate.parse(date) }.getOrNull() ?: return null
-        return birth?.daysUntil(measured)?.div(30.44f)
-    }
-    val metric = if (selected == GrowthTab.HEIGHT) GrowthMetric.HEIGHT else GrowthMetric.WEIGHT
-    val points = entries.mapNotNull { row ->
-        val age = ageMonths(row.date) ?: return@mapNotNull null
-        val value = if (selected == GrowthTab.HEIGHT) row.heightCm else row.weightKg
-        value?.let { age to it.toFloat() }
-    }
-    val latest = entries.lastOrNull()
+    val sex = when (baby.gender) { "BOY", "M" -> Sex.BOY; "GIRL", "F" -> Sex.GIRL; else -> null }
+    val points = pointsFor(entries, tab, birth, sex)
+    val latestDate = entries.mapNotNull(::growthDate).maxOrNull()
 
-    LazyColumn(
-        modifier.fillMaxSize().background(GrowthBg),
-        contentPadding = PaddingValues(bottom = 28.dp),
-    ) {
+    if (detail && points.size >= 2) {
+        GrowthCurvePage(baby, tab, points, sex, birth, onBack = { detail = false }, onAdd = { adding = true }, onEdit = { editRow = it }, modifier = modifier)
+    } else LazyColumn(modifier.fillMaxSize().background(GrowthBg), contentPadding = PaddingValues(bottom = 28.dp)) {
         item {
-            TabTopBar(repo, baby, "Büyüme", meta = latest?.let { l ->
-                runCatching { LocalDate.parse(l.date) }.getOrNull()?.let { d -> { TopBarMeta("Son ölçüm ${trShortDate(d)}") } }
-            })
-        }
-        if (entries.isNotEmpty()) item {
-            Row(
-                Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp).fillMaxWidth().height(44.dp).clip(RoundedCornerShape(10.dp))
-                    .background(LocalBebekColors.current.surface).border(1.dp, LocalBebekColors.current.border, RoundedCornerShape(10.dp))
-                    .clickable { showSheet = true },
-                horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(BtIcons.Ekle, null, tint = GrowthInk, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(6.dp))
-                Text("Ölçüm ekle", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = GrowthInk)
-            }
+            TabTopBar(
+                repo, baby, "Büyüme",
+                meta = latestDate?.let { d -> { TopBarMeta("Son ölçüm ${sinceText(d)}") } },
+                extra = listOf(TopBarAction(BtIcons.Ekle, "Ölçüm ekle") { adding = true }),
+            )
         }
         if (entries.isEmpty()) {
-            item { GrowthNoData(onAdd = { showSheet = true }) }
-        } else {
-            item { GrowthLatest(latest, sex, birth) }
-            item { GrowthTabs(selected) { selected = it } }
-            item {
-                when {
-                    selected == GrowthTab.HEAD -> GrowthMetricEmpty("Baş çevresi kaydı", "Baş çevresi desteği sonraki veri modeli güncellemesinde eklenecek.")
-                    points.size < 4 -> GrowthMetricEmpty("${points.size} ölçüm var", "Eğilim grafiği 4 ölçümden sonra gösterilir; daha az noktayla çizgi yanıltıcı olabilir.")
-                    else -> GrowthPercentileChart(points, metric, sex, baby.name)
-                }
-            }
-            if (selected != GrowthTab.HEAD && points.size >= 4) {
-                item { GrowthTrend(points, selected) }
-            }
-            item { GrowthMeasurements(entries, birth, onTable = { tableOpen = true }, onEdit = { editRow = it }) }
-            item {
-                GrowthSizes(
-                    clothes = latestSize(sizes.mapNotNull { it.detail }, "Kıyafet"),
-                    diaper = latestSize(sizes.mapNotNull { it.detail }, "Bez"),
-                    shoe = latestSize(sizes.mapNotNull { it.detail }, "Ayakkabı"),
-                    onEdit = { showSheet = true },
-                )
-            }
+            item { GrowthNoData(onAdd = { adding = true }) }
+            return@LazyColumn
+        }
+        item { GrowthSegments(tab) { tab = it } }
+        val drop = percentileDrop(points)
+        if (drop != null) item {
+            DropWarning(tab, drop, questionAdded,
+                onQuestion = {
+                    scope.launch {
+                        repo.addDoctorItem("QUESTION", "${baby.name}'in ${tab.noun} eğrisi P${drop.first}'den P${drop.second}'in altına indi. Takip gerekir mi?", Repository.today().toString())
+                        questionAdded = true
+                    }
+                },
+                onFix = { editRow = points.last().row },
+            )
+        }
+        when {
+            points.isEmpty() -> item { MetricEmpty(tab) { adding = true } }
+            points.size == 1 -> item { SingleCard(tab, points.first(), sex) }
+            else -> item { SummaryCard(baby, tab, points, sex) { detail = true } }
+        }
+        if (drop == null || points.size < 2) item { NextMeasureCard(birth) { adding = true } }
+        if (points.size >= 2) {
+            item { ThreeMeasures(entries, birth, sex) { tab = it } }
+            item { HistoryTable(tab, points) { editRow = it } }
+        }
+        item {
+            GrowthSizes(
+                clothes = latestSize(sizes.mapNotNull { it.detail }, "Kıyafet"),
+                diaper = latestSize(sizes.mapNotNull { it.detail }, "Bez"),
+                shoe = latestSize(sizes.mapNotNull { it.detail }, "Ayakkabı"),
+                onEdit = { sizesSheet = true },
+            )
         }
     }
 
+    if (adding) GrowthFormSheet(null, entries, birth, sex, onDismiss = { adding = false },
+        onSave = { d, h, w, hc, pl -> scope.launch { repo.addGrowth(h, w, LocalDate.parse(d.take(10)), hc, pl); adding = false } })
     editRow?.let { r -> GrowthEditSheet(r, birth, onDismiss = { editRow = null },
-        onSave = { d, h, w -> scope.launch { repo.updateGrowth(r.id, d, h, w); editRow = null } },
+        onSave = { d, h, w, hc, pl -> scope.launch { repo.updateGrowth(r.id, d, h, w, hc, pl); editRow = null } },
         onDelete = { scope.launch { repo.deleteGrowth(r.id); editRow = null } }) }
-    if (showSheet) {
-        GrowthBottomSheet(
-            onDismiss = { showSheet = false },
-            onSave = { height, weight, d -> scope.launch { repo.addGrowth(height, weight, d); showSheet = false } },
-            onSaveDetails = { detail -> scope.launch { repo.addEvent("SIZE", detail) } },
+    if (sizesSheet) GrowthBottomSheet(
+        onDismiss = { sizesSheet = false },
+        onSave = { height, weight, d -> scope.launch { repo.addGrowth(height, weight, d); sizesSheet = false } },
+        onSaveDetails = { detail -> scope.launch { repo.addEvent("SIZE", detail) } },
+    )
+}
+
+/** Son iki ölçüm arasında iki ya da daha çok persentil çizgisi aşağı inildiyse (üstteki çizgi, alttaki çizgi). */
+private fun percentileDrop(points: List<GPoint>): Pair<Int, Int>? {
+    if (points.size < 2) return null
+    val prev = points[points.lastIndex - 1].pct ?: return null
+    val now = points.last().pct ?: return null
+    val crossed = MAJOR_LINES.filter { it in (now + 1)..prev }
+    if (crossed.size < 2) return null
+    return crossed.max() to crossed.min()
+}
+
+@Composable
+private fun GrowthSegments(selected: GrowthTab, onSelect: (GrowthTab) -> Unit) {
+    Row(Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp).fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(GrowthSegment).padding(4.dp)) {
+        GrowthTab.entries.forEach { t ->
+            val sel = selected == t
+            Box(
+                Modifier.weight(1f).height(40.dp)
+                    .then(if (sel) Modifier.shadow(1.dp, RoundedCornerShape(9.dp)).background(GrowthSurface, RoundedCornerShape(9.dp)) else Modifier)
+                    .clip(RoundedCornerShape(9.dp)).clickable { onSelect(t) },
+                contentAlignment = Alignment.Center,
+            ) { Text(t.label, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = if (sel) GrowthInk else GrowthMuted) }
+        }
+    }
+}
+
+@Composable
+private fun CardBox(modifier: Modifier = Modifier, content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
+    Column(
+        modifier.padding(start = 20.dp, end = 20.dp, top = 14.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp))
+            .background(GrowthSurface).border(1.dp, GrowthOutline, RoundedCornerShape(14.dp)).padding(16.dp),
+        content = content,
+    )
+}
+
+private fun relativeLabel(pct: Int) = when {
+    pct < 15 -> "Altta"
+    pct > 85 -> "Üstte"
+    else -> "Ortada"
+}
+
+@Composable
+private fun SummaryCard(baby: Baby, tab: GrowthTab, points: List<GPoint>, sex: Sex?, onChart: () -> Unit) {
+    val last = points.last()
+    val prev = points[points.lastIndex - 1]
+    CardBox {
+        Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Stat("Son ölçüm", fmtUnit(last.value, tab), "${trShortDate(last.date)} · ${ageText(last.days)}", Modifier.weight(1f))
+            Box(Modifier.width(1.dp).fillMaxHeight().background(GrowthOutline))
+            Stat(
+                "Yaşıtlarına göre", last.pct?.let(::relativeLabel) ?: "—",
+                last.pct?.let { if (it in 3..97) "Olağan aralıkta" else "Aralığın dışında" } ?: "Cinsiyet gerekli",
+                Modifier.weight(1f),
+            )
+            Box(Modifier.width(1.dp).fillMaxHeight().background(GrowthOutline))
+            val gap = prev.date.daysUntil(last.date).coerceAtLeast(1)
+            val delta = last.value - prev.value
+            val rate = if (tab == GrowthTab.WEIGHT) " · ~${(delta * 1000 / gap).roundToInt()} g/gün" else ""
+            Stat("Son ölçümden beri", fmtDelta(delta, tab), "$gap günde$rate", Modifier.weight(1f))
+        }
+        last.pct?.let { pct -> PercentileStrip(tab, pct, sex) }
+        Text("Aylara göre ${tab.noun}", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = GrowthInk, modifier = Modifier.padding(top = 14.dp))
+        Box(Modifier.padding(top = 6.dp).clickable(onClick = onChart)) {
+            GrowthCurve(tab, points, sex, xMaxMonths = ceil(points.last().months + 0.5f).coerceAtLeast(2f), labelPoints = true)
+        }
+        ChartLegend(baby.name)
+        Text(
+            "Noktalar yeşil alanın içinde kaldıkça büyüme olağan. Önemli olan tek ölçüm değil, çizginin alanla aynı yönde ilerlemesi. Kaynak: DSÖ (WHO) standartları.",
+            fontSize = 13.sp, lineHeight = 19.sp, color = GrowthMuted, modifier = Modifier.padding(top = 10.dp),
         )
+    }
+}
+
+@Composable
+private fun Stat(label: String, value: String, sub: String, modifier: Modifier) {
+    Column(modifier) {
+        Text(label, fontSize = 12.sp, color = GrowthMuted, maxLines = 1)
+        Text(value, fontSize = 22.sp, fontWeight = FontWeight.SemiBold, color = GrowthInk, maxLines = 1)
+        Text(sub, fontSize = 12.sp, color = GrowthMuted, maxLines = 2, lineHeight = 16.sp)
+    }
+}
+
+@Composable
+private fun PercentileStrip(tab: GrowthTab, pct: Int, sex: Sex?) {
+    val container = MaterialTheme.colorScheme.primaryContainer
+    val outline = GrowthOutline
+    val ink = GrowthInk
+    val surface = GrowthSurface
+    Column(Modifier.padding(top = 16.dp).fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(GrowthSegment).padding(14.dp)) {
+        val who = if (sex == Sex.GIRL) "kız" else "erkek"
+        Text(
+            buildAnnotatedString {
+                append("Aynı yaştaki 100 $who bebekten ")
+                withStyle(SpanStyle(color = MaterialTheme.colorScheme.primary)) { append("yaklaşık $pct'${pctSuffix(pct)} ${tab.more}") }
+                append(".")
+            },
+            fontSize = 15.sp, fontWeight = FontWeight.SemiBold, lineHeight = 21.sp, color = GrowthInk,
+        )
+        Canvas(Modifier.padding(top = 12.dp).fillMaxWidth().height(28.dp)) {
+            val h = 8.dp.toPx(); val top = 10.dp.toPx(); val w = size.width
+            val r = androidx.compose.ui.geometry.CornerRadius(4.dp.toPx())
+            drawRoundRect(outline, Offset(0f, top), androidx.compose.ui.geometry.Size(w, h), r)
+            drawRect(container, Offset(w * .03f, top), androidx.compose.ui.geometry.Size(w * .94f, h))
+            val cx = w * pct / 100f
+            drawCircle(surface, 9.dp.toPx(), Offset(cx, top + h / 2))
+            drawCircle(ink, 7.5.dp.toPx(), Offset(cx, top + h / 2), style = Stroke(3.dp.toPx()))
+        }
+        Row(Modifier.fillMaxWidth()) {
+            Text(if (tab == GrowthTab.WEIGHT) "Daha hafif" else "Daha küçük", fontSize = 12.sp, color = GrowthMuted, modifier = Modifier.weight(1f))
+            Text("Olağan aralık", fontSize = 12.sp, color = GrowthMuted)
+            Text(if (tab == GrowthTab.WEIGHT) "Daha ağır" else "Daha büyük", fontSize = 12.sp, color = GrowthMuted, textAlign = TextAlign.End, modifier = Modifier.weight(1f))
+        }
+    }
+}
+
+/** "52'sinden", "40'ından", "3'ünden" — ayrılma hâli + iyelik. */
+private fun pctSuffix(n: Int): String {
+    val ones = mapOf(0 to "ından", 1 to "inden", 2 to "sinden", 3 to "ünden", 4 to "ünden", 5 to "inden", 6 to "sından", 7 to "sinden", 8 to "inden", 9 to "undan")
+    val tens = mapOf(1 to "undan", 2 to "sinden", 3 to "undan", 4 to "ından", 5 to "sinden", 6 to "ından", 7 to "inden", 8 to "inden", 9 to "ından")
+    return if (n % 10 != 0) ones.getValue(n % 10) else tens[n / 10] ?: "ünden"
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ChartLegend(name: String) {
+    val ink = GrowthInk
+    val teal = GrowthTeal
+    FlowRow(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        LegendItem("$name'${nameSuffix(name)} ölçümleri") { Box(Modifier.size(8.dp).border(2.dp, ink, CircleShape)) }
+        LegendItem("Yaşıtlarının olağan aralığı") { Box(Modifier.size(width = 14.dp, height = 10.dp).clip(RoundedCornerShape(3.dp)).background(MaterialTheme.colorScheme.primaryContainer)) }
+        LegendItem("Ortalama") {
+            Canvas(Modifier.size(width = 14.dp, height = 10.dp)) {
+                drawLine(teal, Offset(0f, size.height / 2), Offset(size.width, size.height / 2), 1.5.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 2.dp.toPx())))
+            }
+        }
+    }
+}
+
+/** "Bertuğ'un", "Defne'nin", "Ali'nin": iyelik eki. */
+private fun nameSuffix(name: String): String {
+    val vowels = "aıoueiöü"
+    val last = name.lowercase().lastOrNull { it in vowels } ?: 'e'
+    val endsVowel = name.lowercase().lastOrNull()?.let { it in vowels } == true
+    val v = when (last) { 'a', 'ı' -> "ı"; 'e', 'i' -> "i"; 'o', 'u' -> "u"; else -> "ü" }
+    return if (endsVowel) "n$v" + "n" else "$v" + "n"
+}
+
+@Composable
+private fun LegendItem(text: String, mark: @Composable () -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        mark()
+        Text(text, fontSize = 12.sp, color = GrowthMuted)
+    }
+}
+
+/**
+ * Doğru ölçekli büyüme eğrisi: y ekseni değer, x ekseni ay; yeşil alan yaşıtların olağan aralığı (P3–P97),
+ * kesikli çizgi ortalama (P50). Dokunulan nokta (selected) vurgulanır.
+ */
+@Composable
+private fun GrowthCurve(
+    tab: GrowthTab,
+    points: List<GPoint>,
+    sex: Sex?,
+    xMaxMonths: Float,
+    labelPoints: Boolean,
+    selected: GPoint? = null,
+    onSelect: ((GPoint) -> Unit)? = null,
+) {
+    val measurer = rememberTextMeasurer()
+    val band = MaterialTheme.colorScheme.primaryContainer
+    val onBand = MaterialTheme.colorScheme.onPrimaryContainer
+    val teal = GrowthTeal
+    val ink = GrowthInk
+    val muted = GrowthMuted
+    val outline = GrowthOutline
+    val surface = GrowthSurface
+    val visible = points.filter { it.months <= xMaxMonths + 0.01f }
+    // y ölçeği: veriler ve aralık birlikte
+    var lo = visible.minOfOrNull { it.value.toFloat() } ?: 0f
+    var hi = visible.maxOfOrNull { it.value.toFloat() } ?: 1f
+    if (sex != null) {
+        var a = 0f
+        while (a <= xMaxMonths) { val (l, h) = whoBand(tab.metric, sex, a); lo = minOf(lo, l); hi = maxOf(hi, h); a += .25f }
+    }
+    val step = listOf(0.5f, 1f, 2f, 5f, 10f).first { (hi - lo) / it <= 4f }
+    val yMin = floor(lo / step) * step
+    val yMax = ceil(hi / step) * step
+    val monthStep = when { xMaxMonths <= 6f -> 1; xMaxMonths <= 12f -> 2; else -> 4 }
+    val desc = "${tab.label} eğrisi; son değer ${fmtUnit(points.last().value, tab)}"
+    Canvas(
+        Modifier.fillMaxWidth().height(210.dp).semantics { contentDescription = desc }.then(
+            if (onSelect != null) Modifier.pointerInput(visible, xMaxMonths) {
+                detectTapGestures { pos ->
+                    val left = 34.dp.toPx(); val right = size.width - 30.dp.toPx()
+                    val nearest = visible.minByOrNull { abs(left + it.months / xMaxMonths * (right - left) - pos.x) }
+                    if (nearest != null) onSelect(nearest)
+                }
+            } else Modifier
+        ),
+    ) {
+        val left = 34.dp.toPx(); val right = size.width - 30.dp.toPx()
+        val top = 10.dp.toPx(); val bottom = size.height - 30.dp.toPx()
+        fun x(m: Float) = left + m / xMaxMonths * (right - left)
+        fun y(v: Float) = bottom - (v - yMin) / (yMax - yMin) * (bottom - top)
+        val small = TextStyle(fontSize = 11.sp, color = muted)
+        // yatay çizgiler + değer etiketleri
+        var v = yMin
+        while (v <= yMax + 0.001f) {
+            drawLine(outline, Offset(left, y(v)), Offset(right, y(v)), 1.dp.toPx())
+            val label = if (step < 1f) growthNumber(v.toDouble()) else v.roundToInt().toString()
+            val t = measurer.measure(label, small)
+            drawText(t, topLeft = Offset(left - 6.dp.toPx() - t.size.width, y(v) - t.size.height / 2))
+            v += step
+        }
+        // ay etiketleri
+        var m = 0
+        while (m <= xMaxMonths) {
+            val t = measurer.measure(if (m == 0) "Doğum" else "$m ay", small)
+            drawText(t, topLeft = Offset(x(m.toFloat()) - t.size.width / 2, size.height - t.size.height))
+            m += monthStep
+        }
+        if (sex != null) {
+            val area = Path()
+            var a = 0f
+            area.moveTo(x(0f), y(whoBand(tab.metric, sex, 0f).second))
+            while (a <= xMaxMonths) { area.lineTo(x(a), y(whoBand(tab.metric, sex, a).second)); a += .25f }
+            a = xMaxMonths
+            while (a >= 0f) { area.lineTo(x(a), y(whoBand(tab.metric, sex, a).first)); a -= .25f }
+            area.close()
+            drawPath(area, band)
+            val med = Path()
+            a = 0f
+            med.moveTo(x(0f), y(whoMedian(tab.metric, sex, 0f)))
+            while (a <= xMaxMonths) { med.lineTo(x(a), y(whoMedian(tab.metric, sex, a))); a += .25f }
+            drawPath(med, teal.copy(alpha = .7f), style = Stroke(1.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 3.dp.toPx()))))
+            val ort = measurer.measure("Ort.", TextStyle(fontSize = 10.sp, color = teal))
+            drawText(ort, topLeft = Offset(right + 4.dp.toPx(), y(whoMedian(tab.metric, sex, xMaxMonths)) - ort.size.height / 2))
+            val lm = xMaxMonths * .25f
+            val lbl = measurer.measure("Olağan aralık", TextStyle(fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = onBand))
+            val (bl, bh) = whoBand(tab.metric, sex, lm)
+            val mid = y(whoMedian(tab.metric, sex, lm) + (bh - whoMedian(tab.metric, sex, lm)) * .55f)
+            if (bh - bl > 0f) drawText(lbl, topLeft = Offset(x(lm), mid - lbl.size.height / 2))
+        }
+        if (visible.isNotEmpty()) {
+            val line = Path()
+            visible.forEachIndexed { i, p -> if (i == 0) line.moveTo(x(p.months), y(p.value.toFloat())) else line.lineTo(x(p.months), y(p.value.toFloat())) }
+            drawPath(line, ink, style = Stroke(2.dp.toPx(), join = StrokeJoin.Round))
+            val lastP = visible.last()
+            visible.forEach { p ->
+                val big = p === lastP || p === selected
+                val c = Offset(x(p.months), y(p.value.toFloat()))
+                if (p === selected) drawLine(ink, Offset(c.x, top), Offset(c.x, bottom), 1.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 3.dp.toPx())))
+                drawCircle(surface, if (big) 5.dp.toPx() else 3.5.dp.toPx(), c)
+                drawCircle(ink, if (big) 5.dp.toPx() else 3.5.dp.toPx(), c, style = Stroke(2.dp.toPx()))
+            }
+            if (labelPoints) {
+                val shown = if (visible.size <= 4) visible.drop(1) else visible.takeLast(3)
+                shown.forEach { p ->
+                    val t = measurer.measure(growthNumber(((p.value * 10).roundToInt() / 10.0)), TextStyle(fontSize = 10.sp, fontWeight = FontWeight.SemiBold, color = ink))
+                    drawText(t, topLeft = Offset(x(p.months) - t.size.width / 2, y(p.value.toFloat()) + 8.dp.toPx()))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SingleCard(tab: GrowthTab, p: GPoint, sex: Sex?) {
+    CardBox {
+        val title = if (p.days > 0) "İlk ölçüm" else when (tab) { GrowthTab.WEIGHT -> "Doğum kilosu"; GrowthTab.HEIGHT -> "Doğum boyu"; GrowthTab.HEAD -> "Doğumda baş çevresi" }
+        Text(title,
+            fontSize = 12.sp, color = GrowthMuted)
+        Text(
+            buildAnnotatedString {
+                append(fmtUnit(p.value, tab))
+                p.pct?.let { withStyle(SpanStyle(fontSize = 13.sp, fontWeight = FontWeight.Medium, color = GrowthMuted)) { append(" · P$it") } }
+            },
+            fontSize = 22.sp, fontWeight = FontWeight.SemiBold, color = GrowthInk,
+        )
+        Box(Modifier.padding(top = 12.dp)) { GrowthCurve(tab, listOf(p), sex, xMaxMonths = 4f, labelPoints = false) }
+        Text(
+            buildAnnotatedString {
+                append("Eğrinin çizilmesi için ")
+                withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append("en az iki ölçüm") }
+                append(" gerekiyor. İlk kontrolden sonra ölçüm ekleyin.")
+            },
+            fontSize = 14.sp, lineHeight = 20.sp, color = GrowthInk, modifier = Modifier.padding(top = 8.dp),
+        )
+    }
+}
+
+@Composable
+private fun MetricEmpty(tab: GrowthTab, onAdd: () -> Unit) {
+    CardBox {
+        Text("Henüz ${tab.noun} ölçümü yok", fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = GrowthInk)
+        Text("Kontrolde ölçülen ${tab.noun} değerini eklediğinizde yaşıtlarıyla karşılaştırırız.", fontSize = 14.sp, lineHeight = 20.sp, color = GrowthMuted, modifier = Modifier.padding(top = 4.dp))
+        Text("Ölçüm ekle", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = GrowthTeal, modifier = Modifier.padding(top = 6.dp).clickable(onClick = onAdd).padding(vertical = 10.dp))
+    }
+}
+
+@Composable
+private fun NextMeasureCard(birth: LocalDate?, onAdd: () -> Unit) {
+    val today = Repository.today()
+    val next = birth?.let { b -> CHECKUP_MONTHS.firstOrNull { b.plus(DatePeriod(months = it)) >= today } }
+    val title = next?.let { "Sıradaki ölçüm: $it. ay kontrolü" } ?: "Sıradaki ölçüm: doktor kontrolü"
+    val cs = MaterialTheme.colorScheme
+    Row(
+        Modifier.padding(start = 20.dp, end = 20.dp, top = 14.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(cs.primaryContainer)
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Box(Modifier.size(40.dp).clip(CircleShape).background(GrowthSurface), contentAlignment = Alignment.Center) {
+            Icon(BtIcons.Takvim, null, tint = cs.primary, modifier = Modifier.size(20.dp))
+        }
+        Column(Modifier.weight(1f)) {
+            Text(title, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = cs.onPrimaryContainer)
+            Text("Kilo, boy ve baş çevresi birlikte", fontSize = 14.sp, color = cs.onPrimaryContainer.copy(alpha = .85f))
+        }
+        Box(
+            Modifier.height(44.dp).clip(RoundedCornerShape(12.dp)).background(cs.primary).clickable(onClick = onAdd).padding(horizontal = 14.dp),
+            contentAlignment = Alignment.Center,
+        ) { Text("Ekle", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = cs.onPrimary) }
+    }
+}
+
+@Composable
+private fun DropWarning(tab: GrowthTab, drop: Pair<Int, Int>, added: Boolean, onQuestion: () -> Unit, onFix: () -> Unit) {
+    val warn = GrowthWarning
+    Column(
+        Modifier.padding(start = 20.dp, end = 20.dp, top = 14.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(GrowthSurface)
+            .border(1.5.dp, warn, RoundedCornerShape(14.dp)).padding(horizontal = 16.dp, vertical = 14.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Icon(BtIcons.Uyari, null, tint = warn, modifier = Modifier.size(20.dp))
+            Text("Eğri iki çizgi aşağı indi", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = GrowthInk)
+        }
+        Text(
+            "${tab.label} son iki ölçümde P${drop.first}'${pctAblative(drop.first)} P${drop.second}'${pctGenitive(drop.second)} altına geçti. Tek ölçüm yanıltıcı olabilir; tartı farkı da sebep olabilir. Bir sonraki kontrolde doktorunuza gösterin.",
+            fontSize = 14.sp, lineHeight = 20.sp, color = GrowthInk, modifier = Modifier.padding(top = 8.dp),
+        )
+        Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            val cs = MaterialTheme.colorScheme
+            Box(
+                Modifier.heightIn(min = 44.dp).clip(RoundedCornerShape(10.dp)).background(if (added) cs.primaryContainer else cs.primary)
+                    .clickable(enabled = !added, onClick = onQuestion).padding(horizontal = 16.dp),
+                contentAlignment = Alignment.Center,
+            ) { Text(if (added) "Soru eklendi" else "Doktor sorusu ekle", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = if (added) cs.onPrimaryContainer else cs.onPrimary) }
+            Box(
+                Modifier.heightIn(min = 44.dp).clip(RoundedCornerShape(10.dp)).background(GrowthSurface).border(1.dp, GrowthOutline, RoundedCornerShape(10.dp))
+                    .clickable(onClick = onFix).padding(horizontal = 16.dp),
+                contentAlignment = Alignment.Center,
+            ) { Text("Ölçümü düzelt", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = GrowthInk) }
+        }
+    }
+}
+
+private fun pctAblative(n: Int) = when (n) { 3 -> "ten"; 15 -> "ten"; 50 -> "den"; 85 -> "ten"; 97 -> "den"; else -> "den" }
+private fun pctGenitive(n: Int) = when (n) { 3 -> "ün"; 15 -> "in"; 50 -> "nin"; 85 -> "in"; 97 -> "nin"; else -> "in" }
+
+@Composable
+private fun ThreeMeasures(entries: List<Growth>, birth: LocalDate?, sex: Sex?, onOpen: (GrowthTab) -> Unit) {
+    Column {
+        Text("Üç ölçü bir arada", fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = GrowthInk, modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 8.dp))
+        GrowthTab.entries.forEach { t ->
+            val last = pointsFor(entries, t, birth, sex).lastOrNull()
+            Row(
+                Modifier.fillMaxWidth().topRule().clickable { onOpen(t) }.padding(horizontal = 20.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Box(Modifier.size(36.dp).clip(RoundedCornerShape(10.dp)).background(GrowthSegment), contentAlignment = Alignment.Center) {
+                    Icon(when (t) { GrowthTab.WEIGHT -> BtIcons.Kilo; GrowthTab.HEIGHT -> BebekIcons.line(BebekIcons.Growth); GrowthTab.HEAD -> BebekIcons.line(BebekIcons.Baby) }, null, tint = GrowthInk, modifier = Modifier.size(18.dp))
+                }
+                Text(t.label, fontSize = 15.sp, fontWeight = FontWeight.Medium, color = GrowthInk, modifier = Modifier.weight(1f))
+                Text(last?.let { fmtUnit(it.value, t) } ?: "—", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = GrowthInk)
+                Text(last?.pct?.let { "P$it" } ?: "", fontSize = 13.sp, color = GrowthMuted, textAlign = TextAlign.End, modifier = Modifier.width(48.dp))
+                Icon(LineIcons.ChevronRight, null, tint = GrowthMuted, modifier = Modifier.size(18.dp))
+            }
+        }
+    }
+}
+
+@Composable
+private fun Modifier.topRule(): Modifier {
+    val o = GrowthOutline
+    return drawBehind { drawLine(o, Offset(0f, 0f), Offset(size.width, 0f), 1.dp.toPx()) }
+}
+
+@Composable
+private fun HistoryTable(tab: GrowthTab, points: List<GPoint>, onEdit: (Growth) -> Unit) {
+    Column {
+        Text("Ölçüm geçmişi", fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = GrowthInk, modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 4.dp))
+        Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp)) {
+            HeadCell("Tarih · yaş", 1.3f, false); HeadCell(tab.label, 1f, true); HeadCell("Değişim", .9f, true); HeadCell("Pers.", .6f, true)
+        }
+        val rows = points.asReversed()
+        rows.forEachIndexed { i, p ->
+            val older = rows.getOrNull(i + 1)
+            Row(
+                Modifier.fillMaxWidth().topRule().clickable { onEdit(p.row) }.padding(horizontal = 20.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1.3f)) {
+                    Text(trShortDate(p.date), fontSize = 15.sp, fontWeight = FontWeight.Medium, color = GrowthInk)
+                    Text(ageText(p.days), fontSize = 12.sp, color = GrowthMuted)
+                }
+                Text(fmtUnit(p.value, tab), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = GrowthInk, textAlign = TextAlign.End, modifier = Modifier.weight(1f))
+                Text(older?.let { fmtDelta(p.value - it.value, tab) } ?: "—", fontSize = 13.sp, color = GrowthMuted, textAlign = TextAlign.End, modifier = Modifier.weight(.9f))
+                Text(p.pct?.let { "P$it" } ?: "—", fontSize = 13.sp, color = GrowthInk, textAlign = TextAlign.End, modifier = Modifier.weight(.6f))
+            }
+        }
+    }
+}
+
+@Composable
+private fun androidx.compose.foundation.layout.RowScope.HeadCell(text: String, w: Float, end: Boolean) {
+    Text(text, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = GrowthMuted, textAlign = if (end) TextAlign.End else TextAlign.Start, modifier = Modifier.weight(w), maxLines = 1)
+}
+
+/** Eğri detayı: dönem seçimi, dokununca değer, ölçüm geçmişi. */
+@Composable
+private fun GrowthCurvePage(
+    baby: Baby, tab: GrowthTab, points: List<GPoint>, sex: Sex?, birth: LocalDate?,
+    onBack: () -> Unit, onAdd: () -> Unit, onEdit: (Growth) -> Unit, modifier: Modifier,
+) {
+    val lastM = points.last().months
+    var range by remember(tab) { mutableStateOf(listOf(6, 12, 24).firstOrNull { lastM <= it } ?: 24) }
+    var selected by remember(tab) { mutableStateOf<GPoint?>(points.lastOrNull()) }
+    LazyColumn(modifier.fillMaxSize().background(GrowthBg), contentPadding = PaddingValues(bottom = 28.dp)) {
+        item {
+            Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                Box(Modifier.size(48.dp).clip(CircleShape).clickable(onClick = onBack), contentAlignment = Alignment.Center) { Icon(BtIcons.Geri, "Geri", tint = GrowthInk) }
+                Text("${tab.label} eğrisi", fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = GrowthInk, modifier = Modifier.weight(1f))
+                Box(Modifier.size(48.dp).clip(CircleShape).clickable(onClick = onAdd), contentAlignment = Alignment.Center) { Icon(BtIcons.Ekle, "Ölçüm ekle", tint = GrowthInk) }
+            }
+        }
+        item {
+            Row(Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(6, 12, 24).forEach { r ->
+                    val sel = r == range
+                    val cs = MaterialTheme.colorScheme
+                    Box(
+                        Modifier.height(36.dp).clip(RoundedCornerShape(18.dp)).background(if (sel) cs.primaryContainer else GrowthSurface)
+                            .border(1.dp, if (sel) cs.primary else GrowthOutline, RoundedCornerShape(18.dp)).clickable { range = r }.padding(horizontal = 14.dp),
+                        contentAlignment = Alignment.Center,
+                    ) { Text("0–$r ay", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = if (sel) cs.onPrimaryContainer else GrowthInk) }
+                }
+            }
+        }
+        item {
+            CardBox(Modifier) {
+                val s = selected?.takeIf { it.months <= range }
+                Box(Modifier.fillMaxWidth().height(46.dp)) {
+                    if (s != null) Column(
+                        Modifier.clip(RoundedCornerShape(10.dp)).background(GrowthInk).padding(horizontal = 10.dp, vertical = 8.dp),
+                    ) {
+                        Text(fmtUnit(s.value, tab), fontSize = 14.sp, fontWeight = FontWeight.Bold, color = GrowthBg)
+                        Text("${trShortDate(s.date)} · ${ageText(s.days)}${s.pct?.let { " · P$it" } ?: ""}", fontSize = 12.sp, color = GrowthBg)
+                    }
+                }
+                GrowthCurve(tab, points, sex, xMaxMonths = range.toFloat(), labelPoints = false, selected = s) { selected = it }
+                ChartLegend(baby.name)
+            }
+        }
+        item { HistoryTable(tab, points, onEdit) }
+    }
+}
+
+private val PLACES = listOf("Doktor", "Evde tartı", "Eczane")
+
+/** Ölçüm ekle / düzenle: tarih, kilo, boy, baş çevresi, nerede ölçüldü; anlık persentil özeti. */
+@Composable
+private fun GrowthFormSheet(
+    row: Growth?, entries: List<Growth>, birth: LocalDate?, sex: Sex?,
+    onDismiss: () -> Unit, onSave: (String, Double?, Double?, Double?, String?) -> Unit, onDelete: (() -> Unit)? = null,
+) {
+    fun num(d: Double?) = d?.let(::growthNumber) ?: ""
+    val key = row?.id ?: -1L
+    var date by remember(key) { mutableStateOf(row?.let(::growthDate) ?: Repository.today()) }
+    var weight by remember(key) { mutableStateOf(num(row?.weightKg)) }
+    var height by remember(key) { mutableStateOf(num(row?.heightCm)) }
+    var head by remember(key) { mutableStateOf(num(row?.headCm)) }
+    var place by remember(key) { mutableStateOf(row?.place) }
+    var pick by remember { mutableStateOf(false) }
+    var confirm by remember { mutableStateOf(false) }
+    fun parse(s: String) = s.replace(',', '.').trim().toDoubleOrNull()
+    val today = Repository.today()
+    DesignSheet(if (row == null) "Ölçüm ekle" else "Ölçümü düzenle", onDismiss, subtitle = "Yalnızca bildiğiniz alanları doldurun") {
+        FieldLabel("Tarih", top = 16)
+        UnitField(null, {}, "${trLongDate(date)} ${date.year}${if (date == today) " · bugün" else ""}", trailingIcon = true, onClick = { pick = true })
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(Modifier.weight(1f)) { FieldLabel("Kilo", top = 16); UnitField(weight, { weight = it }, "kg") }
+            Column(Modifier.weight(1f)) { FieldLabel("Boy", top = 16); UnitField(height, { height = it }, "cm") }
+        }
+        FieldLabel("Baş çevresi", top = 16)
+        UnitField(head, { head = it }, "cm")
+        FieldLabel("Nerede ölçüldü", top = 16)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            PLACES.forEach { p ->
+                val sel = place == p
+                val cs = MaterialTheme.colorScheme
+                Row(
+                    Modifier.heightIn(min = 44.dp).clip(RoundedCornerShape(10.dp)).background(if (sel) cs.primaryContainer else GrowthSurface)
+                        .border(if (sel) 2.dp else 1.dp, if (sel) cs.primary else GrowthOutline, RoundedCornerShape(10.dp))
+                        .clickable { place = if (sel) null else p }.padding(horizontal = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    if (sel) Icon(LineIcons.Check, null, tint = cs.onPrimaryContainer, modifier = Modifier.size(16.dp))
+                    Text(p, fontSize = 15.sp, fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Normal, color = if (sel) cs.onPrimaryContainer else GrowthInk)
+                }
+            }
+        }
+        // Anlık özet: kilo öncelikli
+        val w = parse(weight); val h = parse(height); val hc = parse(head)
+        val days = birth?.daysUntil(date)?.coerceAtLeast(0)
+        val summary = run {
+            val (tab, v) = when { w != null -> GrowthTab.WEIGHT to w; h != null -> GrowthTab.HEIGHT to h; hc != null -> GrowthTab.HEAD to hc; else -> return@run null }
+            if (days == null) return@run null
+            val pct = sex?.let { whoPercentile(tab.metric, it, days / 30.44f, v.toFloat()) }
+            val prev = entries.filter { it.id != row?.id && (growthDate(it) ?: return@filter false) < date }.mapNotNull { e -> e.valueOf(tab)?.let { growthDate(e)!! to it } }.maxByOrNull { it.first }
+            buildAnnotatedString {
+                append("Bu değerle ${tab.noun} ")
+                if (pct != null) withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append("P$pct") }
+                if (prev != null) { append(if (pct != null) ", son ölçümden beri " else "son ölçümden beri "); withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(fmtDelta(v - prev.second, tab)) } }
+                append(".")
+                if (pct != null) append(if (pct in 3..97) " Değer yaşına göre olağan aralıkta." else " Değer olağan aralığın dışında; ölçümü kontrol edin.")
+            }.takeIf { pct != null || prev != null }
+        }
+        if (summary != null) Text(
+            summary, fontSize = 13.sp, lineHeight = 19.sp, color = GrowthInk,
+            modifier = Modifier.padding(top = 12.dp).fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(GrowthSegment).padding(12.dp),
+        )
+        PrimaryAction("Kaydet", enabled = w != null || h != null || hc != null) {
+            onSave(date.toString() + (row?.date?.drop(10) ?: ""), h, w, hc, place)
+        }
+        if (onDelete != null) SecondaryAction(if (confirm) "Silmek için tekrar dokunun" else "Ölçümü sil", modifier = Modifier.padding(top = 8.dp)) {
+            if (confirm) onDelete() else confirm = true
+        }
+    }
+    if (pick) PastDatePicker(date, { pick = false }) { date = it }
+}
+
+/** Ölçümü düzenle (akıştan da açılır). */
+@Composable
+internal fun GrowthEditSheet(row: Growth, birth: LocalDate?, onDismiss: () -> Unit, onSave: (String, Double?, Double?, Double?, String?) -> Unit, onDelete: () -> Unit) {
+    GrowthFormSheet(row, emptyList(), birth, null, onDismiss, onSave, onDelete)
+}
+
+/** Birim sonda olan sayı alanı; odakta 2dp ana renk çerçeve. value null ise salt okunur (tarih). */
+@Composable
+private fun UnitField(value: String?, onChange: (String) -> Unit, unit: String, trailingIcon: Boolean = false, onClick: (() -> Unit)? = null) {
+    val c = LocalBebekColors.current
+    val cs = MaterialTheme.colorScheme
+    val interaction = remember { MutableInteractionSource() }
+    val focused by interaction.collectIsFocusedAsState()
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 52.dp).clip(RoundedCornerShape(10.dp)).background(c.surface)
+            .border(if (focused) 2.dp else 1.dp, if (focused) cs.primary else c.border, RoundedCornerShape(10.dp))
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier).padding(horizontal = 14.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        if (value == null) Text(unit, fontSize = 16.sp, color = c.textStrong, modifier = Modifier.weight(1f))
+        else BasicTextField(
+            value, { v -> onChange(v.filter { it.isDigit() || it == ',' || it == '.' }) }, singleLine = true,
+            interactionSource = interaction,
+            textStyle = TextStyle(fontSize = 16.sp, color = c.textStrong),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
+            cursorBrush = SolidColor(cs.primary), modifier = Modifier.weight(1f),
+        )
+        if (value != null) Text(unit, fontSize = 14.sp, fontWeight = FontWeight.Medium, color = cs.primary)
+        if (trailingIcon) Icon(BtIcons.Takvim, null, tint = cs.primary, modifier = Modifier.size(18.dp))
     }
 }
 
@@ -199,264 +845,12 @@ private fun GrowthNoData(onAdd: () -> Unit) {
     }
 }
 
+
 private fun latestSize(details: List<String>, kind: String): String? =
     details.firstOrNull { it.startsWith("$kind · ") }?.substringAfter("·")?.trim()
 
 @Composable
-private fun GrowthHeader(baby: Baby, birth: LocalDate?, showAdd: Boolean, onAdd: () -> Unit) {
-    val days = birth?.daysUntil(Repository.today())?.coerceAtLeast(0)
-    Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 20.dp), verticalAlignment = Alignment.Bottom) {
-        Column(Modifier.weight(1f)) {
-            Text(
-                days?.let { "${baby.name} · ${it / 30} ay ${it % 30} gün" } ?: baby.name,
-                fontSize = 13.sp, fontWeight = FontWeight.Medium, color = GrowthMuted,
-            )
-            Text("Büyüme", fontSize = 28.sp, lineHeight = 34.sp, fontWeight = FontWeight.SemiBold, color = GrowthInk, modifier = Modifier.padding(top = 4.dp))
-        }
-        if (showAdd) {
-            Button(
-                onClick = onAdd,
-                modifier = Modifier.height(44.dp),
-                shape = RoundedCornerShape(10.dp),
-                contentPadding = PaddingValues(horizontal = 14.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = GrowthTeal, contentColor = LocalBebekColors.current.actionContent),
-            ) { Text("Ölçüm ekle", fontSize = 14.sp, fontWeight = FontWeight.SemiBold) }
-        }
-    }
-}
-
-@Composable
-private fun GrowthLatest(latest: Growth?, sex: Sex?, birth: LocalDate?) {
-    val dGrowthOutline = GrowthOutline
-    Row(Modifier.padding(horizontal = 20.dp).fillMaxWidth().height(IntrinsicSize.Min).drawBehind {
-            drawLine(dGrowthOutline, Offset(0f, 0.5f), Offset(size.width, 0.5f), 1.dp.toPx())
-            drawLine(dGrowthOutline, Offset(0f, size.height - 0.5f), Offset(size.width, size.height - 0.5f), 1.dp.toPx())
-        }) {
-        LatestMetric("KİLO", latest?.date, latest?.weightKg, "kg", latest, sex, birth, GrowthMetric.WEIGHT, Modifier.weight(1f))
-        LatestMetric("BOY", latest?.date, latest?.heightCm, "cm", latest, sex, birth, GrowthMetric.HEIGHT, Modifier.weight(1f).growthStartDivider())
-    }
-}
-
-@Composable
 private fun Modifier.growthStartDivider(): Modifier = background(GrowthOutline).padding(start = 1.dp).background(GrowthBg)
-
-@Composable
-private fun LatestMetric(label: String, date: String?, value: Double?, unit: String, row: Growth?, sex: Sex?, birth: LocalDate?, metric: GrowthMetric, modifier: Modifier) {
-    val age = row?.date?.let { d -> runCatching { LocalDate.parse(d) }.getOrNull() }?.let { measured -> birth?.daysUntil(measured)?.div(30.44f) }
-    val percentile = if (value != null && sex != null && age != null) whoPercentile(metric, sex, age, value.toFloat()) else null
-    Column(modifier.padding(horizontal = 12.dp, vertical = 12.dp)) {
-        Text("$label${date?.let { " · ${trShortDateTime(it)}" }.orEmpty()}", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = GrowthMuted, maxLines = 1)
-        Row(verticalAlignment = Alignment.Bottom, modifier = Modifier.padding(top = 4.dp)) {
-            Text(value?.let(::growthNumber) ?: "—", fontSize = 30.sp, lineHeight = 34.sp, fontWeight = FontWeight.SemiBold, color = GrowthInk)
-            if (value != null) Text(unit, fontSize = 15.sp, color = GrowthMuted, modifier = Modifier.padding(start = 4.dp, bottom = 3.dp))
-        }
-        Text(percentile?.let { "~$it. persentil" } ?: "Persentil hesaplanmadı", fontSize = 13.sp, color = GrowthMuted)
-    }
-}
-
-private fun growthNumber(value: Double): String =
-    if (value == value.toLong().toDouble()) value.toLong().toString() else value.toString().replace('.', ',')
-
-@Composable
-private fun GrowthTabs(selected: GrowthTab, onSelect: (GrowthTab) -> Unit) {
-    Row(Modifier.padding(horizontal = 20.dp, vertical = 20.dp).fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(GrowthSegment).padding(4.dp)) {
-        GrowthTab.entries.forEach { tab ->
-            Box(
-                Modifier.weight(1f).height(40.dp).clip(RoundedCornerShape(7.dp))
-                    .then(if (selected == tab) Modifier.background(GrowthSurface).border(1.dp, GrowthOutline, RoundedCornerShape(7.dp)) else Modifier)
-                    .clickable { onSelect(tab) },
-                contentAlignment = Alignment.Center,
-            ) { Text(tab.label, fontSize = 14.sp, fontWeight = if (selected == tab) FontWeight.SemiBold else FontWeight.Normal, color = if (selected == tab) GrowthInk else GrowthMuted) }
-        }
-    }
-}
-
-@Composable
-private fun GrowthMetricEmpty(title: String, message: String) {
-    Column(Modifier.padding(horizontal = 20.dp).fillMaxWidth().border(1.dp, GrowthOutline, RoundedCornerShape(10.dp)).padding(18.dp)) {
-        Text(title, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = GrowthInk)
-        Text(message, fontSize = 14.sp, lineHeight = 20.sp, color = GrowthMuted, modifier = Modifier.padding(top = 5.dp))
-    }
-}
-
-@Composable
-private fun GrowthPercentileChart(points: List<Pair<Float, Float>>, metric: GrowthMetric, sex: Sex?, babyName: String) {
-    val dGrowthBandInner = GrowthBandInner
-    val dGrowthBandOuter = GrowthBandOuter
-    val dGrowthInk = GrowthInk
-    val dGrowthMedian = GrowthMedian
-    val dGrowthOutline = GrowthOutline
-    val dGrowthSurface = GrowthSurface
-    val dGrowthTeal = GrowthTeal
-    val unit = if (metric == GrowthMetric.WEIGHT) "kg" else "cm"
-    Column(Modifier.padding(horizontal = 20.dp)) {
-        Canvas(
-            Modifier.fillMaxWidth().height(256.dp).semantics {
-                contentDescription = "$babyName için ${if (metric == GrowthMetric.WEIGHT) "kilo" else "boy"} büyüme grafiği; son değer ${growthNumber(points.last().second.toDouble())} $unit"
-            },
-        ) {
-            val left = 38.dp.toPx()
-            val right = size.width - 32.dp.toPx()
-            val top = 12.dp.toPx()
-            val bottom = size.height - 28.dp.toPx()
-            val xMin = 0f
-            val xMax = max(6f, points.maxOf { it.first } + 1f)
-            var yMin = points.minOf { it.second }
-            var yMax = points.maxOf { it.second }
-            if (sex != null) {
-                var age = xMin
-                while (age <= xMax) {
-                    val band = whoBand(metric, sex, age)
-                    yMin = min(yMin, band.first)
-                    yMax = max(yMax, band.second)
-                    age += .5f
-                }
-            }
-            val range = (yMax - yMin).takeIf { it > 0f } ?: 1f
-            yMin -= range * .12f
-            yMax += range * .12f
-            fun x(age: Float) = left + (age - xMin) / (xMax - xMin) * (right - left)
-            fun y(value: Float) = bottom - (value - yMin) / (yMax - yMin) * (bottom - top)
-
-            repeat(5) { index ->
-                val yy = top + (bottom - top) * index / 4f
-                drawLine(dGrowthOutline, Offset(left, yy), Offset(right, yy), 1.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(4f, 7f)))
-            }
-            if (sex != null) {
-                fun bandPath(inner: Boolean): Path {
-                    val result = Path()
-                    var age = xMin
-                    var first = true
-                    while (age <= xMax) {
-                        val (lo, hi) = whoBand(metric, sex, age)
-                        val center = whoMedian(metric, sex, age)
-                        val upper = if (inner) center + (hi - center) * .58f else hi
-                        if (first) { result.moveTo(x(age), y(upper)); first = false } else result.lineTo(x(age), y(upper))
-                        age += .5f
-                    }
-                    age = xMax
-                    while (age >= xMin) {
-                        val (lo, hi) = whoBand(metric, sex, age)
-                        val center = whoMedian(metric, sex, age)
-                        val lower = if (inner) center - (center - lo) * .58f else lo
-                        result.lineTo(x(age), y(lower))
-                        age -= .5f
-                    }
-                    result.close()
-                    return result
-                }
-                drawPath(bandPath(false), dGrowthBandOuter)
-                drawPath(bandPath(true), dGrowthBandInner)
-                val median = Path()
-                var age = xMin
-                while (age <= xMax) {
-                    val px = x(age); val py = y(whoMedian(metric, sex, age))
-                    if (age == xMin) median.moveTo(px, py) else median.lineTo(px, py)
-                    age += .5f
-                }
-                drawPath(median, dGrowthMedian, style = Stroke(1.25.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 8f))))
-            }
-            drawLine(dGrowthOutline, Offset(left, bottom), Offset(right, bottom), 1.dp.toPx())
-            val line = Path()
-            points.forEachIndexed { index, point -> if (index == 0) line.moveTo(x(point.first), y(point.second)) else line.lineTo(x(point.first), y(point.second)) }
-            drawPath(line, dGrowthInk, style = Stroke(2.5.dp.toPx()))
-            points.forEach { point ->
-                drawCircle(dGrowthSurface, 4.dp.toPx(), Offset(x(point.first), y(point.second)))
-                drawCircle(dGrowthInk, 4.dp.toPx(), Offset(x(point.first), y(point.second)), style = Stroke(1.5.dp.toPx()))
-            }
-            val last = points.last()
-            drawLine(dGrowthTeal, Offset(x(last.first), y(last.second)), Offset(x(last.first), bottom), 1.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(4f, 6f)))
-            drawCircle(dGrowthTeal, 6.dp.toPx(), Offset(x(last.first), y(last.second)))
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(16.dp), modifier = Modifier.fillMaxWidth()) {
-            LegendLine(GrowthInk, false, babyName)
-            LegendLine(GrowthMedian, true, "DSÖ ortanca (P50)")
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(16.dp), modifier = Modifier.padding(top = 7.dp)) {
-            LegendBand(GrowthBandInner, "P15–P85")
-            LegendBand(GrowthBandOuter, "P3–P97")
-        }
-    }
-}
-
-@Composable
-private fun LegendLine(color: Color, dashed: Boolean, label: String) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Canvas(Modifier.width(18.dp).height(8.dp)) {
-            drawLine(color, Offset(0f, size.height / 2), Offset(size.width, size.height / 2), 2.dp.toPx(), pathEffect = if (dashed) PathEffect.dashPathEffect(floatArrayOf(6f, 5f)) else null)
-        }
-        Text(label, fontSize = 12.sp, color = GrowthMuted, modifier = Modifier.padding(start = 6.dp))
-    }
-}
-
-@Composable
-private fun LegendBand(color: Color, label: String) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(width = 14.dp, height = 10.dp).background(color).border(1.dp, GrowthOutline))
-        Text(label, fontSize = 12.sp, color = GrowthMuted, modifier = Modifier.padding(start = 6.dp))
-    }
-}
-
-@Composable
-private fun GrowthTrend(points: List<Pair<Float, Float>>, tab: GrowthTab) {
-    val last = points.last().second
-    val previous = points[points.lastIndex - 1].second
-    val delta = last - previous
-    val unit = if (tab == GrowthTab.WEIGHT) "kg" else "cm"
-    Column(Modifier.padding(horizontal = 20.dp, vertical = 16.dp)) {
-        Text(
-            "Son iki ölçüm arasında ${if (delta >= 0) "${growthNumber(delta.toDouble())} $unit artış" else "${growthNumber((-delta).toDouble())} $unit azalış"} kaydedildi.",
-            fontSize = 16.sp, lineHeight = 23.sp, color = GrowthInk,
-        )
-        Text("Persentiller DSÖ çocuk büyüme standartlarına göre yaklaşıktır. Yorumlamayı doktorunuzla yapın.", fontSize = 13.sp, lineHeight = 19.sp, color = GrowthMuted, modifier = Modifier.padding(top = 7.dp))
-    }
-}
-
-@Composable
-private fun GrowthMeasurements(entries: List<Growth>, birth: LocalDate?, onTable: () -> Unit, onEdit: (Growth) -> Unit) {
-    Column(Modifier.padding(top = 4.dp)) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("Ölçümler", fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = GrowthInk, modifier = Modifier.weight(1f))
-            Text("Tablo görünümü", fontSize = 14.sp, fontWeight = FontWeight.Medium, color = GrowthTeal, modifier = Modifier.clickable(onClick = onTable).padding(vertical = 14.dp, horizontal = 4.dp))
-        }
-        Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp)) {
-            TableCell("Tarih", Modifier.weight(1.15f), header = true)
-            TableCell("Yaş", Modifier.weight(.85f), header = true)
-            TableCell("Kilo", Modifier.weight(.8f), header = true, end = true)
-            TableCell("Boy", Modifier.weight(.8f), header = true, end = true)
-        }
-        if (entries.isEmpty()) {
-            Text("Henüz ölçüm eklenmedi.", fontSize = 14.sp, color = GrowthMuted, modifier = Modifier.padding(horizontal = 20.dp, vertical = 14.dp))
-        } else {
-            entries.asReversed().take(8).forEach { row ->
-                val measured = runCatching { LocalDate.parse(row.date) }.getOrNull()
-                val days = if (birth != null && measured != null) birth.daysUntil(measured).coerceAtLeast(0) else null
-                Row(Modifier.fillMaxWidth().growthTopDivider().clickable { onEdit(row) }.padding(horizontal = 20.dp, vertical = 12.dp)) {
-                    TableCell(trShortDateTime(row.date), Modifier.weight(1.15f))
-                    TableCell(days?.let { if (it < 30) "$it gün" else "${it / 30}a ${it % 30}g" } ?: "—", Modifier.weight(.85f), muted = true)
-                    TableCell(row.weightKg?.let(::growthNumber) ?: "—", Modifier.weight(.8f), end = true)
-                    TableCell(row.heightCm?.let(::growthNumber) ?: "—", Modifier.weight(.8f), end = true)
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun Modifier.growthTopDivider(): Modifier = background(GrowthOutline).padding(top = 1.dp).background(GrowthBg)
-
-@Composable
-private fun TableCell(text: String, modifier: Modifier, header: Boolean = false, muted: Boolean = false, end: Boolean = false) {
-    Text(
-        text,
-        fontSize = if (header) 12.sp else 14.sp,
-        fontWeight = if (header) FontWeight.SemiBold else FontWeight.Normal,
-        color = if (header || muted) GrowthMuted else GrowthInk,
-        modifier = modifier,
-        textAlign = if (end) androidx.compose.ui.text.style.TextAlign.End else androidx.compose.ui.text.style.TextAlign.Start,
-        maxLines = 1,
-    )
-}
 
 @Composable
 private fun GrowthSizes(clothes: String?, diaper: String?, shoe: String?, onEdit: () -> Unit = {}) {
@@ -486,89 +880,3 @@ private fun SizeMetric(label: String, value: String, meta: String, modifier: Mod
     }
 }
 
-
-private fun ageLabel(birth: LocalDate?, date: String): String {
-    val measured = runCatching { LocalDate.parse(date) }.getOrNull() ?: return "—"
-    val days = birth?.daysUntil(measured)?.coerceAtLeast(0) ?: return "—"
-    return if (days < 30) "$days gün" else "${days / 30} ay ${days % 30} gün"
-}
-
-/** Tüm ölçümler: tarih, yaş, kilo, boy ve persentil; satıra dokununca düzenlenir. */
-@Composable
-private fun GrowthTablePage(entries: List<Growth>, birth: LocalDate?, sex: Sex?, onBack: () -> Unit, onEdit: (Growth) -> Unit, modifier: Modifier) {
-    val c = LocalBebekColors.current
-    DetailPage("Ölçüm tablosu", onBack, modifier, subtitle = "${entries.size} ölçüm · düzenlemek için dokunun") {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp)) {
-            TableCell("Tarih", Modifier.weight(1f), header = true)
-            TableCell("Yaş", Modifier.weight(1.1f), header = true)
-            TableCell("Kilo", Modifier.weight(.9f), header = true, end = true)
-            TableCell("Boy", Modifier.weight(.9f), header = true, end = true)
-        }
-        entries.asReversed().forEach { row ->
-            val measured = runCatching { LocalDate.parse(row.date) }.getOrNull()
-            val age = if (birth != null && measured != null) birth.daysUntil(measured).coerceAtLeast(0) / 30.44f else null
-            fun pct(metric: GrowthMetric, v: Double?) = if (v == null || age == null || sex == null) null
-                else runCatching { com.berkeozkul.babylog.model.whoPercentile(metric, sex, age, v.toFloat()) }.getOrNull()
-            Column(Modifier.fillMaxWidth().growthTopDivider().clickable { onEdit(row) }.padding(horizontal = 20.dp, vertical = 12.dp)) {
-                Row {
-                    TableCell(trShortDateTime(row.date), Modifier.weight(1f))
-                    TableCell(ageLabel(birth, row.date), Modifier.weight(1.1f), muted = true)
-                    TableCell(row.weightKg?.let { "${growthNumber(it)} kg" } ?: "—", Modifier.weight(.9f), end = true)
-                    TableCell(row.heightCm?.let { "${growthNumber(it)} cm" } ?: "—", Modifier.weight(.9f), end = true)
-                }
-                val pw = pct(GrowthMetric.WEIGHT, row.weightKg); val ph = pct(GrowthMetric.HEIGHT, row.heightCm)
-                if (pw != null || ph != null) Row(Modifier.padding(top = 2.dp)) {
-                    Spacer(Modifier.weight(2.1f))
-                    TableCell(pw?.let { "~$it. p" } ?: "", Modifier.weight(.9f), muted = true, end = true)
-                    TableCell(ph?.let { "~$it. p" } ?: "", Modifier.weight(.9f), muted = true, end = true)
-                }
-            }
-        }
-        FootNote("Persentiller DSÖ büyüme eğrilerine göre yaklaşıktır.")
-    }
-}
-
-/** Ölçümü düzenle: tarih, kilo, boy; sil. */
-@Composable
-internal fun GrowthEditSheet(row: Growth, birth: LocalDate?, onDismiss: () -> Unit, onSave: (String, Double?, Double?) -> Unit, onDelete: () -> Unit) {
-    fun num(d: Double?) = d?.let(::growthNumber) ?: ""
-    var date by remember(row.id) { mutableStateOf(runCatching { LocalDate.parse(row.date.take(10)) }.getOrNull() ?: Repository.today()) }
-    var weight by remember(row.id) { mutableStateOf(num(row.weightKg)) }
-    var height by remember(row.id) { mutableStateOf(num(row.heightCm)) }
-    var pick by remember { mutableStateOf(false) }
-    var confirm by remember { mutableStateOf(false) }
-    fun parse(s: String) = s.replace(',', '.').trim().toDoubleOrNull()
-    DesignSheet("Ölçümü düzenle", onDismiss, subtitle = ageLabel(birth, date.toString())) {
-        FieldLabel("Tarih")
-        TimeField(trLongDate(date) + " " + date.year) { pick = true }
-        FieldLabel("Kilo (kg)")
-        DecimalInput(weight, { weight = it }, "örn. 3,45")
-        FieldLabel("Boy (cm)")
-        DecimalInput(height, { height = it }, "örn. 50,5")
-        PrimaryAction("Kaydet", enabled = parse(weight) != null || parse(height) != null) {
-            onSave(date.toString() + row.date.drop(10), parse(height), parse(weight))
-        }
-        SecondaryAction(if (confirm) "Silmek için tekrar dokunun" else "Ölçümü sil", modifier = Modifier.padding(top = 8.dp)) {
-            if (confirm) onDelete() else confirm = true
-        }
-    }
-    if (pick) PastDatePicker(date, { pick = false }) { date = it }
-}
-
-@Composable
-private fun DecimalInput(value: String, onChange: (String) -> Unit, placeholder: String) {
-    val c = LocalBebekColors.current
-    Box(
-        Modifier.fillMaxWidth().height(50.dp).clip(RoundedCornerShape(10.dp)).background(c.surface)
-            .border(1.dp, c.border, RoundedCornerShape(10.dp)).padding(horizontal = 14.dp),
-        contentAlignment = Alignment.CenterStart,
-    ) {
-        if (value.isEmpty()) Text(placeholder, fontSize = 16.sp, color = c.textMuted)
-        androidx.compose.foundation.text.BasicTextField(
-            value, { v -> onChange(v.filter { it.isDigit() || it == ',' || it == '.' }) }, singleLine = true,
-            textStyle = androidx.compose.ui.text.TextStyle(fontSize = 16.sp, color = c.textStrong),
-            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Decimal, imeAction = androidx.compose.ui.text.input.ImeAction.Done),
-            cursorBrush = androidx.compose.ui.graphics.SolidColor(c.action), modifier = Modifier.fillMaxWidth(),
-        )
-    }
-}

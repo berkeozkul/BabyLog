@@ -19,7 +19,9 @@ CREATE TABLE growth (
   babyId INTEGER NOT NULL,
   date TEXT NOT NULL,
   heightCm REAL,
-  weightKg REAL
+  weightKg REAL,
+  headCm REAL,
+  place TEXT
 );
 
 CREATE TABLE vaccineDone (
@@ -124,13 +126,13 @@ allGrowth:
 SELECT * FROM growth WHERE babyId = ? ORDER BY date ASC;
 
 insertGrowth:
-INSERT INTO growth(babyId, date, heightCm, weightKg) VALUES (?, ?, ?, ?);
+INSERT INTO growth(babyId, date, heightCm, weightKg, headCm, place) VALUES (?, ?, ?, ?, ?, ?);
 
 deleteGrowth:
 DELETE FROM growth WHERE id = ?;
 
 updateGrowth:
-UPDATE growth SET date = ?, heightCm = ?, weightKg = ? WHERE id = ?;
+UPDATE growth SET date = ?, heightCm = ?, weightKg = ?, headCm = ?, place = ? WHERE id = ?;
 
 allVaccinesDone:
 SELECT * FROM vaccineDone WHERE babyId = ?;
@@ -268,7 +270,7 @@ insertEventWithId:
 INSERT OR IGNORE INTO event(id, babyId, type, at, detail, author) VALUES (?, ?, ?, ?, ?, ?);
 
 insertGrowthWithId:
-INSERT OR IGNORE INTO growth(id, babyId, date, heightCm, weightKg) VALUES (?, ?, ?, ?, ?);
+INSERT OR IGNORE INTO growth(id, babyId, date, heightCm, weightKg, headCm, place) VALUES (?, ?, ?, ?, ?, ?, ?);
 
 insertMilestoneWithId:
 INSERT OR IGNORE INTO milestone(id, babyId, title, date, note, photoPath) VALUES (?, ?, ?, ?, ?, ?);

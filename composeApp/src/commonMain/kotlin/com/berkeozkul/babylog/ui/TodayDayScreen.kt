@@ -835,7 +835,7 @@ fun TodayDayScreen(
 
     editGrowth?.let { r ->
         GrowthEditSheet(r, birth, onDismiss = { editGrowth = null },
-            onSave = { d, h, w -> scope.launch { repo.updateGrowth(r.id, d, h, w); editGrowth = null } },
+            onSave = { d, h, w, hc, pl -> scope.launch { repo.updateGrowth(r.id, d, h, w, hc, pl); editGrowth = null } },
             onDelete = { scope.launch { repo.deleteGrowth(r.id); editGrowth = null } })
     }
     editEvent?.let { event ->

@@ -102,12 +102,12 @@ class Repository(private val driverFactory: DriverFactory) {
     fun growth(): Flow<List<Growth>> =
         activeBabyId.flatMapLatest { q.allGrowth(it).asFlow().mapToList(Dispatchers.Default) }
 
-    suspend fun addGrowth(heightCm: Double?, weightKg: Double?, date: kotlinx.datetime.LocalDate = today()) = withContext(Dispatchers.Default) {
-        q.insertGrowth(activeBabyId.value, date.toString(), heightCm, weightKg)
+    suspend fun addGrowth(heightCm: Double?, weightKg: Double?, date: kotlinx.datetime.LocalDate = today(), headCm: Double? = null, place: String? = null) = withContext(Dispatchers.Default) {
+        q.insertGrowth(activeBabyId.value, date.toString(), heightCm, weightKg, headCm, place)
     }
 
-    suspend fun updateGrowth(id: Long, date: String, heightCm: Double?, weightKg: Double?) = withContext(Dispatchers.Default) {
-        q.updateGrowth(date, heightCm, weightKg, id)
+    suspend fun updateGrowth(id: Long, date: String, heightCm: Double?, weightKg: Double?, headCm: Double?, place: String?) = withContext(Dispatchers.Default) {
+        q.updateGrowth(date, heightCm, weightKg, headCm, place, id)
     }
 
     suspend fun deleteGrowth(id: Long) = withContext(Dispatchers.Default) {
@@ -236,7 +236,7 @@ class Repository(private val driverFactory: DriverFactory) {
             events = q.allEventsRaw().executeAsList()
                 .map { EventDto(it.id, it.babyId, it.type, it.at, it.detail, it.author) },
             growth = q.allGrowthRaw().executeAsList()
-                .map { GrowthDto(it.id, it.babyId, it.date, it.heightCm, it.weightKg) },
+                .map { GrowthDto(it.id, it.babyId, it.date, it.heightCm, it.weightKg, it.headCm, it.place) },
             vaccines = q.allVaccinesRaw().executeAsList()
                 .map { KeyDateDto(it.vaccineKey, it.doneDate, it.babyId) },
             settings = q.allSettingsRaw().executeAsList()
@@ -278,7 +278,7 @@ class Repository(private val driverFactory: DriverFactory) {
                 data.babies.forEach { q.insertBabyWithId(it.id, it.name, it.birthDate, it.gender) }
                 val fallbackBabyId = data.babies.firstOrNull()?.id ?: 0L
                 data.events.forEach { q.insertEventWithId(it.id, it.babyId.takeIf { id -> id != 0L } ?: fallbackBabyId, it.type, it.at, it.detail, it.author) }
-                data.growth.forEach { q.insertGrowthWithId(it.id, it.babyId.takeIf { id -> id != 0L } ?: fallbackBabyId, it.date, it.heightCm, it.weightKg) }
+                data.growth.forEach { q.insertGrowthWithId(it.id, it.babyId.takeIf { id -> id != 0L } ?: fallbackBabyId, it.date, it.heightCm, it.weightKg, it.headCm, it.place) }
                 data.vaccines.forEach { q.markVaccine(it.key, it.date, it.babyId.takeIf { id -> id != 0L } ?: fallbackBabyId) }
                 data.settings.forEach { q.setSetting(it.key, it.value) }
                 restoreMilestonePhotos(data.milestones, driverFactory::writePhotoBase64).forEach {

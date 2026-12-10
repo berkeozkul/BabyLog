@@ -595,7 +595,7 @@ internal fun DayDetailPage(repo: Repository, baby: Baby, day: LocalDate, onBack:
 
     editGrowth?.let { r ->
         GrowthEditSheet(r, birth, onDismiss = { editGrowth = null },
-            onSave = { d, h, w -> scope.launch { repo.updateGrowth(r.id, d, h, w); editGrowth = null } },
+            onSave = { d, h, w, hc, pl -> scope.launch { repo.updateGrowth(r.id, d, h, w, hc, pl); editGrowth = null } },
             onDelete = { scope.launch { repo.deleteGrowth(r.id); editGrowth = null } })
     }
     if (showFilter) HistoryFilterSheet(filter, who, all.mapNotNull { it.author }.distinct(), me, onDismiss = { showFilter = false }) { f, w -> filter = f; who = w; showFilter = false }

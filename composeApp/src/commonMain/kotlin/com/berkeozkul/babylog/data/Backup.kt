@@ -41,7 +41,7 @@ data class BabyDto(val id: Long, val name: String, val birthDate: String, val ge
 data class EventDto(val id: Long, val babyId: Long = 0, val type: String, val at: String, val detail: String?, val author: String? = null)
 
 @Serializable
-data class GrowthDto(val id: Long, val babyId: Long = 0, val date: String, val heightCm: Double?, val weightKg: Double?)
+data class GrowthDto(val id: Long, val babyId: Long = 0, val date: String, val heightCm: Double?, val weightKg: Double?, val headCm: Double? = null, val place: String? = null)
 
 @Serializable
 data class MilestoneDto(
