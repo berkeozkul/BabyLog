@@ -1208,10 +1208,10 @@ private data class DayEventStyle(val label: String, val icon: ImageVector, val c
 @Composable
 private fun dayEventStyle(type: String): DayEventStyle = when (type) {
     "PEE" -> DayEventStyle("Çiş", LineIcons.Water, DayDiaper)
-    "POOP" -> DayEventStyle("Kaka", LineIcons.Diaper, DayDiaper)
+    "POOP" -> DayEventStyle("Kaka", BtIcons.BezKirli, DayDiaper)
     "VOICE" -> DayEventStyle("Sesle", LineIcons.Mic, DayInk)
     "SLEEP" -> DayEventStyle("Uyku", LineIcons.Sleep, DaySleep)
-    "WAKE" -> DayEventStyle("Uyandı", LineIcons.Today, DaySleep)
+    "WAKE" -> DayEventStyle("Uyandı", BtIcons.Uyandi, DaySleep)
     "NURSE" -> DayEventStyle("Emzirme", LineIcons.Nurse, DayNurse)
     "FEED" -> DayEventStyle("Formül", LineIcons.Formula, DayFeed)
     "DIAPER" -> DayEventStyle("Bez", LineIcons.Diaper, DayDiaper)
@@ -1282,7 +1282,7 @@ private fun DayQuickFab(repo: Repository, types: List<String>, sleepingFor: Int?
         add("ALL")
     }.distinct().take(8)
     fun label(t: String) = when (t) { "SLEEP" -> "Uyudu"; "WAKE" -> "Uyandı"; "ALL" -> "Tümü"; "MED" -> "İlaç"; else -> quickBarLabel(t) }
-    @Composable fun icon(t: String) = when (t) { "ALL" -> LineIcons.Grid; "MED" -> LineIcons.Pill; "SLEEP" -> LineIcons.Moon; else -> dayEventStyle(t).icon }
+    @Composable fun icon(t: String) = when (t) { "ALL" -> BtIcons.Tumu; "MED" -> LineIcons.Pill; "SLEEP" -> LineIcons.Moon; else -> dayEventStyle(t).icon }
     @Composable fun color(t: String) = when (t) { "ALL" -> DayMuted; "MED" -> DayHealth; else -> dayEventStyle(t).color }
 
     androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {

@@ -43,13 +43,13 @@ private fun hm(t: LocalDateTime) = "${t.hour.toString().padStart(2, '0')}:${t.mi
 
 internal object NewIcons {
     val Pill: ImageVector get() = LineIcons.Pill
-    val Spark: ImageVector get() = BebekIcons.line("M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5L18 18M6 18l2.5-2.5M15.5 8.5L18 6")
-    val Moon: ImageVector get() = BebekIcons.line("M21 12.8A9 9 0 1111.2 3a7 7 0 009.8 9.8z")
-    val Sun: ImageVector get() = BebekIcons.line("M12 16a4 4 0 100-8 4 4 0 000 8zM12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41")
-    val Drop: ImageVector get() = BebekIcons.line("M12 2.7l5.66 5.66a8 8 0 11-11.31 0z")
-    val Trend: ImageVector get() = BebekIcons.line("M3 17l6-6 4 4 8-8M14 7h7v7")
-    val ChevronRight: ImageVector get() = BebekIcons.line("M9 6l6 6-6 6")
-    val Warning: ImageVector get() = BebekIcons.line("M12 3l9 16H3zM12 10v4M12 17h.01")
+    val Spark: ImageVector get() = BebekIcons.line("M11 3.5l2.3 4.7 5.2.8-3.8 3.7.9 5.2-4.6-2.4-4.6 2.4.9-5.2L3.5 9l5.2-.8zM19.5 15v4M17.5 17h4")
+    val Moon: ImageVector get() = BebekIcons.line("M19.5 14.6A7.5 7.5 0 019.4 4.5a7.5 7.5 0 1010.1 10.1zM15 3.5h4l-4 4h4")
+    val Sun: ImageVector get() = BebekIcons.line("M3 18.5h18M7 18.5a5 5 0 0110 0M12 7.5v3M5.7 11.6l1.9 1.3M18.3 11.6l-1.9 1.3M9 21h6")
+    val Drop: ImageVector get() = BebekIcons.line("M12 3.5c3.2 3.8 6 7.2 6 10.5a6 6 0 01-12 0c0-3.3 2.8-6.7 6-10.5zM9.4 14.6a2.6 2.6 0 002.6 2.6")
+    val Trend: ImageVector get() = BebekIcons.line("M5 21V3.5M5 4h12.5L15 8.5l2.5 4.5H5")
+    val ChevronRight: ImageVector get() = BebekIcons.line("M9 5l7 7-7 7")
+    val Warning: ImageVector get() = BebekIcons.line("M10.3 4.2L2.8 17.5A2 2 0 004.5 20.5h15a2 2 0 001.7-3L13.7 4.2a2 2 0 00-3.4 0zM12 9.5v4M12 17v.01")
 }
 
 /** Tasarımdaki kart kabuğu: 20 kenar boşluğu, surface, ince çerçeve, 14 köşe, 16 iç boşluk. */

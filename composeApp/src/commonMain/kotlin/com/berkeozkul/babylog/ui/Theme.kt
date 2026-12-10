@@ -69,7 +69,7 @@ object BebekColors {
 data class EventStyle(val icon: ImageVector, val label: String, val bg: Color, val fg: Color)
 
 fun eventStyle(type: String): EventStyle = when (type) {
-    "WAKE" -> EventStyle(LineIcons.Today, "Uyandı", BebekColors.WakeBg, BebekColors.WakeFg)
+    "WAKE" -> EventStyle(BtIcons.Uyandi, "Uyandı", BebekColors.WakeBg, BebekColors.WakeFg)
     "SLEEP" -> EventStyle(LineIcons.Sleep, "Uyudu", BebekColors.SleepBg, BebekColors.SleepFg)
     "NURSE" -> EventStyle(LineIcons.Nurse, "Emzirme", BebekColors.NurseBg, BebekColors.NurseFg)
     "FEED" -> EventStyle(LineIcons.Formula, "Mama", BebekColors.FeedBg, BebekColors.FeedFg)

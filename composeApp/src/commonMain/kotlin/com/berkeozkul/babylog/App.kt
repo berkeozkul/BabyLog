@@ -414,11 +414,11 @@ private fun BabyLogBottomNavigation(selected: Tab?, onSelect: (Tab) -> Unit) {
                         )
                     }
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        com.berkeozkul.babylog.ui.BebekIcon(
-                            icon,
-                            size = 24.dp,
+                        androidx.compose.material3.Icon(
+                            if (isSelected) com.berkeozkul.babylog.ui.BebekIcons.navSelected(icon) else com.berkeozkul.babylog.ui.BebekIcons.line(icon, 1.75f),
+                            contentDescription = null,
+                            modifier = Modifier.size(24.dp),
                             tint = color,
-                            strokeWidth = if (isSelected) 2.25f else 1.5f,
                         )
                         Spacer(Modifier.height(2.dp))
                         Text(

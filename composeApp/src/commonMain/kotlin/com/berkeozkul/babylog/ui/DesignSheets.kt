@@ -283,7 +283,7 @@ fun AllRecordsSheet(
 ) {
     val c = LocalBebekColors.current
     val kinds = listOf(
-        RecordKind("SLEEP", "Uyudu", BebekIcons.Sleep), RecordKind("WAKE", "Uyandı", BebekIcons.Today), RecordKind("NURSE", "Emzirme", BebekIcons.Nurse),
+        RecordKind("SLEEP", "Uyudu", BebekIcons.Sleep), RecordKind("WAKE", "Uyandı", BebekIcons.Wake), RecordKind("NURSE", "Emzirme", BebekIcons.Nurse),
         RecordKind("PUMP", "Sağım", BebekIcons.Pump), RecordKind("FEED", "Formül", BebekIcons.Formula), RecordKind("FOOD", "Ek gıda", BebekIcons.Food),
         RecordKind("DIAPER", "Bez", BebekIcons.Diaper), RecordKind("TEMP", "Ateş", BebekIcons.Thermometer), RecordKind("MED", "İlaç", BebekIcons.Pill),
         RecordKind("GROWTH", "Ölçüm", BebekIcons.Steps), RecordKind("MEMORY", "Anı", BebekIcons.Image), RecordKind("NOTE", "Not", BebekIcons.Doc),

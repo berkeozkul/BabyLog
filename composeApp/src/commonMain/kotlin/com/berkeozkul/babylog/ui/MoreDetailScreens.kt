@@ -278,7 +278,7 @@ fun HomeSettingsScreen(
 private fun Icon18(type: String) {
     val icon = when (type) {
         "NURSE" -> BebekIcons.Nurse; "FEED" -> BebekIcons.Formula; "DIAPER" -> BebekIcons.Diaper; "FOOD" -> BebekIcons.Food
-        "SLEEP" -> BebekIcons.Sleep; "WAKE" -> BebekIcons.Today; "PUMP" -> BebekIcons.Pump; "TEMP" -> BebekIcons.Thermometer
+        "SLEEP" -> BebekIcons.Sleep; "WAKE" -> BebekIcons.Wake; "PUMP" -> BebekIcons.Pump; "TEMP" -> BebekIcons.Thermometer
         else -> BebekIcons.Pill
     }
     BebekIcon(icon, null, size = 18.dp, tint = LocalBebekColors.current.textStrong)
