@@ -58,6 +58,15 @@ import kotlinx.datetime.daysUntil
 import kotlinx.datetime.monthsUntil
 
 private const val BOOKMARK = "M6.5 3.5 h11 v17 l-5.5 -4 -5.5 4z"
+
+/** Yer imi: kayıtlıysa içi dolu. */
+private fun bookmarkIcon(filled: Boolean): androidx.compose.ui.graphics.vector.ImageVector =
+    if (!filled) BebekIcons.line(BOOKMARK) else androidx.compose.ui.graphics.vector.ImageVector.Builder("bookmark-filled", 24.dp, 24.dp, 24f, 24f)
+        .addPath(
+            pathData = androidx.compose.ui.graphics.vector.addPathNodes(BOOKMARK),
+            fill = androidx.compose.ui.graphics.SolidColor(Color.Black), stroke = androidx.compose.ui.graphics.SolidColor(Color.Black),
+            strokeLineWidth = 1.8f, strokeLineJoin = androidx.compose.ui.graphics.StrokeJoin.Round,
+        ).build()
 private const val READ_KEY = "guide_read"
 private const val SAVED_KEY = "guide_saved"
 private val SUGGESTED = listOf("ek gıda", "gaz sancısı", "uyku düzeni", "emzirme pozisyonu")
@@ -267,7 +276,7 @@ private fun FeaturedCard(g: Guide, week: Int, saved: Boolean, onSave: () -> Unit
             Text("BU HAFTA · $week. HAFTA", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.5.sp, color = c.action,
                 modifier = Modifier.align(Alignment.BottomStart).padding(start = 14.dp, bottom = 12.dp).clip(RoundedCornerShape(6.dp)).background(c.surface).padding(horizontal = 8.dp, vertical = 3.dp))
             Box(Modifier.align(Alignment.TopEnd).padding(top = 1.dp, end = 3.dp).size(44.dp).clip(CircleShape).clickable(onClick = onSave), contentAlignment = Alignment.Center) {
-                Icon(if (saved) BebekIcons.navSelected(BOOKMARK) else BebekIcons.line(BOOKMARK), if (saved) "Kaydedildi" else "Kaydet", Modifier.size(22.dp), tint = c.action)
+                Icon(bookmarkIcon(saved), if (saved) "Kaydedildi" else "Kaydet", Modifier.size(22.dp), tint = c.action)
             }
         }
         Column(Modifier.padding(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 14.dp)) {
@@ -296,7 +305,7 @@ private fun GuideRows(list: List<Guide>, read: Set<String>, saved: List<String>,
             }
             when {
                 g.id in read -> Text("Okundu", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = c.success, modifier = Modifier.padding(end = 6.dp))
-                g.id in saved -> Icon(BebekIcons.line(BOOKMARK), "Kaydedildi", Modifier.padding(end = 6.dp).size(18.dp), tint = c.action)
+                g.id in saved -> Icon(bookmarkIcon(true), "Kaydedildi", Modifier.padding(end = 6.dp).size(18.dp), tint = c.action)
             }
             Icon(LineIcons.ChevronRight, null, Modifier.size(18.dp), tint = c.textMuted)
         }
@@ -339,7 +348,7 @@ private fun GuideReader(
         Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             IconBtn(LineIcons.ChevronLeft, "Geri", onBack)
             Spacer(Modifier.weight(1f))
-            IconBtn(if (saved) BebekIcons.navSelected(BOOKMARK) else BebekIcons.line(BOOKMARK), if (saved) "Kaydedildi" else "Kaydet", onSave, if (saved) c.action else c.textStrong)
+            IconBtn(bookmarkIcon(saved), if (saved) "Kaydedildi" else "Kaydet", onSave, if (saved) c.action else c.textStrong)
             IconBtn(BtIcons.Paylas, "Paylaş", onShare)
         }
         Box(Modifier.fillMaxWidth().height(3.dp).background(c.surfaceSubtle)) {
