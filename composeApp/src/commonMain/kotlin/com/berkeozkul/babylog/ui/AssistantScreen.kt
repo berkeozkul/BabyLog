@@ -1,5 +1,19 @@
 package com.berkeozkul.babylog.ui
 
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Icon
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
+import kotlinx.datetime.daysUntil
+
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.background
@@ -56,7 +70,7 @@ private const val CHAT_KEY = "assistant_chat"
 private const val CHATS_KEY = "assistant_chats"
 
 @kotlinx.serialization.Serializable
-private data class Conversation(val id: Long, val title: String, val updatedAt: String, val messages: List<ChatMessage>)
+private data class Conversation(val id: Long, val title: String, val updatedAt: String, val messages: List<ChatMessage>, val pinned: Boolean = false)
 
 private val TOPIC_PROMPTS = mapOf(
     "Uyku" to listOf("Son bir haftada gece kaç kez uyandı?", "Bugün bir sonraki uykusu ne zaman olmalı?", "Gündüz uykuları yaşına göre yeterli mi?"),
@@ -102,7 +116,8 @@ fun AssistantScreen(repo: Repository, baby: Baby, modifier: Modifier = Modifier,
     fun persist() {
         if (messages.isNotEmpty()) {
             if (currentId == 0L) currentId = (chats.maxOfOrNull { it.id } ?: 0L) + 1
-            val conv = Conversation(currentId, messages.firstOrNull { it.fromUser }?.text?.take(60) ?: "Sohbet", Repository.now().toString(), messages.toList().takeLast(80))
+            val pinned = chats.firstOrNull { it.id == currentId }?.pinned ?: false
+            val conv = Conversation(currentId, messages.firstOrNull { it.fromUser }?.text?.take(60) ?: "Sohbet", Repository.now().toString(), messages.toList().takeLast(80), pinned)
             chats.removeAll { it.id == currentId }
             chats.add(0, conv)
         }
@@ -111,35 +126,6 @@ fun AssistantScreen(repo: Repository, baby: Baby, modifier: Modifier = Modifier,
     }
 
     fun newChat() { persist(); messages.clear(); currentId = 0L; showChats = false }
-
-    if (showChats) {
-        DetailPage("Sohbetler", { showChats = false }, modifier, subtitle = "${chats.size} sohbet", action = "Yeni sohbet", onAction = { newChat() }) {
-            if (chats.isEmpty()) Text("Henüz kayıtlı sohbet yok.", fontSize = 15.sp, color = c.textMuted, modifier = Modifier.padding(20.dp))
-            chats.toList().forEach { conv ->
-                val selected = conv.id == currentId
-                Row(
-                    Modifier.fillMaxWidth().background(if (selected) c.actionContainer else c.background)
-                        .clickable { messages.clear(); messages.addAll(conv.messages); currentId = conv.id; showChats = false }
-                        .padding(horizontal = 20.dp, vertical = 14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(Modifier.weight(1f)) {
-                        Text(conv.title, fontSize = 16.sp, fontWeight = FontWeight.Medium, color = c.textStrong, maxLines = 1,
-                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-                        Text(trShortDateTime(conv.updatedAt) + " · ${conv.messages.size} mesaj", fontSize = 13.sp, color = c.textMuted)
-                    }
-                    Text("Sil", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = c.error,
-                        modifier = Modifier.clickable {
-                            chats.removeAll { it.id == conv.id }
-                            if (conv.id == currentId) { messages.clear(); currentId = 0L }
-                            scope.launch { repo.setSetting(CHATS_KEY, json.encodeToString(chats.toList())) }
-                        }.padding(8.dp))
-                }
-                Box(Modifier.fillMaxWidth().height(1.dp).background(c.border))
-            }
-        }
-        return
-    }
 
     fun ask(q: String) {
         val key = apiKey ?: return
@@ -160,6 +146,24 @@ fun AssistantScreen(repo: Repository, baby: Baby, modifier: Modifier = Modifier,
             loading = false
             persist()
         }
+    }
+
+    if (showChats) {
+        fun save() { scope.launch { repo.setSetting(CHATS_KEY, json.encodeToString(chats.toList())) } }
+        ChatList(
+            chats.toList(), baby.name, modifier,
+            onBack = { showChats = false },
+            onNew = { newChat() },
+            onOpen = { conv -> messages.clear(); messages.addAll(conv.messages); currentId = conv.id; showChats = false },
+            onPin = { conv -> val i = chats.indexOfFirst { it.id == conv.id }; if (i >= 0) { chats[i] = conv.copy(pinned = !conv.pinned); save() } },
+            onDelete = { conv ->
+                chats.removeAll { it.id == conv.id }
+                if (conv.id == currentId) { messages.clear(); currentId = 0L }
+                save()
+            },
+            onAsk = { q -> newChat(); ask(q) },
+        )
+        return
     }
 
     DetailPage(
@@ -281,6 +285,203 @@ fun AssistantScreen(repo: Repository, baby: Baby, modifier: Modifier = Modifier,
                             .padding(horizontal = 16.dp, vertical = 9.dp),
                     )
                 }
+            }
+        }
+    }
+}
+
+private fun chatTopic(t: String): String {
+    val l = t.lowercase()
+    return when {
+        listOf("uyku", "uyan", "uyu", "gece").any { it in l } -> "Uyku"
+        listOf("emzir", "beslen", "mama", "formül", "ek gıda", "süt").any { it in l } -> "Beslenme"
+        listOf("bez", "kaka", "çiş").any { it in l } -> "Bez"
+        listOf("ateş", "aşı", "hasta", "ilaç", "öksür").any { it in l } -> "Sağlık"
+        else -> "Gelişim"
+    }
+}
+
+private fun chatTopicIcon(t: String) = when (t) {
+    "Uyku" -> BtIcons.Uyku; "Beslenme" -> BtIcons.Emzirme; "Bez" -> BtIcons.Bez; "Sağlık" -> BtIcons.Ates; else -> BtIcons.Gelisim
+}
+
+private const val PIN = "M9 3.5 h6 M10 3.5 v5 l-3 4 h10 l-3 -4 v-5 M12 12.5 v8"
+private val DAY_SHORT = listOf("Pzt", "Sal", "Çar", "Per", "Cum", "Cmt", "Paz")
+
+private fun chatWhen(at: String): Pair<Int, String> {
+    val t = runCatching { kotlinx.datetime.LocalDateTime.parse(at) }.getOrNull() ?: return 3 to ""
+    val today = Repository.today()
+    val days = t.date.daysUntil(today)
+    val hm = "${t.hour.toString().padStart(2, '0')}:${t.minute.toString().padStart(2, '0')}"
+    return when {
+        days <= 0 -> 1 to hm
+        days == 1 -> 2 to "Dün"
+        days < 7 -> 2 to DAY_SHORT[t.date.dayOfWeek.ordinal]
+        else -> 3 to trShortDate(t.date)
+    }
+}
+
+@Composable
+private fun ChatList(
+    chats: List<Conversation>, babyName: String, modifier: Modifier,
+    onBack: () -> Unit, onNew: () -> Unit, onOpen: (Conversation) -> Unit,
+    onPin: (Conversation) -> Unit, onDelete: (Conversation) -> Unit, onAsk: (String) -> Unit,
+) {
+    val c = LocalBebekColors.current
+    var query by remember { mutableStateOf("") }
+    var confirm by remember { mutableStateOf<Conversation?>(null) }
+    var swiped by remember { mutableStateOf<Long?>(null) }
+    Box(modifier.fillMaxSize().background(c.background)) {
+        Column(Modifier.fillMaxSize()) {
+            Row(Modifier.fillMaxWidth().padding(start = 8.dp, top = 8.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(48.dp).clip(CircleShape).clickable(onClick = onBack), contentAlignment = Alignment.Center) {
+                    Icon(LineIcons.ChevronLeft, "Geri", Modifier.size(22.dp), tint = c.textStrong)
+                }
+                Column(Modifier.weight(1f).padding(start = 4.dp)) {
+                    Text("Sohbetler", fontSize = 22.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong)
+                    Text(if (chats.isEmpty()) "Asistan · henüz yok" else "Asistan · ${chats.size} sohbet", fontSize = 13.sp, color = c.textMuted)
+                }
+                Row(
+                    Modifier.padding(end = 12.dp).height(40.dp).clip(RoundedCornerShape(20.dp)).background(c.action).clickable(onClick = onNew).padding(horizontal = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(BtIcons.Ekle, null, Modifier.size(18.dp), tint = c.actionContent)
+                    Spacer(Modifier.width(6.dp))
+                    Text("Yeni", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = c.actionContent)
+                }
+            }
+            Box(Modifier.fillMaxWidth().height(1.dp).background(c.border))
+            Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+                if (chats.isEmpty()) {
+                    Column(Modifier.fillMaxWidth().padding(start = 28.dp, end = 28.dp, top = 56.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Box(Modifier.size(64.dp).clip(CircleShape).background(c.surface).border(1.dp, c.border, CircleShape), contentAlignment = Alignment.Center) {
+                            Icon(BtIcons.Asistan, null, Modifier.size(28.dp), tint = c.textMuted)
+                        }
+                        Text("$babyName hakkında bir şey sorun", fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.padding(top = 16.dp))
+                        Text("Asistan kayıtlarınıza bakarak yanıt verir. Tıbbi tavsiye vermez; gerektiğinde doktorunuza yönlendirir.",
+                            fontSize = 16.sp, lineHeight = 24.sp, color = c.textMuted, textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.padding(top = 8.dp))
+                    }
+                    Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf("Son bir haftada gece kaç kez uyandı?", "Bugün kaç kez beslendi?", "Son ateş ölçümü ne zamandı?", "Bu hafta bez sayısı nasıl?").forEach { q ->
+                            Row(
+                                Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp).clip(RoundedCornerShape(10.dp)).background(c.surface)
+                                    .border(1.dp, c.border, RoundedCornerShape(10.dp)).clickable { onAsk(q) }.padding(horizontal = 14.dp, vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Icon(LineIcons.Chat, null, Modifier.size(18.dp), tint = c.action)
+                                Text(q, fontSize = 15.sp, color = c.textStrong, modifier = Modifier.padding(start = 10.dp))
+                            }
+                        }
+                    }
+                    return@Column
+                }
+                Row(
+                    Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp).fillMaxWidth().height(44.dp).clip(RoundedCornerShape(10.dp)).background(c.surfaceSubtle).padding(horizontal = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(LineIcons.Search, null, Modifier.size(18.dp), tint = c.textMuted)
+                    Spacer(Modifier.width(10.dp))
+                    BasicTextField(query, { query = it }, singleLine = true, cursorBrush = SolidColor(c.action),
+                        textStyle = TextStyle(fontSize = 15.sp, color = c.textStrong), modifier = Modifier.weight(1f),
+                        decorationBox = { inner -> Box { if (query.isEmpty()) Text("Sohbetlerde ara", fontSize = 15.sp, color = c.textMuted); inner() } })
+                    if (query.isNotEmpty()) Icon(LineIcons.Close, "Temizle", Modifier.size(18.dp).clickable { query = "" }, tint = c.textMuted)
+                }
+                val q = query.trim().lowercase()
+                val list = chats.filter { q.isEmpty() || it.title.lowercase().contains(q) || it.messages.any { m -> m.text.lowercase().contains(q) } }
+                    .sortedByDescending { it.updatedAt }
+                val groups = listOf(
+                    "SABİTLENEN" to list.filter { it.pinned },
+                    "BUGÜN" to list.filter { !it.pinned && chatWhen(it.updatedAt).first == 1 },
+                    "BU HAFTA" to list.filter { !it.pinned && chatWhen(it.updatedAt).first == 2 },
+                    "DAHA ÖNCE" to list.filter { !it.pinned && chatWhen(it.updatedAt).first == 3 },
+                )
+                if (list.isEmpty()) Text("Sonuç bulunamadı", fontSize = 15.sp, color = c.textMuted, modifier = Modifier.padding(20.dp))
+                groups.forEach { (label, items) ->
+                    if (items.isEmpty()) return@forEach
+                    Text(label, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.7.sp, color = c.textMuted,
+                        modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 6.dp))
+                    Box(Modifier.fillMaxWidth().height(1.dp).background(c.border))
+                    items.forEach { conv ->
+                        SwipeChatRow(conv, open = swiped == conv.id, onSwipe = { o -> swiped = if (o) conv.id else null },
+                            onClick = { if (swiped != null) swiped = null else onOpen(conv) },
+                            onPin = { swiped = null; onPin(conv) }, onDelete = { swiped = null; confirm = conv })
+                        Box(Modifier.fillMaxWidth().height(1.dp).background(c.border))
+                    }
+                }
+                Text("Sola kaydırınca Sabitle / Sil.", fontSize = 13.sp, lineHeight = 19.sp, color = c.textMuted, modifier = Modifier.padding(20.dp))
+            }
+        }
+        confirm?.let { conv ->
+            Box(Modifier.fillMaxSize().background(Color(0x73202522)).clickable(interactionSource = null, indication = null) { confirm = null })
+            Column(
+                Modifier.align(Alignment.Center).padding(horizontal = 24.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(c.surface)
+                    .padding(start = 20.dp, end = 20.dp, top = 24.dp, bottom = 16.dp),
+            ) {
+                Text("Sohbet silinsin mi?", fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong)
+                Text("“${conv.title}” ve ${conv.messages.size} mesajı silinir. Bebeğin kayıtları etkilenmez.", fontSize = 16.sp, lineHeight = 23.sp, color = c.textMuted, modifier = Modifier.padding(top = 8.dp))
+                Spacer(Modifier.height(20.dp))
+                Box(Modifier.fillMaxWidth().height(52.dp).clip(RoundedCornerShape(10.dp)).border(1.dp, c.border, RoundedCornerShape(10.dp)).clickable { confirm = null }, contentAlignment = Alignment.Center) {
+                    Text("Vazgeç", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong)
+                }
+                Spacer(Modifier.height(8.dp))
+                Box(Modifier.fillMaxWidth().height(52.dp).clip(RoundedCornerShape(10.dp)).border(1.dp, c.error, RoundedCornerShape(10.dp)).clickable { onDelete(conv); confirm = null }, contentAlignment = Alignment.Center) {
+                    Text("Sohbeti sil", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = c.error)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SwipeChatRow(conv: Conversation, open: Boolean, onSwipe: (Boolean) -> Unit, onClick: () -> Unit, onPin: () -> Unit, onDelete: () -> Unit) {
+    val c = LocalBebekColors.current
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val max = with(density) { 168.dp.toPx() }
+    var drag by remember { mutableStateOf(0f) }
+    var dragging by remember { mutableStateOf(false) }
+    val target = if (dragging) drag else if (open) -max else 0f
+    val x by androidx.compose.animation.core.animateFloatAsState(target, label = "swipe")
+    val topic = chatTopic(conv.title)
+    Box(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
+        Row(Modifier.matchParentSize(), horizontalArrangement = Arrangement.End) {
+            Column(Modifier.width(84.dp).fillMaxHeight().background(c.surfaceSubtle).clickable(onClick = onPin), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                Icon(BebekIcons.line(PIN), null, Modifier.size(20.dp), tint = c.textStrong)
+                Text(if (conv.pinned) "Kaldır" else "Sabitle", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong, modifier = Modifier.padding(top = 4.dp))
+            }
+            Column(Modifier.width(84.dp).fillMaxHeight().background(c.error).clickable(onClick = onDelete), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                Icon(BtIcons.Sil, null, Modifier.size(20.dp), tint = Color.White)
+                Text("Sil", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Color.White, modifier = Modifier.padding(top = 4.dp))
+            }
+        }
+        Row(
+            Modifier.fillMaxWidth().offset { androidx.compose.ui.unit.IntOffset(x.toInt(), 0) }.background(c.background)
+                .pointerInput(open) {
+                    detectHorizontalDragGestures(
+                        onDragStart = { dragging = true; drag = if (open) -max else 0f },
+                        onDragEnd = { dragging = false; onSwipe(drag < -max / 2) },
+                        onDragCancel = { dragging = false },
+                    ) { _, d -> drag = (drag + d).coerceIn(-max, 0f) }
+                }
+                .clickable(onClick = onClick).defaultMinSize(minHeight = 76.dp).padding(horizontal = 20.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.Top,
+        ) {
+            Box(Modifier.padding(top = 2.dp).size(40.dp).clip(RoundedCornerShape(12.dp)).background(c.surfaceSubtle), contentAlignment = Alignment.Center) {
+                Icon(chatTopicIcon(topic), null, Modifier.size(20.dp), tint = c.textStrong)
+            }
+            Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(conv.title, fontSize = 16.sp, fontWeight = FontWeight.Medium, color = c.textStrong, maxLines = 1,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                    if (conv.pinned) Icon(BebekIcons.line(PIN), "Sabitlendi", Modifier.padding(start = 8.dp).size(14.dp), tint = c.textMuted)
+                    Text(chatWhen(conv.updatedAt).second, fontSize = 12.sp, color = c.textMuted, modifier = Modifier.padding(start = 8.dp))
+                }
+                conv.messages.lastOrNull { !it.fromUser }?.let { m ->
+                    Text(m.text.replace("\n", " ").replace("*", ""), fontSize = 14.sp, lineHeight = 19.sp, color = c.textMuted, maxLines = 2,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.padding(top = 3.dp))
+                }
+                Text(topic, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = c.textMuted,
+                    modifier = Modifier.padding(top = 6.dp).border(1.dp, c.border, RoundedCornerShape(4.dp)).padding(horizontal = 6.dp, vertical = 1.dp))
             }
         }
     }
