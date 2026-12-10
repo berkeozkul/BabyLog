@@ -238,6 +238,22 @@ fun App(
             return@BebekTheme
         }
 
+        val appLockOn by androidx.compose.runtime.produceState<Boolean?>(null, overlay) { value = repo.getSetting("privacy_app_lock") == "true" }
+        val momLockOn by androidx.compose.runtime.produceState(false, overlay) { value = repo.getSetting("privacy_mom_lock") == "true" }
+        val appLocked by com.berkeozkul.babylog.security.AppLock.locked.collectAsState()
+        val momUnlocked by com.berkeozkul.babylog.security.AppLock.momUnlocked.collectAsState()
+        if (onboardingDone == true && appLockOn == null) {
+            AppLoadingState(baby?.name, Modifier.windowInsetsPadding(androidx.compose.foundation.layout.WindowInsets.Companion.safeDrawing))
+            return@BebekTheme
+        }
+        if (onboardingDone == true && appLockOn == true && appLocked) {
+            com.berkeozkul.babylog.ui.LockGate(
+                "BabyLog kilitli", "Devam etmek için kimliğinizi doğrulayın.", "Uygulamanın kilidini aç",
+                Modifier.windowInsetsPadding(androidx.compose.foundation.layout.WindowInsets.Companion.safeDrawing),
+            ) { com.berkeozkul.babylog.security.AppLock.locked.value = false; com.berkeozkul.babylog.security.AppLock.momUnlocked.value = true }
+            return@BebekTheme
+        }
+
         if (onboardingDone == false) {
             OnboardingScreen(repo) {
                 onboardingDone = true
@@ -311,7 +327,9 @@ fun App(
                         onOpenExplore = { overlay = Overlay.EXPLORE },
                     )
                     Tab.HEALTH -> HealthScreen(repo, baby!!, backupIo, mod, notifier, photoPicker)
-                    Tab.MOM -> MomRedesignScreen(repo, baby!!, mod, notifier)
+                    Tab.MOM -> if (momLockOn && !momUnlocked) com.berkeozkul.babylog.ui.LockGate(
+                        "Anne bölümü kilitli", "Duygu durumu ve kişisel notlarınız gizli tutulur.", "Anne bölümünün kilidini aç", mod,
+                    ) { com.berkeozkul.babylog.security.AppLock.momUnlocked.value = true } else MomRedesignScreen(repo, baby!!, mod, notifier)
                     Tab.GROWTH -> GrowthRedesignScreen(repo, baby!!, mod)
                     Tab.MORE -> MoreScreen(
                         modifier = mod,

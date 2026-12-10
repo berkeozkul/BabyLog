@@ -99,8 +99,9 @@ fun AssistantScreen(repo: Repository, baby: Baby, modifier: Modifier = Modifier,
             val today = Repository.today()
             val since = today.minus(7, DateTimeUnit.DAY)
             runCatching {
-                val events = repo.eventsSince(since.toString())
-                val growth = repo.latestGrowth()
+                val useRecords = repo.getSetting("privacy_assistant_access")?.toBooleanStrictOrNull() ?: true
+                val events = if (useRecords) repo.eventsSince(since.toString()) else emptyList()
+                val growth = if (useRecords) repo.latestGrowth() else null
                 GeminiClient(key).generate(buildAdvicePrompt(baby, today, events, growth, q))
             }.onSuccess { messages += ChatMessage(false, it, "Kaynak: ${trShortDate(since)} – ${trShortDate(today)} kayıtları") }
                 .onFailure { messages += ChatMessage(false, it.message ?: "Bir şeyler ters gitti.") }

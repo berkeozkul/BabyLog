@@ -370,23 +370,36 @@ fun PrivacyInfoScreen(repo: Repository, modifier: Modifier = Modifier, onBack: (
     val scope = rememberCoroutineScope()
     var momLock by remember { mutableStateOf(false) }
     var appLock by remember { mutableStateOf(false) }
-    var analytics by remember { mutableStateOf(false) }
     var assistantAccess by remember { mutableStateOf(true) }
     var confirmDelete by remember { mutableStateOf(false) }
+    var lockMsg by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(Unit) {
         momLock = repo.getSetting("privacy_mom_lock")?.toBooleanStrictOrNull() ?: false
         appLock = repo.getSetting("privacy_app_lock")?.toBooleanStrictOrNull() ?: false
-        analytics = repo.getSetting("privacy_analytics")?.toBooleanStrictOrNull() ?: false
         assistantAccess = repo.getSetting("privacy_assistant_access")?.toBooleanStrictOrNull() ?: true
     }
     fun save(key: String, value: Boolean) { scope.launch { repo.setSetting(key, value.toString()) } }
+    /** Kilit ayarını değiştirmeden önce kimlik doğrulaması ister. */
+    fun toggleLock(key: String, value: Boolean, apply: (Boolean) -> Unit) {
+        scope.launch {
+            val bio = com.berkeozkul.babylog.security.Biometric
+            if (!bio.available()) {
+                lockMsg = "Bu cihazda ekran kilidi (Face ID, parmak izi veya şifre) tanımlı değil. Önce cihaz ayarlarından bir kilit ekleyin."
+                return@launch
+            }
+            if (bio.authenticate(if (value) "Kilidi açmak için doğrulayın" else "Kilidi kapatmak için doğrulayın")) {
+                apply(value); save(key, value); lockMsg = null
+                if (value) { com.berkeozkul.babylog.security.AppLock.locked.value = false; com.berkeozkul.babylog.security.AppLock.momUnlocked.value = true }
+            } else lockMsg = "Doğrulama tamamlanmadı; ayar değişmedi."
+        }
+    }
     DetailPage("Gizlilik ve kilit", onBack, modifier) {
         SectionCaps("Kilit", top = 20)
-        SwitchRow("Anne bölümünü kilitle", "Yüz / parmak izi ile açılır", momLock) { momLock = it; save("privacy_mom_lock", it) }
-        SwitchRow("Uygulamayı kilitle", "Açılışta kimlik doğrulama", appLock) { appLock = it; save("privacy_app_lock", it) }
+        SwitchRow("Anne bölümünü kilitle", "Açarken yüz / parmak izi ya da cihaz şifresi istenir", momLock) { v -> toggleLock("privacy_mom_lock", v) { momLock = it } }
+        SwitchRow("Uygulamayı kilitle", "Açılışta ve 1 dakikadan uzun arka planda kalınca", appLock) { v -> toggleLock("privacy_app_lock", v) { appLock = it } }
+        lockMsg?.let { Text(it, fontSize = 13.sp, lineHeight = 18.sp, color = c.error, modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp)) }
         SectionCaps("Paylaşım")
-        SwitchRow("Kullanım istatistikleri", "Anonim, kayıt içeriği gönderilmez", analytics) { analytics = it; save("privacy_analytics", it) }
-        SwitchRow("Asistan kayıtlarımı kullansın", "Yalnız soru sorduğunuzda", assistantAccess) { assistantAccess = it; save("privacy_assistant_access", it) }
+        SwitchRow("Asistan kayıtlarımı kullansın", "Kapalıyken asistana yalnız sorunuz gider", assistantAccess) { assistantAccess = it; save("privacy_assistant_access", it) }
         SectionCaps("Verilerim")
         ListRow("Tüm verileri dışa aktar", onClick = onExport)
         ListRow("Anne duygu durumu ve EPDS", "Aile eşitlemesine hiçbir zaman dahil edilmez", chevron = false)

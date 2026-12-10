@@ -25,7 +25,16 @@ import kotlinx.coroutines.launch
 
 private val repository by lazy { Repository(DriverFactory()) }
 
+private val lifecycleObservers by lazy {
+    val nc = platform.Foundation.NSNotificationCenter.defaultCenter
+    listOf(
+        nc.addObserverForName(platform.UIKit.UIApplicationDidEnterBackgroundNotification, null, null) { _ -> com.berkeozkul.babylog.security.AppLock.onBackground() },
+        nc.addObserverForName(platform.UIKit.UIApplicationWillEnterForegroundNotification, null, null) { _ -> com.berkeozkul.babylog.security.AppLock.onForeground() },
+    )
+}
+
 fun MainViewController() = ComposeUIViewController {
+    remember { lifecycleObservers }
     var startupError by remember { mutableStateOf<String?>(null) }
     val repo = remember {
         runCatching { repository }

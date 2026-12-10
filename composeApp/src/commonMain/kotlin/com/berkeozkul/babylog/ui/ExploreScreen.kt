@@ -61,18 +61,6 @@ fun ExploreScreen(baby: Baby, modifier: Modifier = Modifier, onBack: () -> Unit,
                 textStyle = TextStyle(fontSize = 16.sp, color = c.textStrong), modifier = Modifier.fillMaxWidth(),
                 decorationBox = { inner -> if (query.isEmpty()) Text("Rehberlerde ara", fontSize = 16.sp, color = c.textMuted); inner() })
         }
-        Column(Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            GUIDE_CATEGORIES.chunked(2).forEach { row ->
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    row.forEach { k ->
-                        val sel = cat == k
-                        Text(k, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = if (sel) c.actionContent else c.textStrong,
-                            modifier = Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).background(if (sel) c.action else c.actionContainer)
-                                .clickable { cat = if (sel) null else k }.padding(horizontal = 16.dp, vertical = 16.dp))
-                    }
-                }
-            }
-        }
         if (showDevLink && query.isBlank() && cat == null) {
             SectionCaps("BU HAFTA")
             ListRow("Haftalık gelişim ve oyunlar", "Yolculuk", onClick = onDevelopment)
