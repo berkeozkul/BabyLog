@@ -5,4 +5,6 @@
     <color name="widget_muted">#5D655F</color>
     <color name="widget_accent">#4A5A8C</color>
     <color name="widget_primary_text">#FFFFFF</color>
+    <color name="brand_splash_blue">#385666</color>
+    <color name="brand_splash_pink">#60485C</color>
 </resources>
