@@ -63,6 +63,20 @@ class Repository(private val driverFactory: DriverFactory) {
             } else q.updateBaby(name, birthDate, gender, existing.id)
         }
 
+    suspend fun updateBabyById(id: Long, name: String, birthDate: String, gender: String?) = withContext(Dispatchers.Default) {
+        q.updateBaby(name, birthDate, gender, id)
+    }
+
+    /** Bebeği ve ona ait tüm kayıtları siler; aktifse kalan ilk bebeğe geçer. */
+    suspend fun deleteBaby(id: Long) = withContext(Dispatchers.Default) {
+        q.transaction {
+            q.deleteBabyEvents(id); q.deleteBabyGrowth(id); q.deleteBabyVaccines(id); q.deleteBabyMilestones(id)
+            q.deleteBabyCare(id); q.deleteBabyTeeth(id); q.deleteBabyDev(id); q.deleteBabyDoctor(id)
+            q.deleteBaby(id)
+        }
+        if (activeBabyId.value == id) selectBaby(q.allBabies().executeAsList().firstOrNull()?.id ?: 0L)
+    }
+
     fun eventsForDay(day: LocalDate): Flow<List<Event>> =
         activeBabyId.flatMapLatest { q.eventsForDay(it, "$day%").asFlow().mapToList(Dispatchers.Default) }
 

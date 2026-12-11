@@ -280,3 +280,12 @@ INSERT OR IGNORE INTO milkBag(id, ml, storedAt, location) VALUES (?, ?, ?, ?);
 
 insertDoctorItemWithId:
 INSERT OR IGNORE INTO doctorItem(id, babyId, kind, text, date, done, meta) VALUES (?, ?, ?, ?, ?, ?, ?);
+
+deleteBabyEvents: DELETE FROM event WHERE babyId = ?;
+deleteBabyGrowth: DELETE FROM growth WHERE babyId = ?;
+deleteBabyVaccines: DELETE FROM vaccineDone WHERE babyId = ?;
+deleteBabyMilestones: DELETE FROM milestone WHERE babyId = ?;
+deleteBabyCare: DELETE FROM careDone WHERE babyId = ?;
+deleteBabyTeeth: DELETE FROM toothDone WHERE babyId = ?;
+deleteBabyDev: DELETE FROM devDone WHERE babyId = ?;
+deleteBabyDoctor: DELETE FROM doctorItem WHERE babyId = ?;
