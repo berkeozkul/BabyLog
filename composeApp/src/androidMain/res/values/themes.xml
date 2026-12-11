@@ -5,10 +5,4 @@
         <item name="android:fontFamily">sans</item>
         <item name="android:colorAccent">#5A4D91</item>
     </style>
-    <style name="Theme.BabyLog.Blue">
-        <item name="android:windowBackground">@drawable/launch_screen_blue</item>
-    </style>
-    <style name="Theme.BabyLog.Pink">
-        <item name="android:windowBackground">@drawable/launch_screen_pink</item>
-    </style>
 </resources>

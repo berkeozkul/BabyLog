@@ -38,6 +38,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 
+/** Telefonun açılış ekranı zemini (Android ve iOS aynı). */
+internal val SplashStart = Color(0xFFF7F5F0)
 private val SplashPopEasing = CubicBezierEasing(0.16f, 1f, 0.3f, 1f)
 private val SplashCradleEasing = CubicBezierEasing(0.45f, 0f, 0.55f, 1f)
 private val SplashViewport = 270.dp
@@ -46,7 +48,11 @@ private val SplashArtwork = 218.734.dp
 @Composable
 fun BrandSplashScreen(modifier: Modifier = Modifier) {
     // Zemin aksanın logo rengi (Yeşil'de marka yeşili), logo ve yazı krem.
-    val ground = LocalAppAccent.current.logo
+    // Telefonun açılış ekranı (krem, logosuz) ile aynı renkten başlayıp seçilen renge yumuşakça geçer.
+    val groundAnim = remember { androidx.compose.animation.Animatable(SplashStart) }
+    val target = LocalAppAccent.current.logo
+    LaunchedEffect(target) { groundAnim.animateTo(target, tween(500, easing = SplashPopEasing)) }
+    val ground = groundAnim.value
     val logo = Color(0xFFF3EEE5)
     val logoAlpha = remember { Animatable(0f) }
     val logoScale = remember { Animatable(0.94f) }

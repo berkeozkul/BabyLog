@@ -1,19 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <style name="Theme.BabyLog" parent="@android:style/Theme.Material.Light.NoActionBar">
-        <item name="android:windowBackground">#3A594A</item>
-        <item name="android:windowSplashScreenBackground">#3A594A</item>
-        <item name="android:windowSplashScreenAnimatedIcon">@drawable/babylog_splash_icon</item>
-        <item name="android:windowSplashScreenIconBackgroundColor">#3A594A</item>
-    </style>
-    <style name="Theme.BabyLog.Blue">
-        <item name="android:windowBackground">#385666</item>
-        <item name="android:windowSplashScreenBackground">#385666</item>
-        <item name="android:windowSplashScreenIconBackgroundColor">#385666</item>
-    </style>
-    <style name="Theme.BabyLog.Pink">
-        <item name="android:windowBackground">#60485C</item>
-        <item name="android:windowSplashScreenBackground">#60485C</item>
-        <item name="android:windowSplashScreenIconBackgroundColor">#60485C</item>
+        <item name="android:windowBackground">#F7F5F0</item>
+        <item name="android:windowSplashScreenBackground">#F7F5F0</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/splash_blank</item>
+        <item name="android:windowSplashScreenIconBackgroundColor">#F7F5F0</item>
     </style>
 </resources>

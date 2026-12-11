@@ -25,8 +25,6 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        // Kayıtlı uygulama rengine göre pencere zemini; böylece açılışta başka renk görünmez.
-        setTheme(com.berkeozkul.babylog.ui.accentThemeRes(com.berkeozkul.babylog.ui.savedAccent(this)))
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         com.berkeozkul.babylog.live.LiveStatus.appContext = applicationContext

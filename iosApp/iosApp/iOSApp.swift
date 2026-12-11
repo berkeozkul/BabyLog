@@ -17,7 +17,7 @@ struct iOSApp: App {
     var body: some Scene {
         WindowGroup {
             ZStack {
-                Color(red: 0x3A / 255, green: 0x59 / 255, blue: 0x4A / 255).ignoresSafeArea()
+                Color(red: 0xF7 / 255, green: 0xF5 / 255, blue: 0xF0 / 255).ignoresSafeArea()
                 ComposeRootView().ignoresSafeArea(.all)
             }
                 .onOpenURL { url in
