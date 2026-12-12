@@ -183,6 +183,7 @@ fun AssistantScreen(repo: Repository, baby: Baby, modifier: Modifier = Modifier,
     fun ask(q: String) {
         val key = apiKey ?: return
         if (q.isBlank() || loading) return
+        val history = messages.map { it.fromUser to it.text }
         messages += ChatMessage(true, q.trim())
         question = ""
         loading = true
@@ -195,7 +196,7 @@ fun AssistantScreen(repo: Repository, baby: Baby, modifier: Modifier = Modifier,
             val ageMonths = birth?.let { (it.daysUntil(today) / 30.44).toInt() } ?: 0
             runCatching {
                 val growth = if (useRecords) repo.latestGrowth() else null
-                GeminiClient(key).generate(buildAdvicePrompt(baby, today, events, growth, q))
+                GeminiClient(key).generate(buildAdvicePrompt(baby, today, events, growth, q, history))
             }.onSuccess { answer ->
                 val (stats, source, chips) = if (useRecords) recordContext(chatTopic(q), baby.name, events, today, ageMonths) else Triple(emptyList(), null, emptyList())
                 messages += ChatMessage(false, answer, source, stats, chips)

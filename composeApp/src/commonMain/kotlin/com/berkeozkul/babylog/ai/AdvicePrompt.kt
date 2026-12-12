@@ -52,7 +52,12 @@ fun buildAdvicePrompt(
     events: List<Event>,
     latestGrowth: Growth?,
     question: String?,
+    history: List<Pair<Boolean, String>> = emptyList(),
 ): String {
+    val historyText = if (history.isEmpty()) "" else
+        "\nBu sohbette şimdiye kadar konuşulanlar (eskiden yeniye):\n" + history.takeLast(10).joinToString("\n") { (user, t) ->
+            (if (user) "Ebeveyn: " else "Sen: ") + t.replace("\n", " ").take(600)
+        } + "\n"
     val ageMonths = runCatching { LocalDate.parse(baby.birthDate).monthsUntil(today) }.getOrNull()
     val growthText = latestGrowth?.let { g ->
         buildList {
@@ -71,10 +76,13 @@ Son ölçüm: $growthText
 Son 7 günün kayıtları (uygulamadan):
 ${summarizeEvents(events)}
 
+$historyText
 Ebeveynin sorusu: ${question?.ifBlank { null } ?: "Genel bir değerlendirme yap: uyku, beslenme ve bez düzeninde dikkat çeken bir şey var mı? Yaşına göre neler önerirsin?"}
 
 Kurallar:
 - Türkçe yanıtla, sıcak ama net ol.
+- Selamlama yapma: "Merhaba", "Hoş geldin", "Minik …" gibi açılışlar ve bebeğe hitap etme yok; doğrudan soruya yanıt ver.
+- Sohbet geçmişi varsa onu sürdür; daha önce söylediklerini tekrarlama.
 - En fazla 250 kelime, kısa madde işaretleri kullan.
 - Verilerdeki somut örüntülere atıf yap (ör. "son 3 gün mama sayısı düşmüş").
 - Yaşa uygun genel bilgi ver; kesin tıbbi iddia kurma.
