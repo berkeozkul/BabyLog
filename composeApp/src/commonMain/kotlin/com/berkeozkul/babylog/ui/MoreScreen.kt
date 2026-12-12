@@ -81,7 +81,7 @@ fun MoreScreen(
     val colors = MoreLight
     LazyColumn(modifier.fillMaxSize().background(colors.background), contentPadding = PaddingValues(bottom = 28.dp)) {
         item {
-            if (repo != null && baby != null) Column(Modifier.padding(bottom = 12.dp)) { TabTopBar(repo, baby, "Diğer") }
+            if (repo != null && baby != null) Column(Modifier.padding(bottom = 12.dp)) { TabTopBar(repo, baby, null) }
             else Text(
                 "Diğer", fontSize = 28.sp, lineHeight = 34.sp, fontWeight = FontWeight.SemiBold,
                 color = colors.text, modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 24.dp, bottom = 16.dp),

@@ -121,6 +121,7 @@ fun MomRedesignScreen(repo: Repository, baby: Baby, modifier: Modifier = Modifie
     var weekMoods by remember { mutableStateOf<List<Event>>(emptyList()) }
     var showEpds by remember { mutableStateOf(false) }
     var page by remember { mutableStateOf<String?>(null) }
+    var supportSheet by remember { mutableStateOf(false) }
     when (page) {
         "milk" -> { MilkStockPage(repo, { page = null }, modifier); return }
     }
@@ -139,46 +140,75 @@ fun MomRedesignScreen(repo: Repository, baby: Baby, modifier: Modifier = Modifie
     val pumps = events.filter { it.type == "PUMP" }
     val pumpedMl = pumps.sumOf { Regex("(\\d+)\\s*ml", RegexOption.IGNORE_CASE).find(it.detail.orEmpty())?.groupValues?.get(1)?.toIntOrNull() ?: 0 }
 
+    val moodEvent = events.firstOrNull { it.type == "MOOD" }
+    var noteSheet by remember { mutableStateOf(false) }
+    val weekDays = (6 downTo 0).map { i -> val d = today.minus(i, DateTimeUnit.DAY); d to moodOf(weekMoods.filter { it.at.startsWith(d.toString()) }.maxByOrNull { it.at }) }
+    val hardStreak = weekDays.takeLast(3).all { it.second?.level == 1 }
+    val birth = runCatching { LocalDate.parse(baby.birthDate) }.getOrNull()
+    val dayNo = birth?.daysUntil(today)?.plus(1)?.takeIf { it in 1..120 }
+    val weekNo = birth?.daysUntil(today)?.div(7)?.plus(1)
+    val checkup = birth?.plus(42, DateTimeUnit.DAY)
+    val momRests = events.count { it.type == "MOMSLEEP" }
+    fun updateMood(detail: String) = scope.launch {
+        val e = moodEvent
+        if (e == null) repo.addEvent("MOOD", detail) else repo.updateEventDetail(e.id, detail)
+    }
+    fun withTags(level: String, tags: List<String>) = (listOf(level) + tags).joinToString(" · ")
+
     LazyColumn(
         modifier.fillMaxSize().background(MomBackground),
         contentPadding = PaddingValues(bottom = 24.dp),
     ) {
         item { TabTopBar(repo, baby, "Anne", meta = { TopBarMeta("Yalnızca sizde", LineIcons.Lock) }) }
         item {
-            MomMoodSection(currentMood, weekMoods) { mood ->
-                scope.launch { repo.addEvent("MOOD", mood.stored) }
-            }
-        }
-        item {
-            MomCareMetrics(
-                waterMl = waterCount * 250,
-                sleep = events.filter { it.type == "MOMSLEEP" }.sumOf { momSleepMinutes(it.detail) }.let { if (it == 0) "—" else "${it / 60} sa ${(it % 60).toString().padStart(2, '0')}" },
-                vitaminDone = vitaminDone,
-                onWater = { scope.launch { repo.addEvent("WATER", "250 ml") } },
-                onVitamin = { scope.launch { repo.setCare(MOM_VITAMIN_KEY, today.toString(), !vitaminDone) } },
+            MomMoodCard(
+                moodEvent,
+                onSelect = { m -> updateMood(withTags(m.stored, moodTags(moodEvent))) },
+                onTag = { t -> val tags = moodTags(moodEvent); val lvl = moodOf(moodEvent)?.stored ?: return@MomMoodCard; updateMood(withTags(lvl, if (t in tags) tags - t else tags + t)) },
+                onNote = { noteSheet = true },
             )
         }
-        item { MomSleepCard(repo) }
-        item { MomEpdsCard(lastEpds, onRepeat = { showEpds = true }) }
-        item { MomPumpingSection(pumps.size, pumpedMl) { scope.launch { repo.addEvent("PUMP", "90 ml") } } }
-        item { MomMilkHeader(bags) { page = "milk" } }
-        if (bags.isEmpty()) {
-            item { Text("Henüz süt stoğu kaydı yok.", fontSize = 14.sp, color = MomMuted, modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp)) }
-        } else {
-            items(bags.take(6), key = { it.id }) { bag -> MomMilkRow(bag, today) { page = "milk" } }
-        }
+        if (hardStreak) item { MomSupportCard() }
+        if (moodEvent != null) item { MomWeekCard(weekDays) }
+        item { MomSleepCard(repo, Modifier.padding(top = 14.dp)) }
         item {
-            Text(
-                "Saklama süreleri genel rehberliktir; buzdolabının arka rafında 4 güne, dondurucuda 6 aya kadar.",
-                fontSize = 13.sp,
-                lineHeight = 19.sp,
-                color = MomMuted,
-                modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
-            )
+            MomShortcuts(
+                listOf(
+                    Triple(LineIcons.Fridge, "Süt stoğu", if (bags.isEmpty()) "Henüz poşet yok" else "${bags.size} poşet · ${bags.sumOf { it.ml }} ml"),
+                    Triple(LineIcons.Moon, "Dinlenme", if (momRests == 0) "Bugün henüz mola yok" else "Bugün $momRests mola"),
+                    Triple(LineIcons.Calendar, "Doktor kontrolü", checkup?.let { "6. hafta · ${trShortDate(it)}" } ?: "Doğum sonrası 6. hafta"),
+                    Triple(LineIcons.Family, "Destek", "Yakınlarınız ve 112"),
+                ),
+            ) { i -> when (i) { 0 -> page = "milk"; 3 -> supportSheet = true } }
         }
-        item { MomRecoverySection(lastPeriod, lastRecovery, onNotes = { recoverySheet = "notes" }, onPeriod = { recoverySheet = "period" }) }
+        item { MomRecoveryCard(dayNo, lastRecovery, onUpdate = { recoverySheet = "update" }, onPeriod = { recoverySheet = "period" }) }
+        item { MomEpdsShortCard(weekNo, lastEpds, onStart = { showEpds = true }) }
     }
 
+    if (noteSheet) {
+        var text by remember { mutableStateOf(moodTags(moodEvent).firstOrNull { it != "Uykusuz" && it != "Ağrı var" } ?: "") }
+        DesignSheet("Not", { noteSheet = false }, subtitle = "Yalnızca sizde kalır") {
+            Spacer(Modifier.height(12.dp))
+            DesignInput(text, { text = it }, "Bugün nasıl geçti?")
+            PrimaryAction("Kaydet") {
+                val tags = moodTags(moodEvent).filter { it == "Uykusuz" || it == "Ağrı var" } + listOfNotNull(text.trim().replace(" · ", ", ").ifBlank { null })
+                moodOf(moodEvent)?.let { updateMood(withTags(it.stored, tags)) }
+                noteSheet = false
+            }
+        }
+    }
+    if (supportSheet) DesignSheet("Destek", { supportSheet = false }) {
+        Text(
+            "Zorlandığınızda bir yakınınızdan yardım istemek ya da doktorunuzla konuşmak iyi gelebilir. Kendinize zarar verme düşünceniz varsa hemen 112’yi arayın.",
+            fontSize = 15.sp, lineHeight = 22.sp, color = MomInk, modifier = Modifier.padding(top = 8.dp),
+        )
+        val uri = androidx.compose.ui.platform.LocalUriHandler.current
+        PrimaryAction("112’yi ara") { runCatching { uri.openUri("tel:112") } }
+        SecondaryAction("Bir yakınıma yaz", Modifier.padding(top = 8.dp).fillMaxWidth()) { runCatching { uri.openUri("sms:") } }
+    }
+    if (recoverySheet == "update") RecoveryUpdateSheet(lastRecovery, { recoverySheet = null }) { d ->
+        scope.launch { repo.addEvent("RECOVERY", d); lastRecovery = repo.lastEventOfType("RECOVERY"); recoverySheet = null }
+    }
     when (recoverySheet) {
         "notes" -> RecoveryNotesSheet(repo) { recoverySheet = null; scope.launch { lastRecovery = repo.lastEventOfType("RECOVERY") } }
         "period" -> PeriodSheet(repo, notifier) { recoverySheet = null; scope.launch { lastPeriod = repo.lastEventOfType("PERIOD") } }
