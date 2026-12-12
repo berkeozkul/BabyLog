@@ -1,5 +1,13 @@
 package com.berkeozkul.babylog.ui
 
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.zIndex
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.draw.rotate
 import androidx.compose.material3.Icon
 import androidx.compose.foundation.background
@@ -144,42 +152,91 @@ fun HomeSettingsScreen(
     LaunchedEffect(Unit) { bar = repo.quickBar() }
     fun saveBar(new: List<String>) { bar = new; scope.launch { repo.setQuickBar(new) } }
 
+    var adding by remember { mutableStateOf(false) }
+    var dragIndex by remember { mutableStateOf<Int?>(null) }
+    var dragOffset by remember { mutableStateOf(0f) }
+    val rowPx = with(androidx.compose.ui.platform.LocalDensity.current) { 56.dp.toPx() }
     DetailPage("Görünüm", onBack, modifier) {
-        SectionCaps("Hızlı kayıt çubuğu · 4 eylem", top = 20)
-        bar.forEachIndexed { i, type ->
-            ListRow(
-                quickBarLabel(type),
-                leading = {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("${i + 1}", fontSize = 13.sp, color = c.textMuted, modifier = Modifier.width(18.dp))
-                        Icon18(type)
-                    }
-                },
-                chevron = false,
-                end = {
-                    Row {
-                        if (i > 0) TextButton(onClick = { saveBar(bar.toMutableList().also { it.add(i - 1, it.removeAt(i)) }) }) { Text("↑", color = c.textMuted, fontSize = 16.sp) }
-                        if (i < bar.lastIndex) TextButton(onClick = { saveBar(bar.toMutableList().also { it.add(i + 1, it.removeAt(i)) }) }) { Text("↓", color = c.textMuted, fontSize = 16.sp) }
-                    }
-                },
-                onClick = { picking = i },
-            )
-        }
-        FootNote("Bir eyleme dokunarak değiştirin, oklarla sıralayın. Zamanlayıcı aktifken bitirme eylemi panelde kalır.", top = 10)
-        SectionCaps("Görünüm", top = 4)
         val accentOptions = accentsFor(gender)
-        if (accentOptions.size > 1) {
-            var savedNote by remember { mutableStateOf(false) }
-            AccentPicker(accentOptions, AccentStore.current, Modifier.padding(horizontal = 20.dp)) { a -> scope.launch { AccentStore.set(repo, a); savedNote = true } }
-            FootNote(
-                if (savedNote) "✓ Kaydedildi. Uygulama, açılış ekranı ve ana ekran simgesi bu renge geçti."
-                else "Seçtiğiniz renk hemen uygulanır ve kaydedilir; ayrıca kaydetmeniz gerekmez. Ana ekran simgesi de bu renge geçer.",
-                top = 8,
-            )
-        } else FootNote("Bebek profiline cinsiyet eklediğinizde uygulama rengi seçenekleri burada görünür.", top = 0)
-        SectionCaps("Widget")
-        ListRow("Ana ekran widget'ı", "Telefonunuzun ana ekranından ekleyin", trailing = bar.take(3).joinToString(", ") { quickBarLabel(it) }, chevron = false)
+        AppearanceHeader("Uygulama rengi")
+        AppearanceCard {
+            if (accentOptions.size > 1) Row(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+                accentOptions.forEach { a ->
+                    val sel = a == AccentStore.current
+                    Column(
+                        Modifier.clip(RoundedCornerShape(8.dp)).clickable { scope.launch { AccentStore.set(repo, a) } }.padding(4.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Box(
+                            Modifier.size(44.dp).clip(CircleShape).background(a.primaryContainer)
+                                .border(if (sel) 2.5.dp else 1.dp, if (sel) a.primary else c.border, CircleShape),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            if (sel) Icon(LineIcons.Check, null, tint = a.primary, modifier = Modifier.size(20.dp))
+                            else Box(Modifier.size(16.dp).clip(CircleShape).background(a.primary))
+                        }
+                        Text(a.label, fontSize = 13.sp, fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Medium, color = c.textStrong)
+                    }
+                }
+            } else Text("Bebek profiline cinsiyet eklediğinizde renk seçenekleri burada görünür.", fontSize = 14.sp, color = c.textMuted, modifier = Modifier.padding(16.dp))
+        }
+        AppearanceHeader("Hızlı ekle menüsü", "Sırala: basılı tut, sürükle")
+        AppearanceCard {
+            bar.forEachIndexed { i, type ->
+                if (i > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(c.border))
+                val dragging = dragIndex == i
+                Row(
+                    Modifier.fillMaxWidth().height(56.dp)
+                        .graphicsLayer { if (dragging) { translationY = dragOffset; shadowElevation = 8f } }
+                        .zIndex(if (dragging) 1f else 0f)
+                        .background(if (dragging) c.surfaceSubtle else c.surface)
+                        .clickable { picking = i }.padding(start = 16.dp, end = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Icon18(type)
+                    Text(quickBarLabel(type), fontSize = 16.sp, color = c.textStrong, modifier = Modifier.weight(1f))
+                    Box(
+                        Modifier.size(48.dp).pointerInput(bar) {
+                            detectDragGesturesAfterLongPress(
+                                onDragStart = { dragIndex = i; dragOffset = 0f },
+                                onDragEnd = {
+                                    val from = dragIndex ?: return@detectDragGesturesAfterLongPress
+                                    val to = (from + (dragOffset / rowPx).let { kotlin.math.round(it).toInt() }).coerceIn(0, bar.lastIndex)
+                                    if (to != from) saveBar(bar.toMutableList().also { it.add(to, it.removeAt(from)) })
+                                    dragIndex = null; dragOffset = 0f
+                                },
+                                onDragCancel = { dragIndex = null; dragOffset = 0f },
+                            ) { change, amount -> change.consume(); dragOffset += amount.y }
+                        }.semantics { contentDescription = "${quickBarLabel(type)} sürükle" },
+                        contentAlignment = Alignment.Center,
+                    ) { Icon(DragHandleIcon, null, tint = c.textMuted, modifier = Modifier.size(20.dp)) }
+                }
+            }
+        }
+        Row(
+            Modifier.padding(start = 20.dp, top = 8.dp).heightIn(min = 44.dp).clip(RoundedCornerShape(8.dp)).clickable { adding = true }.padding(horizontal = 4.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Icon(LineIcons.Plus, null, tint = c.action, modifier = Modifier.size(16.dp))
+            Text("Eylem ekle", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = c.action)
+        }
+        AppearanceHeader("Widget")
+        AppearanceCard {
+            Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp)) {
+                Text("Ana ekran widget’ı", fontSize = 15.sp, color = c.textStrong)
+                Text(bar.take(3).joinToString(" · ") { quickBarLabel(it) }, fontSize = 13.sp, color = c.textMuted)
+            }
+        }
+        FootNote("Widget’ı telefonunuzun ana ekranından ekleyin; hızlı ekle menüsünün ilk üç eylemini gösterir.")
         Spacer(Modifier.height(24.dp))
+    }
+
+    if (adding) DesignSheet("Eylem ekle", { adding = false }, subtitle = "Menüde 4 eylem olur; yeni eylem en üste gelir, sondaki çıkar.") {
+        Spacer(Modifier.height(12.dp))
+        ChoiceGrid(QUICK_BAR_OPTIONS.filter { it.first !in bar }.map { it.second }, null) { label ->
+            val type = QUICK_BAR_OPTIONS.first { it.second == label }.first
+            saveBar((listOf(type) + bar).take(4)); adding = false
+        }
     }
 
     picking?.let { index ->
@@ -197,6 +254,24 @@ fun HomeSettingsScreen(
         }
     }
 }
+
+@Composable
+private fun AppearanceHeader(t: String, meta: String? = null) {
+    val c = LocalBebekColors.current
+    Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 22.dp, bottom = 8.dp), verticalAlignment = Alignment.Bottom) {
+        Text(t, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong, modifier = Modifier.weight(1f))
+        if (meta != null) Text(meta, fontSize = 13.sp, color = c.textMuted)
+    }
+}
+
+@Composable
+private fun AppearanceCard(content: @Composable () -> Unit) {
+    val c = LocalBebekColors.current
+    Column(Modifier.padding(horizontal = 20.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(c.surface)
+        .border(1.dp, c.border, RoundedCornerShape(14.dp))) { content() }
+}
+
+private val DragHandleIcon: androidx.compose.ui.graphics.vector.ImageVector get() = BebekIcons.line("M4 9h16M4 15h16")
 
 @Composable
 private fun Icon18(type: String) {

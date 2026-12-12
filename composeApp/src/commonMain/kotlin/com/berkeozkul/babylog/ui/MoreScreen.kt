@@ -201,7 +201,7 @@ private fun MoreSettingsPage(
     DetailPage("Ayarlar", onBack, modifier) {
         MoreHeader("Uygulama")
         MoreCard {
-            MoreLinkRow(LineIcons.Grid, "Görünüm", "", onAppearance)
+            MoreLinkRow(LineIcons.Grid, "Görünüm", AccentStore.current.label, onAppearance)
             MoreDivider()
             MoreLinkRow(LineIcons.Bell, "Bildirimler", "", onNotifications)
             MoreDivider()
