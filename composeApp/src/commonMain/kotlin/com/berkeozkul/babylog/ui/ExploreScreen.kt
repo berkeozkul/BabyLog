@@ -186,14 +186,14 @@ fun ExploreScreen(
         if (q.isNotEmpty()) {
             val list = sorted.filter { matches(it, q) }
             if (list.isEmpty()) {
-                EmptyState(LineIcons.Search, "Sonuç bulunamadı", "Başka bir kelimeyle deneyin ya da sorunuzu Asistan'a sorun.", top = 60)
+                EmptyState(LineIcons.Search, "Sonuç bulunamadı", "Başka bir kelimeyle deneyin ya da sorunuzu Nini’ye sorun.", top = 60)
                 Row(
                     Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp).fillMaxWidth().height(52.dp).clip(RoundedCornerShape(10.dp)).background(c.surface)
                         .border(1.dp, c.border, RoundedCornerShape(10.dp)).clickable(onClick = onAskAssistant),
                     horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Icon(BtIcons.Asistan, null, Modifier.size(18.dp), tint = c.textStrong)
-                    Text("Asistan'a sor", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong, modifier = Modifier.padding(start = 8.dp))
+                    NiniOwl(20.dp, animate = false)
+                    Text("Nini’ye sor", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong, modifier = Modifier.padding(start = 8.dp))
                 }
                 Text("ÖNERİLEN ARAMALAR", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = c.textMuted, modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 6.dp))
                 FlowRow(Modifier.padding(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {

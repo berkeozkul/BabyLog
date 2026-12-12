@@ -167,20 +167,22 @@ fun AssistantScreen(repo: Repository, baby: Baby, modifier: Modifier = Modifier,
         return
     }
 
+    val nowHour = Repository.now().hour
+    val night = niniNight(nowHour)
     DetailPage(
-        "Asistan", onBack, modifier.imePadding(),
-        subtitle = "${baby.name}'in kayıtlarını kullanır",
+        "Nini", onBack, modifier.imePadding(),
+        subtitle = if (loading) "Kayıtlara bakıyor…" else "Çevrimiçi",
         action = "Sohbetler",
         onAction = { persist(); showChats = true },
         bottom = if (apiKey != null) ({
-            Text("Asistan tıbbi tavsiye vermez. Acil durumda 112.", fontSize = 12.sp, color = c.textMuted, modifier = Modifier.padding(bottom = 8.dp))
+            Text("Nini tıbbi tavsiye vermez. Acil durumda 112.", fontSize = 12.sp, color = c.textMuted, modifier = Modifier.padding(bottom = 8.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(
                     Modifier.weight(1f).height(48.dp).clip(RoundedCornerShape(10.dp)).background(c.surface)
                         .border(1.dp, c.border, RoundedCornerShape(10.dp)).padding(horizontal = 14.dp),
                     contentAlignment = Alignment.CenterStart,
                 ) {
-                    if (question.isEmpty()) Text("Bir şey sorun…", fontSize = 15.sp, color = c.textMuted)
+                    if (question.isEmpty()) Text("Nini’ye sorun…", fontSize = 15.sp, color = c.textMuted)
                     BasicTextField(
                         question, { question = it }, singleLine = true,
                         textStyle = TextStyle(fontSize = 15.sp, color = c.textStrong), cursorBrush = SolidColor(c.action),
@@ -201,7 +203,7 @@ fun AssistantScreen(repo: Repository, baby: Baby, modifier: Modifier = Modifier,
             Column(Modifier.padding(20.dp)) {
                 Text("Tek seferlik kurulum", fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong)
                 Text(
-                    "Asistan, Google Gemini'nin ücretsiz katmanını kullanır.\n\n" +
+                    "Nini, Google Gemini'nin ücretsiz katmanını kullanır.\n\n" +
                         "1. aistudio.google.com adresine girin\n2. Google hesabınızla giriş yapın\n" +
                         "3. \"Get API key\" → \"Create API key\" deyin\n4. Anahtarı buraya yapıştırın",
                     fontSize = 14.sp, lineHeight = 21.sp, color = c.textMuted, modifier = Modifier.padding(top = 8.dp),
@@ -213,27 +215,30 @@ fun AssistantScreen(repo: Repository, baby: Baby, modifier: Modifier = Modifier,
                     val k = keyInput.trim()
                     scope.launch { repo.setSetting(KEY_GEMINI, k); apiKey = k }
                 }
-                NoteBox("Asistan bir sağlık uzmanı değildir. Yanıtları tanı, ilaç veya acil durum kararı için kullanmayın.", warning = true)
+                NoteBox("Nini bir sağlık uzmanı değildir. Yanıtları tanı, ilaç veya acil durum kararı için kullanmayın.", warning = true)
             }
         } else {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (messages.isEmpty()) {
-                    var topic by remember { mutableStateOf("Uyku") }
-                    Text("Merhaba,", fontSize = 15.sp, color = c.textMuted, modifier = Modifier.padding(top = 12.dp))
-                    Text("${baby.name} hakkında bugün neyi merak ediyorsunuz?", fontSize = 22.sp, lineHeight = 28.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong)
-                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        TOPIC_PROMPTS.keys.forEach { k ->
-                            val sel = k == topic
-                            Text(k, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = if (sel) c.actionContent else c.textStrong,
-                                modifier = Modifier.clip(RoundedCornerShape(20.dp)).background(if (sel) c.action else c.surface)
-                                    .border(1.dp, if (sel) c.action else c.border, RoundedCornerShape(20.dp)).clickable { topic = k }
-                                    .padding(horizontal = 14.dp, vertical = 9.dp))
+                    Column(Modifier.fillMaxWidth().padding(top = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                        NiniOwl(96.dp, if (night) NiniMood.SLEEPY else NiniMood.HAPPY)
+                        if (night) {
+                            val n = Repository.now()
+                            Text("Saat ${n.hour.toString().padStart(2, '0')}:${n.minute.toString().padStart(2, '0')}", fontSize = 22.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong, modifier = Modifier.padding(top = 16.dp))
+                            Text("Kısık sesle konuşuyorum. Bir şey sormak isterseniz buradayım.", fontSize = 15.sp, lineHeight = 22.sp, color = c.textMuted,
+                                textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.padding(top = 6.dp, start = 12.dp, end = 12.dp))
+                        } else {
+                            Text("Merhaba, ben Nini", fontSize = 22.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong, modifier = Modifier.padding(top = 16.dp))
+                            Text("Uyku, beslenme ve bakım hakkında sorularınızı ${baby.name} için tutulan kayıtlara bakarak yanıtlarım. Doktorunuzun yerini tutmam.",
+                                fontSize = 15.sp, lineHeight = 22.sp, color = c.textMuted,
+                                textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.padding(top = 6.dp, start = 12.dp, end = 12.dp))
                         }
                     }
-                    (TOPIC_PROMPTS[topic] ?: PRESETS).forEach { p ->
+                    Spacer(Modifier.size(8.dp))
+                    listOf("Bugün yeterince uyudu mu?", "Gece neden sık uyanıyor?", "Ne zaman ek gıdaya başlarız?").forEach { p ->
                         Box(
-                            Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).border(1.dp, c.border, RoundedCornerShape(10.dp))
-                                .clickable { ask(p) }.padding(horizontal = 14.dp, vertical = 12.dp),
+                            Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(c.surface).border(1.dp, c.border, RoundedCornerShape(24.dp))
+                                .clickable { ask(p) }.padding(horizontal = 16.dp, vertical = 13.dp),
                         ) { Text(p, fontSize = 15.sp, color = c.textStrong) }
                     }
                 }
@@ -245,7 +250,8 @@ fun AssistantScreen(repo: Repository, baby: Baby, modifier: Modifier = Modifier,
                                 modifier = Modifier.widthIn(max = 280.dp).clip(RoundedCornerShape(12.dp)).background(c.action).padding(horizontal = 14.dp, vertical = 10.dp),
                             )
                         }
-                    } else {
+                    } else Row(verticalAlignment = Alignment.Top) {
+                        NiniOwl(32.dp, if (m === messages.lastOrNull()) NiniMood.TALKING else NiniMood.HAPPY, Modifier.padding(end = 8.dp, top = 2.dp), animate = false)
                         Column {
                             androidx.compose.foundation.text.selection.SelectionContainer {
                                 Text(
@@ -270,14 +276,17 @@ fun AssistantScreen(repo: Repository, baby: Baby, modifier: Modifier = Modifier,
                                     fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = if (added) c.success else c.action,
                                     modifier = Modifier.padding(top = 6.dp).clickable(enabled = !added) {
                                         added = true
-                                        scope.launch { addDoctorQuestion(repo, asked, null, "Asistandan eklendi — ${m.text.take(180)}") }
+                                        scope.launch { addDoctorQuestion(repo, asked, null, "Nini’den eklendi — ${m.text.take(180)}") }
                                     },
                                 )
                             }
                         }
                     }
                 }
-                if (loading) CircularProgressIndicator(color = c.action, modifier = Modifier.size(24.dp))
+                if (loading) Row(verticalAlignment = Alignment.CenterVertically) {
+                    NiniOwl(32.dp, NiniMood.THINKING)
+                    Text("Kayıtlara bakıyor…", fontSize = 14.sp, color = c.textMuted, modifier = Modifier.padding(start = 8.dp))
+                }
                 if (messages.isNotEmpty() && !loading) {
                     Text(
                         "+ Yeni sohbet", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = c.action,
@@ -340,7 +349,7 @@ private fun ChatList(
                 }
                 Column(Modifier.weight(1f).padding(start = 4.dp)) {
                     Text("Sohbetler", fontSize = 22.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong)
-                    Text(if (chats.isEmpty()) "Asistan · henüz yok" else "Asistan · ${chats.size} sohbet", fontSize = 13.sp, color = c.textMuted)
+                    Text(if (chats.isEmpty()) "Nini · henüz yok" else "Nini · ${chats.size} sohbet", fontSize = 13.sp, color = c.textMuted)
                 }
                 Row(
                     Modifier.padding(end = 12.dp).height(40.dp).clip(RoundedCornerShape(20.dp)).background(c.action).clickable(onClick = onNew).padding(horizontal = 14.dp),
@@ -356,11 +365,11 @@ private fun ChatList(
                 if (chats.isEmpty()) {
                     Column(Modifier.fillMaxWidth().padding(start = 28.dp, end = 28.dp, top = 56.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                         Box(Modifier.size(64.dp).clip(CircleShape).background(c.surface).border(1.dp, c.border, CircleShape), contentAlignment = Alignment.Center) {
-                            Icon(BtIcons.Asistan, null, Modifier.size(28.dp), tint = c.textMuted)
+                            NiniOwl(56.dp)
                         }
                         Text("$babyName hakkında bir şey sorun", fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong,
                             textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.padding(top = 16.dp))
-                        Text("Asistan kayıtlarınıza bakarak yanıt verir. Tıbbi tavsiye vermez; gerektiğinde doktorunuza yönlendirir.",
+                        Text("Nini kayıtlarınıza bakarak yanıt verir. Tıbbi tavsiye vermez; gerektiğinde doktorunuza yönlendirir.",
                             fontSize = 16.sp, lineHeight = 24.sp, color = c.textMuted, textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.padding(top = 8.dp))
                     }
                     Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {

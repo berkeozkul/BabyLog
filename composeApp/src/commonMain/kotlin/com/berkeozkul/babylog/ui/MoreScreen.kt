@@ -99,7 +99,7 @@ fun MoreScreen(
                 MoreItem(BtIcons.Kesfet, "Keşfet", "", onExplore),
                 MoreItem(LineIcons.Image, "Anılar", "", onMemories),
                 MoreItem(LineIcons.Sound, "Uyku sesleri", "", onSounds),
-                MoreItem(LineIcons.Assistant, "Asistan", "", onAssistant),
+                MoreItem(LineIcons.Assistant, "Nini", "Sorularınızı kayıtlara bakarak yanıtlar", onAssistant),
                 MoreItem(LineIcons.Mic, "Sesle kayıt", "", onVoice),
             ))
         }
