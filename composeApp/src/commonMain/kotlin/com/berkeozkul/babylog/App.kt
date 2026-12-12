@@ -309,7 +309,7 @@ fun App(
 
                 Overlay.HELP -> HelpScreen(mod, onBack = { overlay = Overlay.NONE })
                 Overlay.SHIFT -> com.berkeozkul.babylog.ui.ShiftPlanPage(repo, baby?.name.orEmpty(), onBack = { overlay = Overlay.NONE }, onInvite = { overlay = Overlay.FAMILY_SYNC }, modifier = mod)
-                Overlay.VOICE -> com.berkeozkul.babylog.ui.VoiceSettingsPage(repo, baby?.name.orEmpty(), onBack = { overlay = Overlay.NONE }, modifier = mod)
+                Overlay.VOICE -> com.berkeozkul.babylog.ui.VoiceSettingsPage(repo, baby?.name.orEmpty(), onBack = { overlay = Overlay.NONE }, modifier = mod, onOpenMic = { overlay = Overlay.NONE; tab = Tab.TODAY })
                 Overlay.WAKE_WINDOW -> WakeWindowSettingsScreen(repo, notifier, mod, onBack = { overlay = Overlay.NOTIFICATIONS })
 
                 Overlay.NONE -> androidx.compose.runtime.CompositionLocalProvider(
