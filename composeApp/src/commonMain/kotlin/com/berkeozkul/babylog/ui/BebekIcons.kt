@@ -29,7 +29,7 @@ object BebekIcons {
                 viewportWidth = 24f,
                 viewportHeight = 24f,
             ).addPath(
-                pathData = addPathNodes(pathData),
+                pathData = addPathNodes(normalizeSvgPath(pathData)),
                 fill = null,
                 stroke = SolidColor(Color.Black),
                 strokeLineWidth = strokeWidth,
@@ -43,9 +43,9 @@ object BebekIcons {
         val fillPath = NAV_FILLS[pathData] ?: return line(pathData, 2f)
         return cache.getOrPut("nav|$pathData") {
             ImageVector.Builder("bebek-nav", 24.dp, 24.dp, 24f, 24f)
-                .addPath(pathData = addPathNodes(fillPath), fill = SolidColor(Color.Black))
+                .addPath(pathData = addPathNodes(normalizeSvgPath(fillPath)), fill = SolidColor(Color.Black))
                 .addPath(
-                    pathData = addPathNodes(pathData), fill = null, stroke = SolidColor(Color.Black),
+                    pathData = addPathNodes(normalizeSvgPath(pathData)), fill = null, stroke = SolidColor(Color.Black),
                     strokeLineWidth = 2f, strokeLineCap = StrokeCap.Round, strokeLineJoin = StrokeJoin.Round,
                 ).build()
         }
@@ -314,4 +314,42 @@ object BtIcons {
     val Yedek: ImageVector get() = BebekIcons.line("M7 18.5 a4.5 4.5 0 0 1 -.6 -9 A6 6 0 0 1 18 9.5 a4.5 4.5 0 0 1 -.5 9M12 12 v8M9 17 l3 3 3 -3")
     val Esitle: ImageVector get() = BebekIcons.line("M20 11.5 a8 8 0 0 0 -14.3 -4.8M4 12.5 a8 8 0 0 0 14.3 4.8M5.5 3 v4 h4M18.5 21 v-4 h-4")
     val Cevrimdisi: ImageVector get() = BebekIcons.line("M3 3 l18 18M7 18.5 a4.5 4.5 0 0 1 -.8 -8.9M10.2 6.3 A6 6 0 0 1 18 9.5 a4.5 4.5 0 0 1 1.9 8.3")
+}
+
+
+/**
+ * SVG yolundaki bitişik yazımı açar ("a2 2 0 11-2.8" → "a2 2 0 1 1 -2.8", ".5.5" → ".5 .5").
+ * Compose'un yol ayrıştırıcısı yay bayraklarını bitişik okuyamıyor; tasarımdan kopyalanan ikonlar bu yüzden bozuk çiziliyordu.
+ */
+internal fun normalizeSvgPath(d: String): String {
+    val out = StringBuilder()
+    var cmd = ' '
+    var argIndex = 0
+    var i = 0
+    while (i < d.length) {
+        val ch = d[i]
+        when {
+            ch.isLetter() && ch != 'e' && ch != 'E' -> { cmd = ch; argIndex = 0; out.append(ch).append(' '); i++ }
+            ch == ' ' || ch == ',' || ch == '\n' || ch == '\t' -> i++
+            (cmd == 'a' || cmd == 'A') && (argIndex % 7 == 3 || argIndex % 7 == 4) && (ch == '0' || ch == '1') -> {
+                out.append(ch).append(' '); argIndex++; i++
+            }
+            else -> {
+                val start = i
+                if (d[i] == '-' || d[i] == '+') i++
+                var dot = false
+                while (i < d.length) {
+                    val c = d[i]
+                    if (c.isDigit()) i++
+                    else if (c == '.' && !dot) { dot = true; i++ }
+                    else if ((c == 'e' || c == 'E') && i + 1 < d.length) { i++; if (d[i] == '-' || d[i] == '+') i++ }
+                    else break
+                }
+                if (i == start) { i++; continue }
+                out.append(d, start, i).append(' ')
+                argIndex++
+            }
+        }
+    }
+    return out.toString().trim()
 }
