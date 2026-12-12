@@ -27,6 +27,10 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.border
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import com.berkeozkul.babylog.data.Repository
 import com.berkeozkul.babylog.db.Baby
 import kotlinx.datetime.DatePeriod
@@ -39,9 +43,10 @@ import kotlinx.datetime.plus
 internal data class TabBarActions(
     val onBaby: () -> Unit = {},
     val onNotifications: () -> Unit = {},
+    val onAssistant: () -> Unit = {},
 )
 
-/** Sayfaya özel ek üst bar düğmesi (bildirim düğmesinin yanına eklenir). */
+/** Sayfaya özel ek üst bar düğmesi (Nini düğmesinin yanına eklenir). */
 internal class TopBarAction(val icon: ImageVector, val label: String, val onClick: () -> Unit)
 
 internal val LocalTabBarActions = compositionLocalOf { TabBarActions() }
@@ -58,7 +63,7 @@ internal fun babyAgeText(birthDate: String): String {
 
 /**
  * Sekme üst barı (tasarım: Sağlık · yeniden tasarım): bebek fotoğrafı, ad ▾ ve yaş,
- * bildirim düğmesi (+ sayfaya özel [actions]); altında büyük başlık ve sağda isteğe bağlı kısa bilgi.
+ * Nini düğmesi (+ sayfaya özel [extra]); altında büyük başlık ve sağda isteğe bağlı kısa bilgi.
  */
 @Composable
 internal fun TabTopBar(
@@ -83,6 +88,12 @@ internal fun TabTopBar(
                 }
                 Text(babyAgeText(baby.birthDate), fontSize = 13.sp, color = c.textMuted)
             }
+            Box(
+                Modifier.size(44.dp).clip(CircleShape).background(c.surface).border(1.dp, c.border, CircleShape)
+                    .clickable(onClickLabel = "Nini'ye sor", onClick = actions.onAssistant)
+                    .semantics { contentDescription = "Nini'ye sor" },
+                contentAlignment = Alignment.Center,
+            ) { NiniOwl(34.dp, animate = false, modifier = Modifier.clearAndSetSemantics { }) }
             extra.forEach { RoundIconButton(it.icon, it.label, it.onClick) }
         }
         // Sekme sayfalarında büyük başlık gösterilmez; yalnızca varsa küçük bilgi satırı.

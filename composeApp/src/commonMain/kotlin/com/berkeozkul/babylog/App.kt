@@ -316,6 +316,7 @@ fun App(
                     com.berkeozkul.babylog.ui.LocalTabBarActions provides com.berkeozkul.babylog.ui.TabBarActions(
                         onBaby = { overlay = Overlay.BABY_PROFILES },
                         onNotifications = { overlay = Overlay.NOTIFICATIONS },
+                        onAssistant = { overlay = Overlay.ASSISTANT },
                     ),
                 ) { when (tab) {
                     Tab.TODAY -> TodayAdaptiveScreen(

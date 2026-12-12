@@ -97,20 +97,6 @@ fun MoreScreen(
             if (repo != null && baby != null) TabTopBar(repo, baby, null, extra = listOf(TopBarAction(GearIcon, "Ayarlar") { settings = true }))
         }
         item {
-            Row(
-                Modifier.padding(start = 20.dp, end = 20.dp, top = 10.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp))
-                    .background(c.actionContainer).clickable(onClick = onAssistant).padding(horizontal = 16.dp, vertical = 14.dp),
-                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                NiniOwl(40.dp, animate = false)
-                Column(Modifier.weight(1f)) {
-                    Text("Nini’ye sorun", fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = androidx.compose.material3.MaterialTheme.colorScheme.onPrimaryContainer)
-                    Text("“Gece neden sık uyanıyor?”", fontSize = 14.sp, color = androidx.compose.material3.MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = .85f))
-                }
-                Icon(LineIcons.ChevronRight, null, tint = androidx.compose.material3.MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.size(18.dp))
-            }
-        }
-        item {
             MoreHeader("Araçlar")
             val tiles = listOf(
                 Triple(BtIcons.Kesfet, "Keşfet", "Haftanın rehberi") to onExplore,
