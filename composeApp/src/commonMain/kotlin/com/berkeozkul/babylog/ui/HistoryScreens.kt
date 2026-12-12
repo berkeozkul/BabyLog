@@ -24,6 +24,10 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import com.berkeozkul.babylog.ui.motion.TabularNums
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -263,108 +267,252 @@ internal fun FlowList(events: List<Event>, now: LocalDateTime? = null, showAutho
 @Composable
 internal fun HistoryPage(repo: Repository, baby: Baby, onBack: () -> Unit, modifier: Modifier = Modifier) {
     val c = LocalBebekColors.current
+    val cs = androidx.compose.material3.MaterialTheme.colorScheme
     val today = Repository.today()
     var mode by remember { mutableStateOf("Ay") }
     var month by remember { mutableStateOf(LocalDate(today.year, today.monthNumber, 1)) }
-    var day by remember { mutableStateOf<LocalDate?>(null) }
+    var dayCur by remember { mutableStateOf(today) }
+    var openDay by remember { mutableStateOf<LocalDate?>(null) }
+    var sheetDay by remember { mutableStateOf<LocalDate?>(null) }
     var weekStart by remember { mutableStateOf(today.minus(today.dayOfWeek.ordinal, DateTimeUnit.DAY)) }
+    var metric by remember { mutableStateOf("Uyku") }
     val birth = runCatching { LocalDate.parse(baby.birthDate) }.getOrNull()
 
     var avgCat by remember { mutableStateOf<String?>(null) }
-    day?.let { d ->
-        DayDetailPage(repo, baby, d, onBack = { day = null }, onDay = { day = it }, modifier = modifier)
+    openDay?.let { d ->
+        DayDetailPage(repo, baby, d, onBack = { openDay = null }, onDay = { openDay = it }, modifier = modifier)
         return
     }
 
     val gridStart = month.minus(month.dayOfWeek.ordinal, DateTimeUnit.DAY)
     val nextMonth = month.plus(DatePeriod(months = 1))
-    val gridEnd = nextMonth.minus(1, DateTimeUnit.DAY).let { it.plus(6 - it.dayOfWeek.ordinal, DateTimeUnit.DAY) }
-    val from = if (mode == "Hafta") weekStart else gridStart
-    val to = if (mode == "Hafta") weekStart.plus(6, DateTimeUnit.DAY) else gridEnd
+    val monthEnd = nextMonth.minus(1, DateTimeUnit.DAY)
+    val gridEnd = monthEnd.let { it.plus(6 - it.dayOfWeek.ordinal, DateTimeUnit.DAY) }
+    val weekEnd = weekStart.plus(6, DateTimeUnit.DAY)
+    val from = when (mode) { "Hafta" -> weekStart.minus(7, DateTimeUnit.DAY); "Gün" -> dayCur; else -> gridStart }
+    val to = when (mode) { "Hafta" -> weekEnd; "Gün" -> dayCur; else -> gridEnd }
     val ev = rangeEvents(repo, from, to)
     val byDay = ev.groupBy { it.at.take(10) }
-    val avgRange = if (mode == "Hafta") avgDays(byDay, weekStart, to, today) else avgDays(byDay, month, nextMonth.minus(1, DateTimeUnit.DAY), today)
+    val (avgIn, avgOut) = if (mode == "Hafta") avgDays(byDay, weekStart, weekEnd, today, birth) else avgDays(byDay, month, monthEnd, today, birth)
     avgCat?.let { cat ->
-        AverageDetailPage(cat, avgRange, byDay, onBack = { avgCat = null }, onDay = { day = it }, modifier = modifier)
+        AverageDetailPage(cat, avgIn, byDay, onBack = { avgCat = null }, onDay = { openDay = it }, modifier = modifier)
         return
     }
 
-    DetailPage("Geçmiş", onBack, modifier, subtitle = baby.name, action = "Bugün", onAction = { day = today }) {
+    DetailPage("Geçmiş", onBack, modifier, subtitle = baby.name, action = "Bugün", onAction = {
+        dayCur = today; month = LocalDate(today.year, today.monthNumber, 1); weekStart = today.minus(today.dayOfWeek.ordinal, DateTimeUnit.DAY)
+    }) {
         Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp)) {
             Spacer(Modifier.height(6.dp))
-            ChoiceRow(listOf("Gün", "Hafta", "Ay"), mode, height = 44) { m -> if (m == "Gün") day = today else mode = m }
+            ChoiceRow(listOf("Gün", "Hafta", "Ay"), mode, height = 44) { mode = it }
+            Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                when (mode) {
+                    "Ay" -> {
+                        NavArrow(back = true) { month = month.minus(DatePeriod(months = 1)) }
+                        Text(monthTitle(month), fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong, textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
+                        NavArrow(back = false, enabled = nextMonth <= today) { month = nextMonth }
+                    }
+                    "Hafta" -> {
+                        NavArrow(back = true) { weekStart = weekStart.minus(7, DateTimeUnit.DAY) }
+                        Text("${weekStart.dayOfMonth} ${MONTHS[weekStart.monthNumber - 1]} – ${weekEnd.dayOfMonth} ${MONTHS[weekEnd.monthNumber - 1]}", fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong, textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
+                        NavArrow(back = false, enabled = weekStart.plus(7, DateTimeUnit.DAY) <= today) { weekStart = weekStart.plus(7, DateTimeUnit.DAY) }
+                    }
+                    else -> {
+                        NavArrow(back = true) { dayCur = dayCur.minus(1, DateTimeUnit.DAY) }
+                        Text(dayTitle(dayCur), fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong, textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
+                        NavArrow(back = false, enabled = dayCur < today) { dayCur = dayCur.plus(1, DateTimeUnit.DAY) }
+                    }
+                }
+            }
         }
-        if (mode == "Ay") {
-            Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp)) {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    NavArrow(back = true) { month = month.minus(DatePeriod(months = 1)) }
-                    Text(monthTitle(month), fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong, textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
-                    NavArrow(back = false, enabled = nextMonth <= today) { month = nextMonth }
-                }
-                Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    WD_SHORT.forEach { Text(it, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = c.textMuted, textAlign = TextAlign.Center, modifier = Modifier.weight(1f)) }
-                }
-                var d = gridStart
-                while (d <= gridEnd) {
-                    Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        repeat(7) {
-                            val cell = d
-                            val s = summarize(byDay[cell.toString()].orEmpty())
-                            val inMonth = cell.monthNumber == month.monthNumber
-                            val future = cell > today
-                            val sel = cell == today
-                            Column(
-                                Modifier.weight(1f).heightIn(min = 42.dp).clip(RoundedCornerShape(8.dp))
-                                    .background(if (sel) c.actionContainer else c.action.copy(alpha = if (s.count == 0) 0f else (0.06f + 0.2f * (s.sleepMin / (16f * 60)).coerceIn(0f, 1f))))
-                                    .then(if (sel) Modifier.border(2.dp, c.action, RoundedCornerShape(8.dp)) else Modifier)
-                                    .alpha(if (inMonth && !future) 1f else .45f)
-                                    .clickable(enabled = !future) { day = cell },
-                                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterVertically),
-                            ) {
-                                Text("${cell.dayOfMonth}", fontSize = 15.sp, fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium, color = if (inMonth) c.textStrong else c.textMuted)
-                                if (s.count > 0) Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                                    if (s.feeds > 0) Dot(c.nurse)
-                                    if (s.diapers > 0) Dot(c.diaper)
-                                    if (s.health > 0) Dot(c.error)
+        when (mode) {
+            "Ay" -> {
+                Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 2.dp)) {
+                    Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        WD_SHORT.forEach { Text(it, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = c.textMuted, textAlign = TextAlign.Center, modifier = Modifier.weight(1f)) }
+                    }
+                    var d = gridStart
+                    while (d <= gridEnd) {
+                        Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            repeat(7) {
+                                val cell = d
+                                val s = summarize(byDay[cell.toString()].orEmpty())
+                                val inMonth = cell.monthNumber == month.monthNumber
+                                val future = cell > today
+                                val sel = cell == today
+                                val shade = if (s.count == 0) 0f else 0.12f + 0.45f * (s.sleepMin / (16f * 60)).coerceIn(0f, 1f)
+                                Column(
+                                    Modifier.weight(1f).heightIn(min = 42.dp).clip(RoundedCornerShape(8.dp))
+                                        .background(cs.primary.copy(alpha = shade))
+                                        .then(if (sel) Modifier.border(2.dp, cs.primary, RoundedCornerShape(8.dp)) else Modifier)
+                                        .alpha(if (inMonth && !future) 1f else .45f)
+                                        .clickable(enabled = !future) { sheetDay = cell },
+                                    horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterVertically),
+                                ) {
+                                    Text("${cell.dayOfMonth}", fontSize = 15.sp, fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium,
+                                        color = if (shade > .4f) cs.onPrimary else if (inMonth) c.textStrong else c.textMuted)
+                                    if (s.health > 0) Box(Modifier.size(6.dp).clip(CircleShape).background(c.error))
                                 }
+                                d = d.plus(1, DateTimeUnit.DAY)
                             }
-                            d = d.plus(1, DateTimeUnit.DAY)
+                        }
+                    }
+                    Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Box(Modifier.width(16.dp).height(10.dp).clip(RoundedCornerShape(2.dp)).background(Brush.horizontalGradient(listOf(cs.primary.copy(alpha = .12f), cs.primary.copy(alpha = .57f)))))
+                            Text("Koyu = daha çok uyku", fontSize = 12.sp, color = c.textMuted)
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Box(Modifier.size(6.dp).clip(CircleShape).background(c.error))
+                            Text("Sağlık kaydı", fontSize = 12.sp, color = c.textMuted)
                         }
                     }
                 }
-                Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Box(Modifier.width(16.dp).height(10.dp).clip(RoundedCornerShape(2.dp)).background(c.action.copy(alpha = .28f)))
-                        Text("Koyu = daha çok uyku", fontSize = 12.sp, color = c.textMuted)
-                    }
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Box(Modifier.size(6.dp).clip(CircleShape).background(c.error))
-                        Text("Sağlık kaydı", fontSize = 12.sp, color = c.textMuted)
-                    }
-                }
+                AverageCard(avgIn, avgOut, byDay) { avgCat = it }
             }
-            AverageCard(avgRange, byDay) { avgCat = it }
-        } else {
-            Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp)) {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    NavArrow(back = true) { weekStart = weekStart.minus(7, DateTimeUnit.DAY) }
-                    Text("${weekStart.dayOfMonth} ${MONTHS[weekStart.monthNumber - 1]} – ${to.dayOfMonth} ${MONTHS[to.monthNumber - 1]}", fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong, textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
-                    NavArrow(back = false, enabled = weekStart.plus(7, DateTimeUnit.DAY) <= today) { weekStart = weekStart.plus(7, DateTimeUnit.DAY) }
-                }
+            "Hafta" -> {
+                WeekChart(metric, weekStart, today, byDay) { metric = it }
+                WeekCompare(metric, weekStart, today, birth, byDay)
+                AverageCard(avgIn, avgOut, byDay) { avgCat = it }
             }
-            Box(Modifier.padding(top = 8.dp).fillMaxWidth().height(1.dp).background(c.border))
-            (0..6).map { weekStart.plus(it, DateTimeUnit.DAY) }.filter { it <= today }.reversed().forEach { d ->
-                val s = summarize(byDay[d.toString()].orEmpty())
-                ListRow(
-                    dayTitle(d),
-                    if (s.count == 0) "Kayıt yok" else "Uyku ${hmShort(s.sleepMin)} · ${s.feeds} beslenme · ${s.diapers} bez",
-                    onClick = { day = d },
+            else -> {
+                val dev = byDay[dayCur.toString()].orEmpty()
+                val now = Repository.now()
+                val nowMin = if (dayCur == today) now.hour * 60 + now.minute else null
+                val s = summarize(dev)
+                val diapers = dev.filter { it.type == "DIAPER" }
+                HomeStats(
+                    sleep = if (s.sleepMin > 0) formatMinutes(s.sleepMin) else null, sleepMeta = if (dayCur == today) "bugün" else "o gün",
+                    feeds = s.feeds, feedMeta = null, diapers = s.diapers,
+                    diaperMeta = if (diapers.isEmpty()) null else "${diapers.count { isPee(it.detail) }} ıslak · ${diapers.count { isPoop(it.detail) }} kirli",
+                    onClick = { openDay = dayCur },
                 )
+                Text("Gün şeridi", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong, modifier = Modifier.padding(start = 20.dp, top = 20.dp))
+                DayStripCard(stripData(dev, nowMin), nowMin, Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp))
+                if (dev.isEmpty()) Text("Bu gün için kayıt yok", fontSize = 15.sp, color = c.textMuted, modifier = Modifier.padding(20.dp))
+                else {
+                    Text("Zaman çizelgesi", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong, modifier = Modifier.padding(start = 20.dp, top = 20.dp, bottom = 4.dp))
+                    FlowList(dev.sortedByDescending { it.at }, showAuthor = dev.any { it.author != null }) { openDay = dayCur }
+                }
             }
-            AverageCard(avgRange, byDay) { avgCat = it }
         }
         Spacer(Modifier.height(24.dp))
     }
+
+    sheetDay?.let { d ->
+        val dev = byDay[d.toString()].orEmpty()
+        val s = summarize(dev)
+        DesignSheet(dayTitle(d), onDismiss = { sheetDay = null }, subtitle = ageText(birth, d)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(
+                    Triple("Uyku", if (s.sleepMin > 0) hmShort(s.sleepMin) else "—", c.sleep),
+                    Triple("Beslenme", "${s.feeds}", c.nurse),
+                    Triple("Bez", "${s.diapers}", c.diaper),
+                ).forEach { (l, v, col) ->
+                    Column(Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).background(c.surfaceSubtle).padding(12.dp)) {
+                        Text(l, fontSize = 13.sp, color = col, fontWeight = FontWeight.SemiBold)
+                        Text(v, fontSize = 20.sp, fontWeight = FontWeight.Bold, color = c.textStrong)
+                    }
+                }
+            }
+            val health = dev.filter { it.type in HEALTH }
+            Text("Sağlık kayıtları", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = c.textMuted, modifier = Modifier.padding(top = 16.dp, bottom = 4.dp))
+            if (health.isEmpty()) Text("Kayıt yok", fontSize = 15.sp, color = c.textMuted)
+            health.sortedBy { it.at }.forEach { e ->
+                Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(6.dp).clip(CircleShape).background(c.error))
+                    Text(hhmm(e.at), fontSize = 14.sp, color = c.textMuted, modifier = Modifier.padding(start = 8.dp, end = 10.dp))
+                    Text(listOfNotNull(healthLabel(e.type), e.detail).joinToString(" · "), fontSize = 15.sp, color = c.textStrong)
+                }
+            }
+            PrimaryAction("Günü aç", top = 20.dp) { dayCur = d; mode = "Gün"; sheetDay = null }
+        }
+    }
+}
+
+private fun healthLabel(t: String) = when (t) { "TEMP" -> "Ateş"; "MED" -> "İlaç"; "SYMPTOM" -> "Belirti"; "VACCINE" -> "Aşı"; else -> null }
+
+private val WEEK_METRICS = listOf("Uyku", "Beslenme", "Bez", "Anne uykusu")
+
+/** Bir gün için seçili ölçüt: (gece, gündüz). Uyku/anne uykusu dakika, diğerleri adet. */
+private fun metricOf(metric: String, l: List<Event>): Pair<Int, Int> {
+    fun split(f: (Event) -> Boolean, v: (Event) -> Int) = l.filter(f).partition { isNight(it.at) }.let { (n, d) -> n.sumOf(v) to d.sumOf(v) }
+    return when (metric) {
+        "Uyku" -> split({ it.type == "SLEEP" }) { parseMinutes(it.detail) }
+        "Beslenme" -> split({ it.type in FEEDS }) { 1 }
+        "Bez" -> split({ it.type == "DIAPER" }) { 1 }
+        else -> split({ it.type == "MOMSLEEP" }) { momSleepMinutes(it.detail) }
+    }
+}
+
+private fun metricText(metric: String, v: Double) = if (metric == "Uyku" || metric == "Anne uykusu") hmShort(v.toInt()) else one(v)
+
+@Composable
+private fun WeekChart(metric: String, weekStart: LocalDate, today: LocalDate, byDay: Map<String, List<Event>>, onMetric: (String) -> Unit) {
+    val c = LocalBebekColors.current
+    val cs = androidx.compose.material3.MaterialTheme.colorScheme
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        WEEK_METRICS.forEach { m ->
+            val sel = m == metric
+            Text(m, fontSize = 14.sp, fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Normal, color = if (sel) cs.onPrimaryContainer else c.textStrong,
+                modifier = Modifier.heightIn(min = 36.dp).clip(RoundedCornerShape(18.dp)).background(if (sel) cs.primaryContainer else c.surface)
+                    .border(if (sel) 2.dp else 1.dp, if (sel) cs.primary else c.border, RoundedCornerShape(18.dp)).clickable { onMetric(m) }
+                    .padding(horizontal = 14.dp, vertical = 8.dp))
+        }
+    }
+    val days = (0..6).map { weekStart.plus(it, DateTimeUnit.DAY) }
+    val vals = days.map { if (it > today) 0 to 0 else metricOf(metric, byDay[it.toString()].orEmpty()) }
+    val maxV = vals.maxOf { it.first + it.second }.coerceAtLeast(1)
+    val night = cs.primary; val dayCol = cs.primary.copy(alpha = .4f)
+    Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 14.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(c.surface).border(1.dp, c.border, RoundedCornerShape(14.dp)).padding(14.dp)) {
+        Row(Modifier.fillMaxWidth().height(150.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Bottom) {
+            vals.forEachIndexed { i, (n, d) ->
+                Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.Bottom, horizontalAlignment = Alignment.CenterHorizontally) {
+                    val tot = n + d
+                    if (tot > 0) Text(if (metric == "Uyku" || metric == "Anne uykusu") "${tot / 60}s" else "$tot", fontSize = 11.sp, color = c.textMuted, style = TabularNums)
+                    Spacer(Modifier.height(2.dp))
+                    Column(Modifier.fillMaxWidth().fillMaxHeight((tot.toFloat() / maxV * 0.85f).coerceAtLeast(if (tot > 0) 0.02f else 0.005f)).clip(RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp))) {
+                        if (d > 0) Box(Modifier.fillMaxWidth().weight(d.toFloat()).background(dayCol))
+                        if (n > 0) Box(Modifier.fillMaxWidth().weight(n.toFloat()).background(night))
+                        if (tot == 0) Box(Modifier.fillMaxSize().background(c.border))
+                    }
+                }
+            }
+        }
+        Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            days.forEach { Text(WD_SHORT[it.dayOfWeek.ordinal], fontSize = 12.sp, color = if (it == today) c.textStrong else c.textMuted, fontWeight = if (it == today) FontWeight.SemiBold else FontWeight.Normal, textAlign = TextAlign.Center, modifier = Modifier.weight(1f)) }
+        }
+        Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
+            listOf(night to "Gece (19–07)", dayCol to "Gündüz").forEach { (col, l) ->
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Box(Modifier.size(10.dp).clip(RoundedCornerShape(2.dp)).background(col)); Text(l, fontSize = 12.sp, color = c.textMuted)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun WeekCompare(metric: String, weekStart: LocalDate, today: LocalDate, birth: LocalDate?, byDay: Map<String, List<Event>>) {
+    val c = LocalBebekColors.current
+    fun avg(from: LocalDate): Double? {
+        val (ok, _) = avgDays(byDay, from, from.plus(6, DateTimeUnit.DAY), today, birth)
+        if (ok.isEmpty()) return null
+        return ok.sumOf { metricOf(metric, byDay[it.toString()].orEmpty()).let { p -> p.first + p.second } }.toDouble() / ok.size
+    }
+    val cur = avg(weekStart); val prev = avg(weekStart.minus(7, DateTimeUnit.DAY))
+    val unit = if (metric == "Uyku" || metric == "Anne uykusu") "" else when (metric) { "Beslenme" -> " beslenme"; else -> " bez" }
+    val text = when {
+        cur == null -> "Bu hafta ortalama için yeterli kaydı olan tamamlanmış gün yok."
+        prev == null -> "Günlük ortalama ${metricText(metric, cur)}$unit. Geçen hafta karşılaştırma için yeterli kayıt yok."
+        else -> {
+            val diff = cur - prev
+            val dTxt = metricText(metric, kotlin.math.abs(diff))
+            "Günlük ortalama ${metricText(metric, cur)}$unit; geçen haftaya göre " +
+                if (kotlin.math.abs(diff) < 0.05) "aynı." else "$dTxt ${if (diff > 0) "daha fazla" else "daha az"}."
+        }
+    }
+    Text(text, fontSize = 14.sp, lineHeight = 20.sp, color = c.textMuted, modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 10.dp))
 }
 
 @Composable
@@ -390,18 +538,25 @@ private fun rangeLabel(days: List<LocalDate>): String {
     else "${a.dayOfMonth} ${MONTHS[a.monthNumber - 1]} – ${b.dayOfMonth} ${MONTHS[b.monthNumber - 1]}"
 }
 
-/** Ortalamaya giren günler: bugüne kadar, en az bir kaydı olan günler (artan sırada). */
-private fun avgDays(byDay: Map<String, List<Event>>, from: LocalDate, to: LocalDate, today: LocalDate): List<LocalDate> {
-    val out = mutableListOf<LocalDate>()
-    var d = from
-    while (d <= to && d <= today) { if (byDay[d.toString()].orEmpty().isNotEmpty()) out += d; d = d.plus(1, DateTimeUnit.DAY) }
-    return out
+/** Ortalamaya giren günler: tamamlanmış (bugünden önce) ve yeterli kaydı olan (≥3 kayıt, uyku ve beslenme içeren) günler; ikinci liste dışarıda kalan eksik günler. */
+private fun avgDays(byDay: Map<String, List<Event>>, from: LocalDate, to: LocalDate, today: LocalDate, birth: LocalDate? = null): Pair<List<LocalDate>, List<LocalDate>> {
+    val ok = mutableListOf<LocalDate>(); val miss = mutableListOf<LocalDate>()
+    var d = if (birth != null && birth > from) birth else from
+    while (d <= to && d < today) {
+        val l = byDay[d.toString()].orEmpty()
+        if (l.size >= 3 && l.any { it.type == "SLEEP" } && l.any { it.type in FEEDS }) ok += d else miss += d
+        d = d.plus(1, DateTimeUnit.DAY)
+    }
+    return ok to miss
 }
 
 @Composable
-private fun AverageCard(days: List<LocalDate>, byDay: Map<String, List<Event>>, onOpen: (String) -> Unit) {
+private fun AverageCard(days: List<LocalDate>, missing: List<LocalDate>, byDay: Map<String, List<Event>>, onOpen: (String) -> Unit) {
     val c = LocalBebekColors.current
-    if (days.isEmpty()) return
+    if (days.isEmpty()) {
+        if (missing.isNotEmpty()) Text("Ortalama için yeterli kaydı olan tamamlanmış gün yok (${missing.size} gün eksik).", fontSize = 14.sp, color = c.textMuted, modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 14.dp))
+        return
+    }
     val n = days.size.toDouble()
     val ev = days.flatMap { byDay[it.toString()].orEmpty() }
     val sleeps = ev.filter { it.type == "SLEEP" }
@@ -436,7 +591,8 @@ private fun AverageCard(days: List<LocalDate>, byDay: Map<String, List<Event>>, 
             .border(1.dp, c.border, RoundedCornerShape(14.dp)).padding(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 4.dp),
     ) {
         Text("Günlük ortalama", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong)
-        Text("${rangeLabel(days)} · ${days.size} günün ortalaması · bir gün = 00:00–24:00", fontSize = 13.sp, color = c.textMuted)
+        Text("${days.size} günün ortalaması" + (if (missing.isEmpty()) "" else " (${missing.size} gün eksik)") + " · ${rangeLabel(days)}", fontSize = 13.sp, color = c.textMuted)
+        if (missing.isNotEmpty()) Text("Dışarıda bırakılan: " + missing.joinToString(", ") { "${it.dayOfMonth} ${MONTHS[it.monthNumber - 1].take(3)}" } + " — kaydı eksik ya da yetersiz.", fontSize = 13.sp, lineHeight = 18.sp, color = c.textMuted, modifier = Modifier.padding(top = 2.dp))
         Spacer(Modifier.height(8.dp))
         Block(c.sleep, LineIcons.Moon, "Uyku", hmLong(((night + dayS.sumOf { parseMinutes(it.detail) }) / n).toInt()), "Uyku", listOf(
             "Gece (19:00–07:00)" to hmLong((night / n).toInt()),
