@@ -12,6 +12,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -181,8 +183,6 @@ fun GrowthRedesignScreen(repo: Repository, baby: Baby, modifier: Modifier = Modi
     var tab by remember { mutableStateOf(GrowthTab.WEIGHT) }
     var adding by remember { mutableStateOf(false) }
     var sizesSheet by remember { mutableStateOf(false) }
-    var diaperRemind by remember { mutableStateOf(false) }
-    androidx.compose.runtime.LaunchedEffect(sizesSheet) { diaperRemind = repo.getSetting("diaper_size_remind") == "1" }
     var editRow by remember { mutableStateOf<Growth?>(null) }
     var detail by remember { mutableStateOf(false) }
     var questionAdded by remember { mutableStateOf(false) }
@@ -204,6 +204,12 @@ fun GrowthRedesignScreen(repo: Repository, baby: Baby, modifier: Modifier = Modi
                 repo, baby, "Büyüme",
                 meta = latestDate?.let { d -> { TopBarMeta("Son ölçüm ${sinceText(d)}") } },
             )
+        }
+        val curDiaper = latestSize(sizes.mapNotNull { it.detail }, "Bez")
+        val lastKg = entries.filter { it.weightKg != null }.maxByOrNull { it.date }?.weightKg
+        val nextDiaper = curDiaper?.let { DIAPER_ORDER.getOrNull(DIAPER_ORDER.indexOf(it) + 1) }
+        if (nextDiaper != null && lastKg != null && diaperNearLimit(curDiaper, lastKg)) item {
+            DiaperUpgradeCard(curDiaper, nextDiaper, lastKg) { scope.launch { repo.addEvent("SIZE", "Bez · $nextDiaper") } }
         }
         if (entries.isEmpty()) {
             item { GrowthNoData(onAdd = { adding = true }) }
@@ -242,7 +248,7 @@ fun GrowthRedesignScreen(repo: Repository, baby: Baby, modifier: Modifier = Modi
                 diaper = latestSize(sizes.mapNotNull { it.detail }, "Bez"),
                 shoe = latestSize(sizes.mapNotNull { it.detail }, "Ayakkabı"),
                 weightKg = entries.filter { it.weightKg != null }.maxByOrNull { it.date }?.weightKg,
-                remind = diaperRemind,
+                heights = entries.mapNotNull { e -> e.heightCm?.let { e.date to it } },
                 onEdit = { sizesSheet = true },
             )
         }
@@ -1215,42 +1221,109 @@ private fun latestSize(details: List<String>, kind: String): String? =
 @Composable
 private fun Modifier.growthStartDivider(): Modifier = background(GrowthOutline).padding(start = 1.dp).background(GrowthBg)
 
+/** Bedenler · son ölçüme göre: kıyafet, bez, ayakkabı satırları + geçiş tahmini. */
 @Composable
-private fun GrowthSizes(clothes: String?, diaper: String?, shoe: String?, weightKg: Double?, remind: Boolean = false, onEdit: () -> Unit = {}) {
-    val dGrowthOutline = GrowthOutline
-    Column(Modifier.padding(top = 24.dp, bottom = 8.dp)) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("Bedenler", fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = GrowthInk, modifier = Modifier.weight(1f).padding(vertical = 8.dp))
-            Text("Güncelle", fontSize = 14.sp, fontWeight = FontWeight.Medium, color = GrowthTeal, modifier = Modifier.clickable(onClick = onEdit).padding(vertical = 12.dp, horizontal = 4.dp))
+private fun GrowthSizes(clothes: String?, diaper: String?, shoe: String?, weightKg: Double?, heights: List<Pair<String, Double>>, onEdit: () -> Unit = {}) {
+    val c = LocalBebekColors.current
+    val cs = MaterialTheme.colorScheme
+    val kg = weightKg?.let { "Kilosu ${kgText(it)} kg" }
+    Column(Modifier.padding(bottom = 8.dp)) {
+        Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 22.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("Bedenler", fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = GrowthInk, modifier = Modifier.weight(1f))
+            Text("Son ölçüme göre", fontSize = 13.sp, color = GrowthMuted)
         }
-        Row(Modifier.padding(horizontal = 20.dp).fillMaxWidth().height(IntrinsicSize.Min).drawBehind {
-            drawLine(dGrowthOutline, Offset(0f, 0.5f), Offset(size.width, 0.5f), 1.dp.toPx())
-            drawLine(dGrowthOutline, Offset(0f, size.height - 0.5f), Offset(size.width, size.height - 0.5f), 1.dp.toPx())
-        }) {
-            SizeMetric("KIYAFET", clothes ?: "—", clothes?.let { CLOTHES_TAG[it] } ?: "Kayıt yok", Modifier.weight(1f))
-            SizeMetric("BEZ", diaper?.let { "$it numara" } ?: "—", if (diaper == null) "Kayıt yok" else "Güncel", Modifier.weight(1f).growthStartDivider(), warning = diaperNearLimit(diaper, weightKg))
-            SizeMetric("AYAKKABI", shoe?.takeIf { it != SHOE_NONE } ?: "—", if (shoe == null || shoe == SHOE_NONE) "Gerekmiyor" else "Güncel", Modifier.weight(1f).growthStartDivider())
-        }
-        if (remind && diaperNearLimit(diaper, weightKg)) {
-            Text("Bez numarasını büyütme zamanı yaklaşıyor: ${weightKg?.let { kgText(it) }} kg, $diaper numaranın üst sınırına yakın.",
-                fontSize = 13.sp, color = GrowthWarning, modifier = Modifier.padding(horizontal = 20.dp).padding(top = 8.dp))
+        Column(Modifier.padding(horizontal = 20.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(c.surface).border(1.dp, c.border, RoundedCornerShape(16.dp))) {
+            SizeRow(LineIcons.Ruler, "Kıyafet", clothes?.let { "$it${CLOTHES_RANGE[it]?.let { r -> " · $r" }.orEmpty()}" } ?: "Seçilmedi",
+                listOfNotNull(kg, clothes?.let { CLOTHES_CM[it] }?.let { "$it cm’ye kadar uyar" }).joinToString(" · ").ifBlank { "Dokunup seçin" },
+                muted = clothes == null, first = true, onClick = onEdit)
+            SizeRow(LineIcons.Diaper, "Bez", diaper?.let { d -> "${diaperName(d)}${DIAPER_KG[d]?.let { (lo, hi) -> " · ${kgText(lo)}–${kgText(hi)} kg" } ?: (if (d == "YD") " · 3 kg altı" else "")}" } ?: "Seçilmedi",
+                listOfNotNull(kg, diaperPosition(diaper, weightKg)).joinToString(" · ").ifBlank { "Dokunup seçin" },
+                muted = diaper == null, onClick = onEdit)
+            val noShoe = shoe == null || shoe == SHOE_NONE
+            SizeRow(LineIcons.Ruler, "Ayakkabı", if (noShoe) SHOE_NONE else "$shoe numara", if (noShoe) "Yürümeye başlayınca önerilir" else "Ayak büyüdükçe güncelleyin",
+                muted = noShoe, onClick = onEdit)
+            clothesForecast(clothes, heights)?.let { (weeks, next) ->
+                Box(Modifier.fillMaxWidth().height(1.dp).background(c.border))
+                Row(Modifier.fillMaxWidth().background(cs.primaryContainer).padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Icon(LineIcons.Info, null, tint = cs.onPrimaryContainer, modifier = Modifier.size(16.dp))
+                    Text(androidx.compose.ui.text.buildAnnotatedString {
+                        append("Bu hızla ")
+                        pushStyle(androidx.compose.ui.text.SpanStyle(fontWeight = FontWeight.Bold)); append(weeks); pop()
+                        append(" içinde $next kıyafetlere geçer.")
+                    }, fontSize = 14.sp, color = cs.onPrimaryContainer, modifier = Modifier.weight(1f))
+                }
+            }
         }
     }
 }
 
 @Composable
-private fun SizeMetric(label: String, value: String, meta: String, modifier: Modifier, warning: Boolean = false) {
-    Column(modifier.padding(10.dp)) {
-        Text(label, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = GrowthMuted, maxLines = 1)
-        Text(value, fontSize = if (value.length > 8) 15.sp else 17.sp, fontWeight = FontWeight.SemiBold, color = GrowthInk, modifier = Modifier.padding(top = 3.dp), maxLines = 1)
-        Text(if (warning) "Sınıra yakın" else meta, fontSize = 12.sp, color = if (warning) GrowthWarning else GrowthMuted, modifier = Modifier.padding(top = 2.dp), maxLines = 1)
+private fun SizeRow(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, value: String, meta: String, muted: Boolean, first: Boolean = false, onClick: () -> Unit) {
+    val c = LocalBebekColors.current
+    if (!first) Box(Modifier.fillMaxWidth().height(1.dp).background(c.border))
+    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+        Box(Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(c.surfaceSubtle), contentAlignment = Alignment.Center) {
+            Icon(icon, null, tint = if (muted) GrowthMuted else GrowthInk, modifier = Modifier.size(20.dp))
+        }
+        Column(Modifier.weight(1f)) {
+            Text(label, fontSize = 13.sp, color = GrowthMuted)
+            Text(value, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = if (muted) GrowthMuted else GrowthInk)
+            Text(meta, fontSize = 12.sp, color = GrowthMuted)
+        }
+        Icon(LineIcons.ChevronRight, null, tint = GrowthMuted, modifier = Modifier.size(16.dp))
     }
 }
 
+/** Bez kilo sınırına yaklaştı: "Bez numarasını büyütme zamanı" + tek dokunuşla bir üst numara. */
+@Composable
+private fun DiaperUpgradeCard(current: String, next: String, kg: Double, onUpgrade: () -> Unit) {
+    val c = LocalBebekColors.current
+    val cs = MaterialTheme.colorScheme
+    Row(
+        Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(c.surface)
+            .border(1.5.dp, cs.primary, RoundedCornerShape(14.dp)).padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Icon(LineIcons.Diaper, null, tint = GrowthInk, modifier = Modifier.size(24.dp))
+        Column(Modifier.weight(1f)) {
+            Text("Bez numarasını büyütme zamanı", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = GrowthInk)
+            Text("${kgText(kg)} kg · ${diaperName(current).lowercase()}nın üst sınırına yakın", fontSize = 14.sp, color = GrowthMuted)
+        }
+        Box(Modifier.height(40.dp).clip(RoundedCornerShape(12.dp)).background(cs.primary).clickable(onClick = onUpgrade).padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
+            Text("$next yap", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = cs.onPrimary)
+        }
+    }
+}
+
+private fun diaperName(d: String) = if (d == "YD") "Yenidoğan" else "$d numara"
+
+private fun diaperPosition(d: String?, kg: Double?): String? {
+    val (lo, hi) = DIAPER_KG[d] ?: return null
+    kg ?: return null
+    val f = (kg - lo) / (hi - lo)
+    return when { f < 0 -> "aralığın altında"; f < 0.34 -> "aralığın başında"; f < 0.8 -> "aralığın ortasında"; f <= 1 -> "aralığın sonuna yakın"; else -> "aralığın üstünde" }
+}
+
+/** Son iki boy ölçümünün hızıyla kıyafetin cm sınırına kaç haftada ulaşılır (yalnızca 8 hafta içindeyse). */
+private fun clothesForecast(clothes: String?, heights: List<Pair<String, Double>>): Pair<String, String>? {
+    val limit = CLOTHES_CM[clothes] ?: return null
+    val next = CLOTHES.getOrNull(CLOTHES.indexOf(clothes) + 1) ?: return null
+    val pts = heights.sortedBy { it.first }.takeLast(2).takeIf { it.size == 2 } ?: return null
+    val days = runCatching { LocalDate.parse(pts[0].first.take(10)).daysUntil(LocalDate.parse(pts[1].first.take(10))) }.getOrNull()?.takeIf { it > 0 } ?: return null
+    val perDay = (pts[1].second - pts[0].second) / days
+    if (perDay <= 0) return null
+    val weeks = ((limit - pts[1].second) / perDay / 7).takeIf { it in 0.0..8.0 } ?: return null
+    val w = weeks.toInt().coerceAtLeast(1)
+    return (if (w <= 1) "1–2 hafta" else "$w–${w + 1} hafta") to next
+}
 
 // ---------------------------------------------------------------------------- Bedenler
 
-private val CLOTHES = listOf("0–3 ay", "3–6 ay", "6–9 ay", "9–12 ay", "12–18 ay", "18–24 ay")
+private val CLOTHES = listOf("Prematüre", "Yenidoğan", "0–3 ay", "3–6 ay", "6–9 ay", "9–12 ay", "12–18 ay", "18–24 ay")
+/** Etiketteki yaklaşık en uzun boy (cm). Markaya göre değişir. */
+private val CLOTHES_CM = mapOf("Prematüre" to 50, "Yenidoğan" to 56, "0–3 ay" to 62, "3–6 ay" to 68, "6–9 ay" to 74, "9–12 ay" to 80, "12–18 ay" to 86, "18–24 ay" to 92)
+private val CLOTHES_RANGE = mapOf("Yenidoğan" to "0–1 ay")
+private val DIAPER_ORDER = listOf("YD", "1", "2", "3", "4", "5", "6")
 private val CLOTHES_TAG = mapOf(
     "0–3 ay" to "62 cm etiket", "3–6 ay" to "68 cm etiket", "6–9 ay" to "74 cm etiket",
     "9–12 ay" to "80 cm etiket", "12–18 ay" to "86 cm etiket", "18–24 ay" to "92 cm etiket",
@@ -1262,6 +1335,12 @@ private const val SHOE_NONE = "Henüz gerekmiyor"
 private fun diaperNearLimit(diaper: String?, kg: Double?): Boolean {
     val r = DIAPER_KG[diaper] ?: return false
     return kg != null && kg >= r.second - (r.second - r.first) * 0.2
+}
+/** Kiloya uyan en küçük numara (aralığın son %20'sinde değilse). */
+private fun suggestedDiaper(kg: Double?): String? {
+    kg ?: return null
+    if (kg < 3.0) return "YD"
+    return DIAPER_ORDER.drop(1).firstOrNull { d -> DIAPER_KG[d]?.let { (lo, hi) -> kg >= lo && kg < hi - (hi - lo) * 0.2 } == true }
 }
 private fun kgText(v: Double) = if (v % 1.0 == 0.0) v.toInt().toString() else v.toString().replace('.', ',')
 
@@ -1275,20 +1354,33 @@ private fun SizesSheet(clothes: String?, diaper: String?, shoe: String?, weightK
     var sh by remember { mutableStateOf(shoe ?: SHOE_NONE) }
     var remind by remember { mutableStateOf(false) }
     androidx.compose.runtime.LaunchedEffect(Unit) { remind = repo.getSetting("diaper_size_remind") == "1" }
-    DesignSheet("Bedenler", onDismiss) {
+    DesignSheet("Bedenleri güncelle", onDismiss) {
         FieldLabel("Kıyafet")
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             CLOTHES.forEach { o -> SizeChip(o, cl == o) { cl = o } }
         }
         FieldLabel("Bez numarası")
-        ChoiceRow(listOf("1", "2", "3", "4", "5", "6"), di) { di = it }
-        DIAPER_KG[di]?.let { (lo, hi) ->
-            val near = diaperNearLimit(di, weightKg)
-            Text(
-                if (near) "$di numaranın kilo aralığının sonuna yaklaşıyor (${kgText(lo)}–${kgText(hi)} kg)"
-                else "$di numara genelde ${kgText(lo)}–${kgText(hi)} kg için",
-                fontSize = 13.sp, color = if (near) c.warning else c.textMuted, modifier = Modifier.padding(top = 6.dp),
-            )
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            DIAPER_ORDER.forEach { d ->
+                val sel = di == d
+                Column(
+                    Modifier.width(72.dp).height(52.dp).clip(RoundedCornerShape(12.dp)).background(if (sel) c.actionContainer else c.surface)
+                        .border(if (sel) 2.dp else 1.dp, if (sel) c.action else c.border, RoundedCornerShape(12.dp)).clickable { di = d },
+                    horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
+                ) {
+                    Text(d, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong)
+                    Text(DIAPER_KG[d]?.let { (lo, hi) -> "${kgText(lo)}–${kgText(hi)} kg" } ?: "<3 kg", fontSize = 11.sp, color = c.textMuted)
+                }
+            }
+        }
+        val sug = suggestedDiaper(weightKg)
+        if (sug != null && weightKg != null) {
+            Text(androidx.compose.ui.text.buildAnnotatedString {
+                append("Öneri: ${kgText(weightKg)} kg için ")
+                pushStyle(androidx.compose.ui.text.SpanStyle(fontWeight = FontWeight.Bold)); append(diaperName(sug).lowercase()); pop()
+                append(". Markadan markaya değişir; sızdırma ya da iz bırakma olursa bir üst numaraya geçin.")
+            }, fontSize = 13.sp, lineHeight = 19.sp, color = c.textStrong,
+                modifier = Modifier.padding(top = 12.dp).fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(c.surfaceSubtle).padding(12.dp))
         }
         FieldLabel("Ayakkabı")
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
