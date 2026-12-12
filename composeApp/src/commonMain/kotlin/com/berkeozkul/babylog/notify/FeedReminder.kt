@@ -13,6 +13,7 @@ import kotlinx.datetime.toLocalDateTime
 object FeedReminder {
     const val ID = "feed_due"
     const val ENABLED = "notification_feed"
+    const val NIGHT = "notification_feed_night"
     const val HOURS = "notification_feed_minutes"
     val OPTIONS = listOf(120, 150, 180, 210, 240)
     const val DEFAULT = 180
@@ -41,7 +42,7 @@ object FeedReminder {
         val fireMs = at.toInstant(tz).toEpochMilliseconds() + interval * 60_000L
         if (fireMs <= now.toInstant(tz).toEpochMilliseconds()) return skip()
         val prefs = repo.notificationPreferences()
-        if (prefs.quietEnabled) {
+        if (prefs.quietEnabled && repo.getSetting(NIGHT)?.toBooleanStrictOrNull() != true) {
             val h = kotlinx.datetime.Instant.fromEpochMilliseconds(fireMs).toLocalDateTime(tz).hour
             val inQuiet = if (prefs.quietStartHour > prefs.quietEndHour) h >= prefs.quietStartHour || h < prefs.quietEndHour
             else h >= prefs.quietStartHour && h < prefs.quietEndHour

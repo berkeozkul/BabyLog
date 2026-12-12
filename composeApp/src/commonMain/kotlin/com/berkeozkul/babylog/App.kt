@@ -189,6 +189,12 @@ fun App(
         }
     }
 
+    // Süt stoğu son kullanma hatırlatmaları
+    val milkBagsForNotify by repo.milkBags().collectAsState(initial = null)
+    LaunchedEffect(milkBagsForNotify, notificationRevision) {
+        milkBagsForNotify?.let { com.berkeozkul.babylog.notify.MilkReminder.reschedule(repo, notifier, it) }
+    }
+
     // Sıradaki aşı için bir gün önce 09:00'a hatırlatma kur
     LaunchedEffect(baby?.id, notificationRevision) {
         val b = baby ?: return@LaunchedEffect

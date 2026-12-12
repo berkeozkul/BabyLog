@@ -84,6 +84,7 @@ fun NotificationSettingsScreen(repo: Repository, notifier: Notifier, modifier: M
     var feed by remember { mutableStateOf(true) }
     var feedMin by remember { mutableStateOf(com.berkeozkul.babylog.notify.FeedReminder.DEFAULT) }
     var pickFeed by remember { mutableStateOf(false) }
+    var feedNight by remember { mutableStateOf(false) }
     var milk by remember { mutableStateOf(true) }
     var editingQuiet by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
@@ -92,6 +93,7 @@ fun NotificationSettingsScreen(repo: Repository, notifier: Notifier, modifier: M
         med = repo.getSetting("notification_med")?.toBooleanStrictOrNull() ?: true
         feed = com.berkeozkul.babylog.notify.FeedReminder.enabled(repo)
         feedMin = com.berkeozkul.babylog.notify.FeedReminder.intervalMinutes(repo)
+        feedNight = repo.getSetting(com.berkeozkul.babylog.notify.FeedReminder.NIGHT)?.toBooleanStrictOrNull() ?: false
         milk = repo.getSetting("notification_milk")?.toBooleanStrictOrNull() ?: true
     }
     fun save(key: String, value: String) { notifier.requestPermission(); scope.launch { repo.setSetting(key, value) } }
@@ -111,7 +113,11 @@ fun NotificationSettingsScreen(repo: Repository, notifier: Notifier, modifier: M
             }
             if (feed) {
                 SetDivider()
-                SetRow(LineIcons.Clock, "Beslenme aralığı", "Gece için sessiz saatler geçerli", value = com.berkeozkul.babylog.notify.FeedReminder.label(feedMin), onClick = { pickFeed = true })
+                SetRow(LineIcons.Clock, "Beslenme aralığı", null, value = com.berkeozkul.babylog.notify.FeedReminder.label(feedMin), onClick = { pickFeed = true })
+                SetDivider()
+                SetRow(LineIcons.Moon, "Gece de hatırlat", "Sessiz saatlerde de beslenme bildirimi gelir", sw = feedNight) {
+                    feedNight = it; save(com.berkeozkul.babylog.notify.FeedReminder.NIGHT, "$it")
+                }
             }
             SetDivider()
             SetRow(LineIcons.Moon, "Uyku penceresi", "Uyanıklık süresine göre", value = if (prefs.sleepEnabled) "Açık" else "Kapalı", onClick = onWakeWindow)
