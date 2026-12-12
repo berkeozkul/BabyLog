@@ -73,7 +73,7 @@ private val SUGGESTED = listOf("ek gıda", "gaz sancısı", "uyku düzeni", "emz
 private val HEALTH_WORDS = listOf("ateş", "ates", "öksür", "kusma", "ishal", "döküntü", "hasta")
 
 private fun catIcon(cat: String): ImageVector = when (cat) {
-    "Gelişim" -> BtIcons.Gelisim
+    "Gelişim" -> BtIcons.Filiz
     "Bakım" -> BtIcons.Bez
     "Uyku" -> BtIcons.Uyku
     "Beslenme" -> BtIcons.Emzirme
@@ -275,7 +275,8 @@ private fun FeaturedCard(g: Guide, week: Int, saved: Boolean, onSave: () -> Unit
         Box(Modifier.fillMaxWidth().height(120.dp).background(c.actionContainer)) {
             Text("BU HAFTA · $week. HAFTA", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.5.sp, color = c.action,
                 modifier = Modifier.align(Alignment.BottomStart).padding(start = 14.dp, bottom = 12.dp).clip(RoundedCornerShape(6.dp)).background(c.surface).padding(horizontal = 8.dp, vertical = 3.dp))
-            Box(Modifier.align(Alignment.TopEnd).padding(top = 1.dp, end = 3.dp).size(44.dp).clip(CircleShape).clickable(onClick = onSave), contentAlignment = Alignment.Center) {
+            Icon(BtIcons.Filiz, null, Modifier.align(Alignment.TopEnd).padding(top = 12.dp, end = 14.dp).size(56.dp), tint = c.action)
+            Box(Modifier.align(Alignment.TopStart).padding(top = 1.dp, start = 3.dp).size(44.dp).clip(CircleShape).clickable(onClick = onSave), contentAlignment = Alignment.Center) {
                 Icon(bookmarkIcon(saved), if (saved) "Kaydedildi" else "Kaydet", Modifier.size(22.dp), tint = c.action)
             }
         }
