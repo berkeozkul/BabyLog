@@ -556,10 +556,7 @@ fun TodayDayScreen(
             Modifier.fillMaxSize(),
             contentPadding = PaddingValues(bottom = if (selectedAnalysis) 16.dp else 96.dp),
         ) {
-            item { TabTopBar(repo, baby, title = null, modifier = Modifier.padding(bottom = 12.dp), extra = listOf(TopBarAction(LineIcons.Mic, "Sesle kayıt") { openVoice() }), onBaby = { switchingBaby = true }) }
-            item {
-                WeekStrip(repo, today, viewDay ?: today, events.size, onPick = { d -> viewDay = if (d == today) null else d }, onCalendar = { showHistory = true })
-            }
+            item { TabTopBar(repo, baby, title = null, modifier = Modifier.padding(bottom = 12.dp), extra = listOf(TopBarAction(LineIcons.Clock, "Geçmiş") { showHistory = true }), onBaby = { switchingBaby = true }) }
             viewDay?.let { vd ->
                 item { ViewingBanner(vd) { viewDay = null } }
                 item { SummaryRow(summarize(pastEvents)) }
@@ -574,100 +571,76 @@ fun TodayDayScreen(
                 item { SecondaryAction("Bu güne kayıt ekle", modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp)) { addToPast = true } }
                 return@LazyColumn
             }
-            item {
-                val wk = birth?.let { (com.berkeozkul.babylog.model.ageInDays(it, today) / 7 + 1).coerceIn(1, 53) }
-                TodayShortcuts(wk, onAssistant = onOpenAssistant, onDev = { showDev = true }, onExplore = onOpenExplore)
-            }
             shiftPlan?.let { p -> item { ShiftStrip(p, now, shiftNight) { handover = true } } }
             item { PartnerShiftRequestCard(repo) }
-            val emptyDay = events.isEmpty() && sleepingEvent == null && nursing == null && !selectedAnalysis
+            val emptyDay = events.isEmpty() && sleepingEvent == null && nursing == null && pump == null && !selectedAnalysis
             item { NowPlayingBar(onOpen = onOpenSounds) }
-            if (!emptyDay) item { DaySegmented(selectedAnalysis) { selectedAnalysis = it } }
 
-            if (emptyDay) {
-                item {
-                    DayEmptyStart(
-                        now = now,
-                        onStartSleep = { scope.launch { repo.addEvent("SLEEP", null); notifier.cancel(NotifyIds.SLEEP_WINDOW) } },
-                        onFed = { dialogFor = "NURSE" },
-                        onBackfill = { dialogFor = "ALL" },
-                    )
-                }
-            } else if (selectedAnalysis) {
+            if (selectedAnalysis) {
+                item { DaySegmented(selectedAnalysis) { selectedAnalysis = it } }
                 item { AnalysisSection(repo) }
             } else {
-                if (sleepingEvent != null) {
-                    item {
-                        val start = runCatching { LocalDateTime.parse(sleepingEvent.at) }.getOrNull()
-                        DayActiveTimer(
-                            label = "UYUYOR",
-                            start = start?.let(::dayTimeFromDate).orEmpty(),
-                            elapsed = dayTimer(start?.let { daySecondsBetween(it, now) } ?: 0),
-                            action = "Uyandı",
-                            accent = DaySleep,
-                            icon = LineIcons.Sleep,
-                            metaTop = run {
-                                val done = events.count { it.type == "SLEEP" && it.detail != null && (dayMinute(it.at) ?: 0) >= 6 * 60 }
-                                val night = start != null && (start.hour >= 20 || start.hour < 6)
-                                if (night) "Gece uykusu" else "Gündüz uykusu ${done + 1}"
-                            },
-                            metaBottom = run {
-                                val mins = events.filter { it.type == "SLEEP" && it.detail != null && (dayMinute(it.at) ?: 0) >= 6 * 60 }.map { parseMinutes(it.detail) }.filter { it > 0 }
-                                if (mins.isEmpty()) "" else (mins.sum() / mins.size).let { a -> if (a >= 60) "Ortalama ${a / 60} sa ${a % 60} dk" else "Ortalama $a dk" }
-                            },
-                            onAction = ::endSleep,
-                            onEdit = { editEvent = sleepingEvent },
-                        )
-                    }
-                } else if (nursing == null && wakeResult != null && minutesBetween(wakeResult!!.wakeAt, now) < 8 * 60) {
-                    item {
-                        WakeWindowCard(
-                            wakeResult!!, now,
-                            onSlept = { scope.launch { repo.addEvent("SLEEP", null); notifier.cancel(NotifyIds.SLEEP_WINDOW) } },
-                            onExplain = { explainWake = true },
-                            onSound = onOpenSounds,
-                        )
-                    }
-                }
-                if (sleepingEvent == null && nursing == null) pump?.let { active ->
-                    item {
-                        DayActiveTimer(
-                            label = "SÜT SAĞMA",
-                            start = dayTimeFromDate(active.first),
-                            elapsed = dayTimer(daySecondsBetween(active.first, now)),
-                            action = "Bitir ve ml gir",
-                            accent = DayNurse,
-                            icon = LineIcons.Pump,
-                            showEdit = false,
-                            metaTop = "Hedef ${formatMinutes(active.second)}",
-                            onAction = ::endPump,
-                            onEdit = {},
-                        )
+                // Üstteki tek durum kartı
+                item {
+                    when {
+                        sleepingEvent != null -> {
+                            val start = runCatching { LocalDateTime.parse(sleepingEvent.at) }.getOrNull()
+                            HeroSleeping(
+                                elapsed = dayTimer(start?.let { daySecondsBetween(it, now) } ?: 0),
+                                since = start?.let(::dayTimeFromDate).orEmpty(),
+                                usual = if (avgSleepMin > 0) formatMinutes(avgSleepMin) else null,
+                                onWake = ::endSleep,
+                                onEdit = { editEvent = sleepingEvent },
+                            )
+                        }
+                        nursing != null -> {
+                            val active = nursing!!
+                            HeroNursing(
+                                startHm = dayTimeFromDate(active.first), side = active.second,
+                                elapsed = dayTimer(daySecondsBetween(active.first, nursingPausedAt ?: now)),
+                                paused = nursingPausedAt != null,
+                                onSwitch = { switchNursingSide(if (active.second == "Sol") "Sağ" else "Sol") },
+                                onPause = ::toggleNursingPause, onEnd = ::endNursing,
+                            )
+                        }
+                        pump != null -> HeroPump(dayTimer(daySecondsBetween(pump!!.first, now)), formatMinutes(pump!!.second), ::endPump)
+                        emptyDay -> HeroWelcome(baby.name, onSleep = { dialogFor = "SLEEP" }, onNurse = { dialogFor = "NURSE" }, onDiaper = { dialogFor = "DIAPER" })
+                        wakeResult != null && minutesBetween(wakeResult!!.wakeAt, now) < 8 * 60 -> {
+                            val r = wakeResult!!
+                            val awake = minutesBetween(r.wakeAt, now).coerceAtLeast(0)
+                            val lo = minutesBetween(r.wakeAt, r.start); val hi = minutesBetween(r.wakeAt, r.end)
+                            fun h(m: Int) = if (m % 60 == 0) "${m / 60}" else ((m / 6) / 10.0).toString().replace('.', ',').removeSuffix(",0")
+                            val total = (hi * 1.1f).coerceAtLeast(1f)
+                            HeroAwake(
+                                elapsed = "${awake / 60}:${(awake % 60).toString().padStart(2, '0')}",
+                                windowLabel = if (hi > 0) "${h(lo)}–${h(hi)} sa" else null,
+                                wakeHm = dayTimeFromDate(r.wakeAt), nextHm = dayTimeFromDate(r.start),
+                                progress = awake / total, windowFrom = lo / total,
+                                onSleep = { scope.launch { repo.addEvent("SLEEP", null); notifier.cancel(NotifyIds.SLEEP_WINDOW) } },
+                            )
+                        }
+                        else -> {}
                     }
                 }
-                if (sleepingEvent == null) nursing?.let { active ->
-                    item {
-                        DayActiveTimer(
-                            label = "EMZİRME",
-                            start = dayTimeFromDate(active.first),
-                            elapsed = dayTimer(daySecondsBetween(active.first, nursingPausedAt ?: now)),
-                            action = "Bitir ve kaydet",
-                            accent = DayNurse,
-                            icon = LineIcons.Nurse,
-                            showEdit = false,
-                            metaTop = if (nursingPausedAt != null) "Duraklatıldı" else "",
-                            metaBottom = "Son başlanan: ${active.second}",
-                            activeSide = active.second,
-                            onSide = ::switchNursingSide,
-                            secondaryAction = if (nursingPausedAt != null) "Sürdür" else "Duraklat",
-                            onSecondary = ::toggleNursingPause,
-                            onAction = ::endNursing,
-                            onEdit = {},
-                        )
-                    }
+                // Üç özet kutusu
+                item {
+                    var sleepMin = events.filter { it.type == "SLEEP" }.sumOf { parseMinutes(it.detail) }
+                    sleepingEvent?.let { ev -> runCatching { LocalDateTime.parse(ev.at) }.getOrNull()?.let { sleepMin += (daySecondsBetween(it, now) / 60).toInt() } }
+                    val feedsList = events.filter { it.type == "FEED" || it.type == "NURSE" }
+                    val diaperList = events.filter { it.type == "DIAPER" }
+                    val wet = diaperList.count { it.detail.orEmpty().contains("Çiş") }
+                    val dirty = diaperList.count { it.detail.orEmpty().contains("aka") }
+                    HomeStats(
+                        sleep = if (sleepMin > 0) formatMinutes(sleepMin) else null, sleepMeta = "bugün",
+                        feeds = feedsList.size,
+                        feedMeta = feedsList.maxByOrNull { it.at }?.let { e -> runCatching { LocalDateTime.parse(e.at) }.getOrNull() }?.let { t ->
+                            val m = minutesBetween(t, now).coerceAtLeast(0); "son: ${if (m < 60) "$m dk" else "${m / 60} sa"} önce"
+                        },
+                        diapers = diaperList.size,
+                        diaperMeta = if (diaperList.isEmpty()) null else "$wet ıslak · $dirty kirli",
+                        onClick = { selectedAnalysis = true },
+                    )
                 }
-
-                item { DayRecentAndNext(events, sleepingEvent, wakeResult, now) }
 
                 medDoses.forEach { d ->
                     item(key = "med_${d.name}") {
@@ -694,11 +667,6 @@ fun TodayDayScreen(
                         }
                     }
                 }
-                birth?.let { b -> item { WeekDevCard(b, today, baby.name.uppercase()) { showDev = true } } }
-                birth?.let { b -> com.berkeozkul.babylog.model.currentOrSoonPhase(b, today)?.let { ph ->
-                    item { GrowthPhaseCard(b, today, ph) { showPhases = true } }
-                } }
-                item { DayActivityRail(events, now) { editEvent = it } }
                 item {
                     val todayAll = events + growthAsEvents(growthAll, today)
                     var sleepMin = events.filter { it.type == "SLEEP" }.sumOf { parseMinutes(it.detail) }
@@ -714,6 +682,13 @@ fun TodayDayScreen(
                         )
                     }
                 }
+                birth?.let { b ->
+                    val wk = (com.berkeozkul.babylog.model.ageInDays(b, today) / 7 + 1).coerceIn(1, 53)
+                    item { HomeSectionHeader("Bu hafta", "$wk. hafta") }
+                    item { WeekDevCard(b, today, baby.name.uppercase()) { showDev = true } }
+                    com.berkeozkul.babylog.model.currentOrSoonPhase(b, today)?.let { ph -> item { GrowthPhaseCard(b, today, ph) { showPhases = true } } }
+                }
+                item { DayActivityRail(events, now) { editEvent = it } }
             }
         }
 
