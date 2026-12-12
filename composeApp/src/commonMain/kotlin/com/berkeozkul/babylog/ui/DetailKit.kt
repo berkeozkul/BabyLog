@@ -52,6 +52,7 @@ internal fun DetailPage(
     action: String? = null,
     onAction: () -> Unit = {},
     scroll: Boolean = true,
+    divider: Boolean = true,
     bottom: (@Composable ColumnScope.() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
@@ -72,7 +73,7 @@ internal fun DetailPage(
                 TextButton(onClick = onAction) { Text(action, fontSize = 15.sp, fontWeight = FontWeight.Medium, color = c.action) }
             }
         }
-        Box(Modifier.fillMaxWidth().height(1.dp).background(c.border))
+        if (divider) Box(Modifier.fillMaxWidth().height(1.dp).background(c.border))
         Column(
             Modifier.weight(1f).fillMaxWidth().let { if (scroll) it.verticalScroll(rememberScrollState()) else it },
             content = content,

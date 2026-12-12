@@ -33,6 +33,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.text.SpanStyle
@@ -113,7 +114,9 @@ fun FamilySyncScreen(
     var joining by remember { mutableStateOf(false) }
     var leaving by remember { mutableStateOf(false) }
     var profileOf by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
-    var inviting by remember { mutableStateOf(false) }
+    var showCode by remember { mutableStateOf(false) }
+    var joinedDone by remember { mutableStateOf(false) }
+    var askName by remember { mutableStateOf(false) }
     var linkCode by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(FamilyInviteLink.pendingCode) {
         FamilyInviteLink.pendingCode?.let { linkCode = it; joining = true; FamilyInviteLink.pendingCode = null }
@@ -143,172 +146,177 @@ fun FamilySyncScreen(
         JoinFamilyPage(
             controller, displayName, babyNames, initialCode = linkCode,
             onBack = { joining = false; linkCode = null },
-            onJoined = { joining = false; scope.launch { refresh() } },
+            onJoined = { joining = false; joinedDone = true; scope.launch { refresh() } },
         )
         return
     }
 
-    DetailPage(
-        "Aile ve bakıcılar", onBack, modifier,
-        subtitle = babyNames.takeIf { it.isNotBlank() && connectedCode != null }?.let { "$it paylaşılıyor" },
-    ) {
-        val code = info?.code?.takeIf { it.isNotBlank() } ?: connectedCode
-        if (code != null) {
-            Row(Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+    val cs = androidx.compose.material3.MaterialTheme.colorScheme
+    val code = info?.code?.takeIf { it.isNotBlank() } ?: connectedCode
+
+    if (joinedDone) {
+        Column(modifier.fillMaxSize().background(c.background).padding(horizontal = 28.dp)) {
+            Column(Modifier.weight(1f).fillMaxWidth().padding(top = 150.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Box(Modifier.size(72.dp).clip(CircleShape).background(cs.primaryContainer), contentAlignment = Alignment.Center) {
+                    Icon(BebekIcons.line(BebekIcons.Check), null, tint = cs.primary, modifier = Modifier.size(34.dp))
+                }
+                Text("${babyNames.ifBlank { "Bebeğin" }.let(::trPossessive)} ailesine katıldınız", fontSize = 22.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.padding(top = 16.dp))
+                Text("Ailenin kayıtları telefonunuza indiriliyor.", fontSize = 15.sp, lineHeight = 22.sp, color = c.textMuted,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.padding(top = 12.dp))
                 val st = com.berkeozkul.babylog.ui.motion.SyncStatus
-                com.berkeozkul.babylog.ui.motion.SyncIndicator(st.syncing, if (st.syncing || st.lastOk) c.action else c.textMuted, size = 16.dp)
-                Text(if (st.syncing) "Eşitleniyor…" else if (st.lastOk) "Eşitlendi" else "Eşitleme bekliyor", fontSize = 13.sp, color = c.textMuted, modifier = Modifier.padding(start = 8.dp))
-            }
-            // --- Bağlı: fotoğraflı üyeler
-            val members = info?.members.orEmpty()
-            fun shown(m: com.berkeozkul.babylog.sync.FamilyMember) =
-                (if (m.me) displayName.ifBlank { m.name } else m.name).ifBlank { if (m.me) "Siz" else "Aile üyesi" }
-            if (members.isNotEmpty()) FamilySummaryCard(members.map(::shown))
-            if (members.isNotEmpty()) {
-                Text(
-                    "ÜYELER", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, letterSpacing = .52.sp, color = c.textMuted,
-                    modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 24.dp, bottom = 6.dp),
-                )
-                RowDivider()
-                members.forEach { m ->
-                    val name = shown(m)
-                    val prof = Members.of(name)
-                    Row(
-                        Modifier.fillMaxWidth().clickable(enabled = picker != null) { profileOf = name to m.me }.padding(horizontal = 20.dp, vertical = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        MemberAvatar(name, 48)
-                        Column(Modifier.weight(1f)) {
-                            Text(if (m.me) "$name (siz)" else name, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong)
-                            Text(listOf(prof?.role.orEmpty(), m.role).filter { it.isNotBlank() }.joinToString(" · "), fontSize = 14.sp, color = c.textMuted)
-                        }
-                        when {
-                            m.me -> Text("Bu cihaz", fontSize = 13.sp, color = c.textMuted)
-                            prof?.photo.isNullOrBlank() && picker != null -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Icon(BtIcons.Fotograf, null, tint = c.action, modifier = Modifier.size(16.dp))
-                                Text("Fotoğraf ekle", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = c.action)
-                            }
-                            m.online -> Text("Çevrimiçi", fontSize = 13.sp, color = c.textMuted)
-                        }
-                        if (picker != null) Icon(LineIcons.ChevronRight, null, tint = c.textMuted, modifier = Modifier.size(16.dp))
-                    }
-                    RowDivider()
+                Box(Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp).fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)).background(c.surfaceSubtle)) {
+                    if (st.syncing) androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxSize(), color = cs.primary, trackColor = c.surfaceSubtle)
+                    else Box(Modifier.fillMaxSize().background(cs.primary))
                 }
             }
-            Row(
-                Modifier.padding(20.dp).fillMaxWidth().heightIn(min = 52.dp).clip(RoundedCornerShape(10.dp)).background(c.surface)
-                    .border(1.dp, c.border, RoundedCornerShape(10.dp)).clickable { inviting = true },
-                horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(BtIcons.Ekle, null, tint = c.textStrong, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(6.dp))
-                Text("Kişi davet et", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong)
-            }
-            if (inviting) DesignSheet("Kişi davet et", { inviting = false }) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("DAVET KODU", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.6.sp, color = c.textMuted, modifier = Modifier.weight(1f))
-                    info?.expiresAt?.let(::hoursLeft)?.let { Text("${it.substringBefore(" sa ").let { h -> if (h == it) it else "$h sa" }} kaldı", fontSize = 12.sp, color = c.textMuted) }
+            Box(Modifier.padding(bottom = 40.dp)) { FamBtn("Bugün ekranına git", filled = true) { joinedDone = false; onBack() } }
+        }
+        return
+    }
+
+    if (showCode && code != null) {
+        DetailPage("Aile kodu", { showCode = false }, modifier, divider = false) {
+            Column(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text("Bu kodu eklemek istediğiniz kişiye gönderin", fontSize = 15.sp, color = c.textMuted, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                Spacer(Modifier.height(18.dp))
+                CodeBoxes(code, active = -1, w = 40, h = 52)
+                Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Icon(LineIcons.Clock, null, tint = c.textMuted, modifier = Modifier.size(14.dp))
+                    Text("${info?.expiresAt?.let(::hoursLeft) ?: "48 sa"} geçerli · tek kullanımlık", fontSize = 13.sp, color = c.textMuted)
                 }
-                Text(spaced(code), fontSize = 34.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 2.sp, color = c.textStrong, modifier = Modifier.padding(top = 6.dp))
-                InviteQr(code, Modifier.padding(top = 14.dp))
-                Row(Modifier.padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    CodeActions(code, babyNames, backupIo, Modifier.weight(1f))
+                val ink = cs.onSurface
+                Box(Modifier.padding(top = 20.dp).size(150.dp).clip(RoundedCornerShape(14.dp)).background(androidx.compose.ui.graphics.Color.White)
+                    .border(1.dp, c.border, RoundedCornerShape(14.dp)).padding(10.dp)) {
+                    androidx.compose.foundation.Image(io.github.alexzhirkevich.qrose.rememberQrCodePainter(FamilyInviteLink.of(code)), "Davet bağlantısı QR kodu", Modifier.fillMaxSize(),
+                        colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(ink, androidx.compose.ui.graphics.BlendMode.SrcIn))
                 }
-                Text(
-                    "Yeni kod oluştur", fontSize = 14.sp, color = c.action, fontWeight = FontWeight.Medium,
-                    modifier = Modifier.padding(top = 12.dp).clickable(enabled = !busy) {
-                        scope.launch { busy = true; runCatching { controller.newInviteCode() }; refresh(); busy = false }
-                    }.padding(vertical = 6.dp),
-                )
-                Text("Kod tek kullanımlıktır. Biri katılınca yeni bir kod otomatik oluşur.", fontSize = 13.sp, color = c.textMuted, modifier = Modifier.padding(top = 4.dp))
+                Text("Yanınızdaysa telefonunun kamerasıyla okutsun,\nuygulama kod yazılı açılır.", fontSize = 13.sp, lineHeight = 19.sp, color = c.textMuted,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.padding(top = 8.dp))
             }
-            FootNote("Profil fotoğrafları küçük bir kopya olarak yalnızca aile üyelerinin telefonlarına eşitlenir.\nAnne bölümü ve EPDS sonuçları hiçbir zaman paylaşılmaz.")
-            Text(
-                "Aileden ayrıl", fontSize = 15.sp, color = c.error,
-                modifier = Modifier.padding(horizontal = 20.dp).clickable { leaving = true }.padding(vertical = 10.dp),
+            val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
+            var copied by remember { mutableStateOf(false) }
+            Row(Modifier.padding(start = 20.dp, end = 20.dp, top = 22.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Box(Modifier.heightIn(min = 52.dp).clip(RoundedCornerShape(10.dp)).background(c.surface).border(1.dp, c.border, RoundedCornerShape(10.dp))
+                    .clickable { clipboard.setText(AnnotatedString(code)); copied = true }.padding(horizontal = 16.dp), contentAlignment = Alignment.Center) {
+                    Text(if (copied) "Kopyalandı" else "Kopyala", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong)
+                }
+                Box(Modifier.weight(1f)) { FamBtn("Paylaş", filled = true) { backupIo.shareMessage(shareText(babyNames, code)) } }
+            }
+            Text("Kod tek kullanımlıktır; biri katılınca yeni bir kod oluşur.", fontSize = 13.sp, color = c.textMuted, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 16.dp))
+            if (info?.expiresAt?.let(::hoursLeft) == null && info != null) Text(
+                "Yeni kod oluştur", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = cs.primary, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                modifier = Modifier.fillMaxWidth().padding(top = 8.dp).clickable(enabled = !busy) { scope.launch { busy = true; runCatching { controller.newInviteCode() }; refresh(); busy = false } }.padding(vertical = 12.dp),
             )
-            Spacer(Modifier.height(20.dp))
-        } else {
-            // --- Kurulmamış
-            Column(Modifier.padding(20.dp)) {
-                Text("Kayıtları birlikte tutun", fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong)
-                Text(
-                    "Eşiniz, anneanneniz ya da bakıcınız eklediği kayıtları anında görürsünüz.",
-                    fontSize = 14.sp, lineHeight = 20.sp, color = c.textMuted, modifier = Modifier.padding(top = 6.dp),
-                )
-                if (!SyncConfig.isConfigured) {
-                    NoteBox("Aile eşitlemesi çok yakında. Şimdilik kayıtlarınız yalnızca bu cihazda tutuluyor.")
-                } else {
-                    FieldLabel("Adınız")
-                    DesignInput(displayName, { displayName = it }, "Örn. Zeynep")
-                    createError?.let { e ->
-                        Column(
-                            Modifier.padding(top = 16.dp).fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(c.surface)
-                                .border(1.dp, c.error, RoundedCornerShape(10.dp)).padding(14.dp),
-                        ) {
-                            Text(if (e.error == FamilyError.OFFLINE) e.error.title else "Aile oluşturulamadı", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong)
-                            Text(e.error.message, fontSize = 14.sp, lineHeight = 20.sp, color = c.textMuted, modifier = Modifier.padding(top = 4.dp))
-                            Text("Hata kodu: ${e.code}", fontSize = 12.sp, color = c.textMuted, modifier = Modifier.padding(top = 8.dp))
-                            if (e.detail.isNotBlank()) Text(e.detail, fontSize = 11.sp, lineHeight = 15.sp, color = c.textMuted, modifier = Modifier.padding(top = 4.dp))
-                        }
-                    }
-                    PrimaryAction(if (createError != null) "Tekrar dene" else if (busy) "Oluşturuluyor…" else "Yeni aile oluştur", enabled = !busy) {
-                        scope.launch {
-                            busy = true; createError = null
-                            repo.setSetting(KEY_DISPLAY_NAME, displayName.trim())
-                            runCatching { controller.createFamily(SyncConfig.SUPABASE_URL, SyncConfig.SUPABASE_ANON_KEY, displayName.trim(), babyNames) }
-                                .onSuccess { created = it; refresh() }
-                                .onFailure { createError = (it as? FamilyException) ?: FamilyException(it.toFamilyError(), detail = "${it::class.simpleName}: ${it.message.orEmpty().take(200)}") }
-                            busy = false
-                        }
-                    }
-                    FieldLabel("Davet kodunuz mu var?", top = 28)
-                    SecondaryAction("Aileye katıl", Modifier.fillMaxWidth()) {
-                        scope.launch { repo.setSetting(KEY_DISPLAY_NAME, displayName.trim()) }
-                        joining = true
-                    }
-                }
-            }
-            FootNote("Anne bölümü ve EPDS sonuçları hiçbir zaman paylaşılmaz.")
+        }
+        return
+    }
+
+    fun createFamily() {
+        if (displayName.isBlank()) { askName = true; return }
+        scope.launch {
+            busy = true; createError = null
+            repo.setSetting(KEY_DISPLAY_NAME, displayName.trim())
+            runCatching { controller.createFamily(SyncConfig.SUPABASE_URL, SyncConfig.SUPABASE_ANON_KEY, displayName.trim(), babyNames) }
+                .onSuccess { refresh(); showCode = true }
+                .onFailure { createError = (it as? FamilyException) ?: FamilyException(it.toFamilyError(), detail = "${it::class.simpleName}: ${it.message.orEmpty().take(200)}") }
+            busy = false
         }
     }
 
-    created?.let { code ->
-        DesignSheet("Aile oluşturuldu", { created = null }) {
-            Text("Davet kodunuz hazır", fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong, modifier = Modifier.padding(top = 12.dp))
-            Text(
-                buildAnnotatedString {
-                    append("Eşinize ya da bakıcınıza bu kodu söyleyin. Kendi telefonunda ")
-                    withStyle(SpanStyle(fontWeight = FontWeight.SemiBold, color = c.textStrong)) { append("Aile ve bakıcılar › Aileye katıl") }
-                    append(" bölümüne yazacak.")
-                },
-                fontSize = 14.sp, lineHeight = 20.sp, color = c.textMuted, modifier = Modifier.padding(top = 4.dp),
-            )
-            Spacer(Modifier.height(16.dp))
-            CodeBoxes(code, active = -1, w = 40, h = 52)
-            InviteQr(code, Modifier.padding(top = 16.dp))
-            Text("${info?.expiresAt?.let(::hoursLeft) ?: "48 sa"} geçerli · tek kişi için", fontSize = 13.sp, color = c.textMuted, modifier = Modifier.padding(top = 10.dp).align(Alignment.CenterHorizontally))
-            Row(Modifier.padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                CodeActions(code, babyNames, backupIo, Modifier.weight(1f))
+    DetailPage("Aile", onBack, modifier, divider = false) {
+        Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(cs.primaryContainer).padding(16.dp)) {
+            Text("Bakıma birini ekleyin", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = cs.onPrimaryContainer)
+            Text("Eşiniz, büyükanne ya da bakıcı aynı kayıtları görür.", fontSize = 14.sp, color = cs.onPrimaryContainer.copy(alpha = .85f), modifier = Modifier.padding(top = 2.dp))
+            Spacer(Modifier.height(12.dp))
+            if (!SyncConfig.isConfigured) Text("Aile eşitlemesi çok yakında. Şimdilik kayıtlarınız yalnızca bu cihazda.", fontSize = 14.sp, color = cs.onPrimaryContainer)
+            else Box(
+                Modifier.fillMaxWidth().heightIn(min = 44.dp).clip(RoundedCornerShape(10.dp)).background(cs.primary)
+                    .clickable(enabled = !busy) { if (code != null) showCode = true else createFamily() },
+                contentAlignment = Alignment.Center,
+            ) { Text(if (busy) "Oluşturuluyor…" else "Aile kodu oluştur", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = cs.onPrimary) }
+        }
+        createError?.let { e ->
+            Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp).fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(c.surface)
+                .border(1.5.dp, c.warning, RoundedCornerShape(12.dp)).padding(horizontal = 14.dp, vertical = 12.dp)) {
+                Text(if (e.error == FamilyError.OFFLINE) e.error.title else "Aile oluşturulamadı", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = c.textStrong)
+                Text("${e.error.message} (Hata kodu: ${e.code})", fontSize = 14.sp, lineHeight = 20.sp, color = c.textMuted)
             }
-            Text(
-                "Paylaş, şu mesajı hazırlar: “${shareText(babyNames, code)}”",
-                fontSize = 12.sp, lineHeight = 18.sp, color = c.textMuted, modifier = Modifier.padding(top = 10.dp),
-            )
-            PrimaryAction("Tamam") { created = null }
+        }
+        val members = info?.members.orEmpty().ifEmpty {
+            listOf(com.berkeozkul.babylog.sync.FamilyMember(displayName, "", "", online = true, me = true))
+        }
+        fun shown(m: com.berkeozkul.babylog.sync.FamilyMember) = (if (m.me) displayName.ifBlank { m.name } else m.name).ifBlank { if (m.me) "Siz" else "Aile üyesi" }
+        Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 22.dp, bottom = 8.dp), verticalAlignment = Alignment.Bottom) {
+            Text("Üyeler", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong, modifier = Modifier.weight(1f))
+            Text("${members.size} kişi", fontSize = 13.sp, color = c.textMuted)
+        }
+        Column(Modifier.padding(horizontal = 20.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(c.surface).border(1.dp, c.border, RoundedCornerShape(14.dp))) {
+            members.forEachIndexed { i, m ->
+                if (i > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(c.border))
+                val name = shown(m)
+                val rel = Members.of(name)?.role.orEmpty()
+                Row(
+                    Modifier.fillMaxWidth().clickable(enabled = picker != null) { profileOf = name to m.me }.padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    MemberAvatar(name, 44)
+                    Column(Modifier.weight(1f)) {
+                        Text(name, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong)
+                        val sub = listOf(rel, if (m.me) "siz" else "").filter { it.isNotBlank() }.joinToString(" · ").replaceFirstChar { it.uppercase() }
+                        if (sub.isNotBlank()) Text(sub, fontSize = 13.sp, color = c.textMuted)
+                    }
+                    if (m.role.isNotBlank()) Text(m.role, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = c.textMuted,
+                        modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(c.surfaceSubtle).padding(horizontal = 8.dp, vertical = 3.dp))
+                }
+            }
+        }
+        if (SyncConfig.isConfigured && code == null) Text(
+            "Kodum var, katılacağım", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = cs.primary,
+            modifier = Modifier.padding(start = 20.dp, top = 12.dp).heightIn(min = 44.dp).clickable { joining = true }.wrapContentHeight(),
+        )
+        if (code != null) Box(
+            Modifier.padding(start = 20.dp, end = 20.dp, top = 20.dp).fillMaxWidth().height(48.dp).clip(RoundedCornerShape(12.dp))
+                .border(1.dp, c.warning, RoundedCornerShape(12.dp)).clickable { leaving = true },
+            contentAlignment = Alignment.Center,
+        ) { Text("Aileden ayrıl", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = c.warning) }
+        Spacer(Modifier.height(24.dp))
+    }
+
+    if (askName) {
+        var n by remember { mutableStateOf(displayName) }
+        DesignSheet("Adınız", { askName = false }) {
+            Text("Kayıtlarda “kim ekledi” olarak bu ad görünür.", fontSize = 14.sp, color = c.textMuted)
+            Spacer(Modifier.height(12.dp))
+            DesignInput(n, { n = it }, "Örn. Zeynep")
+            PrimaryAction("Devam", enabled = n.isNotBlank()) { displayName = n.trim(); askName = false; createFamily() }
         }
     }
-    if (leaving) androidx.compose.material3.AlertDialog(
-        onDismissRequest = { leaving = false },
-        containerColor = c.surface,
-        title = { Text("Aileden ayrılınsın mı?", color = c.textStrong) },
-        text = { Text("Kayıtlarınız bu telefonda kalır, ama artık aileyle eşitlenmez.", color = c.textMuted) },
-        confirmButton = {
-            androidx.compose.material3.TextButton(onClick = { scope.launch { controller.leave(); info = null; connectedCode = null; leaving = false } }) { Text("Ayrıl", color = c.error) }
-        },
-        dismissButton = { androidx.compose.material3.TextButton(onClick = { leaving = false }) { Text("Vazgeç", color = c.textMuted) } },
-    )
+    if (leaving) DesignSheet("Aileden ayrılmak istiyor musunuz?", { leaving = false }) {
+        Text("Kayıtlarınız bu telefonda kalır, ama artık aileyle eşitlenmez. Ailedeki diğer kişilerin kayıtları silinmez, sizin eklediğiniz kayıtlar da ailede kalır.",
+            fontSize = 15.sp, lineHeight = 22.sp, color = c.textStrong)
+        Spacer(Modifier.height(16.dp))
+        Box(Modifier.fillMaxWidth().height(52.dp).clip(RoundedCornerShape(14.dp)).background(c.warning)
+            .clickable { scope.launch { controller.leave(); info = null; connectedCode = null; leaving = false } }, contentAlignment = Alignment.Center) {
+            Text("Ayrıl", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = androidx.compose.ui.graphics.Color.White)
+        }
+        Spacer(Modifier.height(8.dp))
+        FamBtn("Vazgeç", filled = false) { leaving = false }
+    }
 }
+
+@Composable
+private fun FamBtn(text: String, filled: Boolean, onClick: () -> Unit) {
+    val c = LocalBebekColors.current
+    val cs = androidx.compose.material3.MaterialTheme.colorScheme
+    Box(
+        Modifier.fillMaxWidth().heightIn(min = 52.dp).clip(RoundedCornerShape(10.dp)).background(if (filled) cs.primary else c.surface)
+            .then(if (filled) Modifier else Modifier.border(1.dp, c.border, RoundedCornerShape(10.dp))).clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) { Text(text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = if (filled) cs.onPrimary else c.textStrong) }
+}
+
 
 private fun shareText(babyNames: String, code: String) =
     "${babyNames.ifBlank { "Bebeğimizin" }.let { if (babyNames.isBlank()) it else "$it'un" }} kayıtlarını birlikte tutalım. BabyLog'te Aileye katıl'a ${spaced(code)} yaz ya da bağlantıya dokun: ${FamilyInviteLink.of(code)}"
