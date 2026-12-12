@@ -86,10 +86,8 @@ internal fun TabTopBar(
             RoundIconButton(LineIcons.Bell, "Bildirimler", actions.onNotifications)
             extra.forEach { RoundIconButton(it.icon, it.label, it.onClick) }
         }
-        if (title != null) Row(Modifier.fillMaxWidth().padding(top = 18.dp, bottom = 4.dp), verticalAlignment = Alignment.Bottom) {
-            Text(title, fontSize = 28.sp, lineHeight = 34.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong, modifier = Modifier.weight(1f))
-            if (meta != null) Box(Modifier.padding(bottom = 6.dp)) { meta() }
-        }
+        // Sekme sayfalarında büyük başlık gösterilmez; yalnızca varsa küçük bilgi satırı.
+        if (meta != null) Box(Modifier.fillMaxWidth().padding(top = 10.dp)) { meta() }
     }
 }
 
