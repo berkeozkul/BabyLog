@@ -164,6 +164,10 @@ class Repository(private val driverFactory: DriverFactory) {
         if (done) q.markTooth(toothKey, today().toString(), activeBabyId.value) else q.unmarkTooth(toothKey, activeBabyId.value)
     }
 
+    suspend fun setToothDate(toothKey: String, date: String) = withContext(Dispatchers.Default) {
+        q.markTooth(toothKey, date, activeBabyId.value)
+    }
+
     fun devDone(): Flow<List<DevDone>> =
         activeBabyId.flatMapLatest { q.allDev(it).asFlow().mapToList(Dispatchers.Default) }
 
