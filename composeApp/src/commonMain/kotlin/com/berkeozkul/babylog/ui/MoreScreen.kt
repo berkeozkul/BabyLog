@@ -199,12 +199,6 @@ private fun MoreSettingsPage(
     }
     val members = Members.all.values.count { it.name.isNotBlank() }
     DetailPage("Ayarlar", onBack, modifier) {
-        MoreHeader("Hesap")
-        MoreCard {
-            MoreLinkRow(LineIcons.Baby, "Bebek profilleri", baby?.name.orEmpty(), onBabyProfiles)
-            MoreDivider()
-            MoreLinkRow(LineIcons.Family, "Aile ve bakıcılar", if (members == 0) "" else "$members kişi", onFamily)
-        }
         MoreHeader("Uygulama")
         MoreCard {
             MoreLinkRow(LineIcons.Grid, "Görünüm", "", onAppearance)
