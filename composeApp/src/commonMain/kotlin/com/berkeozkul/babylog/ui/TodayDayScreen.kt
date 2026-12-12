@@ -642,22 +642,22 @@ fun TodayDayScreen(
                 birth?.let { b -> com.berkeozkul.babylog.model.currentOrSoonPhase(b, today)?.let { ph ->
                     item { GrowthPhaseCard(b, today, ph) { showPhases = true } }
                 } }
-                item { DayMetrics(events, sleepingEvent, now) }
                 item { DayActivityRail(events, now) { editEvent = it } }
-                val todayAll = events + growthAsEvents(growthAll, today)
-                item { FlowHeader("Bugünün akışı", viewFilter.size != HISTORY_FILTERS.size || viewWho != EVERYONE) { viewFilterOpen = true } }
-                if (todayAll.isEmpty()) {
-                    item {
-                        Text("Bugün henüz kayıt yok. Aşağıdaki hızlı işlemlerle ilk kaydı ekleyin.", fontSize = 14.sp, color = DayMuted, modifier = Modifier.padding(20.dp))
-                    }
-                } else {
-                    item {
-                        FlowList(todayAll.filter { it.inFilter(viewFilter, viewWho, me) }, now = now, showAuthor = todayAll.any { it.author != null }) { e ->
-                            if (e.type != "GROWTH") editEvent = e else editGrowth = growthAll.firstOrNull { it.id == -e.id }
-                        }
+                item {
+                    val todayAll = events + growthAsEvents(growthAll, today)
+                    var sleepMin = events.filter { it.type == "SLEEP" }.sumOf { parseMinutes(it.detail) }
+                    sleepingEvent?.let { ev -> runCatching { LocalDateTime.parse(ev.at) }.getOrNull()?.let { sleepMin += (daySecondsBetween(it, now) / 60).toInt() } }
+                    Column {
+                        RecentLogSection(
+                            todayAll, now, sleepMin,
+                            feeds = events.count { it.type == "FEED" || it.type == "NURSE" },
+                            diapers = events.count { it.type == "DIAPER" },
+                            onHistory = { showHistory = true },
+                            onEdit = { e -> if (e.type != "GROWTH") editEvent = e else editGrowth = growthAll.firstOrNull { it.id == -e.id } },
+                            onDelete = { e -> scope.launch { repo.deleteEvent(e.id); deletedEvent = e; delay(8_000); if (deletedEvent?.id == e.id) deletedEvent = null } },
+                        )
                     }
                 }
-                item { Text("Düzenlemek için satıra dokunun.", fontSize = 14.sp, color = DayMuted, modifier = Modifier.padding(20.dp)) }
             }
         }
 
@@ -782,11 +782,16 @@ fun TodayDayScreen(
         deletedEvent?.let { deleted ->
             Row(
                 Modifier.align(Alignment.BottomCenter).padding(horizontal = 20.dp, vertical = 96.dp)
-                    .fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(DayInk).padding(start = 16.dp),
+                    .fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(DayInk).padding(start = 14.dp, top = 4.dp, bottom = 4.dp, end = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text("Kayıt silindi", color = DaySurface, modifier = Modifier.weight(1f))
-                Button(onClick = { scope.launch { repo.restoreEvent(deleted); deletedEvent = null } }, colors = ButtonDefaults.buttonColors(containerColor = Color.Transparent)) { Text("Geri al", color = DaySurface, fontWeight = FontWeight.SemiBold) }
+                androidx.compose.material3.Icon(LineIcons.Check, null, tint = DaySurface, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(10.dp))
+                Text("${eventStyle(deleted.type).label} kaydı silindi", color = DaySurface, fontSize = 15.sp, lineHeight = 19.sp, modifier = Modifier.weight(1f))
+                Text(
+                    "Geri al", color = Color(0xFF9FD3C9), fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.clickable { scope.launch { repo.restoreEvent(deleted); deletedEvent = null } }.padding(horizontal = 14.dp, vertical = 14.dp),
+                )
             }
         }
     }
