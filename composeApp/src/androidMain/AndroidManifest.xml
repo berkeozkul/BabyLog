@@ -64,6 +64,19 @@
             <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
         </activity-alias>
 
+        <!-- Aile davet bağlantısı: https://babylog.app/aile/{kod} -->
+        <activity-alias
+            android:name=".FamilyInviteLink"
+            android:targetActivity=".MainActivity"
+            android:exported="true">
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host="babylog.app" android:pathPrefix="/aile/" />
+            </intent-filter>
+        </activity-alias>
+
         <receiver
             android:name="com.berkeozkul.babylog.notify.NotificationReceiver"
             android:exported="false" />

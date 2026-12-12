@@ -1,0 +1,10 @@
+{
+  "applinks": {
+    "details": [
+      {
+        "appIDs": ["DAYNDBGFD9.com.berkeozkul.babylog"],
+        "components": [{ "/": "/aile/*", "comment": "Aile davet bağlantısı" }]
+      }
+    ]
+  }
+}

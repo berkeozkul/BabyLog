@@ -132,6 +132,9 @@ fun App(
     }.collectAsState(initial = null)
     var tab by remember { mutableStateOf(initialTab) }
     var overlay by remember { mutableStateOf(Overlay.NONE) }
+    androidx.compose.runtime.LaunchedEffect(com.berkeozkul.babylog.ui.FamilyInviteLink.pendingCode) {
+        if (com.berkeozkul.babylog.ui.FamilyInviteLink.pendingCode != null) overlay = Overlay.FAMILY_SYNC
+    }
     var notificationRevision by remember { mutableStateOf(0) }
     var onboardingDone by remember { mutableStateOf<Boolean?>(null) }
     com.berkeozkul.babylog.sound.NowPlaying.player = noisePlayer

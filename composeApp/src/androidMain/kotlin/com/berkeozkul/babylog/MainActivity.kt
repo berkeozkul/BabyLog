@@ -13,7 +13,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
 
     private fun handle(intent: android.content.Intent?) {
         intent?.getStringExtra(EXTRA_ACTION)?.let { com.berkeozkul.babylog.live.DeepLinks.handle(it) }
-        intent?.data?.toString()?.takeIf { it.startsWith("babylog://") }?.let { com.berkeozkul.babylog.live.DeepLinks.handle(it) }
+        intent?.data?.toString()?.takeIf { it.startsWith("babylog://") || it.startsWith("https://") }?.let { com.berkeozkul.babylog.live.DeepLinks.handle(it) }
     }
 
     override fun onStop() { super.onStop(); com.berkeozkul.babylog.security.AppLock.onBackground() }

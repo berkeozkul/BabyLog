@@ -26,6 +26,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.foundation.layout.fillMaxSize
+import com.berkeozkul.babylog.sync.normalizeInviteCode
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -53,6 +55,33 @@ import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
 
 private const val KEY_DISPLAY_NAME = com.berkeozkul.babylog.sync.SYNC_DISPLAY_NAME
+
+/** Davet bağlantısı: https://<alanadı>/aile/{kod}. Alan adı iOS entitlements ve Android manifest ile aynı olmalı. */
+object FamilyInviteLink {
+    const val HOST = "babylog.app"
+    fun of(code: String) = "https://$HOST/aile/$code"
+    /** Bağlantıdan gelen, Katıl ekranında doldurulacak kod. */
+    var pendingCode by mutableStateOf<String?>(null)
+    fun consume(url: String): Boolean {
+        val m = Regex("^https?://${HOST.replace(".", "\\.")}/aile/([A-Za-z0-9]{6})").find(url.trim()) ?: return false
+        pendingCode = normalizeInviteCode(m.groupValues[1]); return true
+    }
+}
+
+@Composable
+private fun InviteQr(code: String, modifier: Modifier = Modifier) {
+    val ink = androidx.compose.material3.MaterialTheme.colorScheme.onSurface
+    val link = FamilyInviteLink.of(code)
+    val painter = io.github.alexzhirkevich.qrose.rememberQrCodePainter(link) {
+        colors { dark = io.github.alexzhirkevich.qrose.options.QrBrush.solid(ink) }
+    }
+    Column(modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(Modifier.size(150.dp).clip(RoundedCornerShape(12.dp)).background(androidx.compose.ui.graphics.Color.White).padding(10.dp)) {
+            androidx.compose.foundation.Image(painter, "Davet bağlantısı QR kodu", Modifier.fillMaxSize())
+        }
+        Text("Telefonun kamerasıyla okutun", fontSize = 13.sp, color = LocalBebekColors.current.textMuted, modifier = Modifier.padding(top = 8.dp))
+    }
+}
 
 private fun spaced(code: String) = if (code.length == 6) "${code.take(3)} ${code.drop(3)}" else code
 
@@ -84,6 +113,10 @@ fun FamilySyncScreen(
     var leaving by remember { mutableStateOf(false) }
     var profileOf by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
     var inviting by remember { mutableStateOf(false) }
+    var linkCode by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(FamilyInviteLink.pendingCode) {
+        FamilyInviteLink.pendingCode?.let { linkCode = it; joining = true; FamilyInviteLink.pendingCode = null }
+    }
 
     suspend fun refresh() {
         connectedCode = controller.familyCode()?.takeIf { it.isNotBlank() }
@@ -107,8 +140,8 @@ fun FamilySyncScreen(
 
     if (joining) {
         JoinFamilyPage(
-            controller, displayName, babyNames,
-            onBack = { joining = false },
+            controller, displayName, babyNames, initialCode = linkCode,
+            onBack = { joining = false; linkCode = null },
             onJoined = { joining = false; scope.launch { refresh() } },
         )
         return
@@ -171,6 +204,7 @@ fun FamilySyncScreen(
                     info?.expiresAt?.let(::hoursLeft)?.let { Text("${it.substringBefore(" sa ").let { h -> if (h == it) it else "$h sa" }} kaldı", fontSize = 12.sp, color = c.textMuted) }
                 }
                 Text(spaced(code), fontSize = 34.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 2.sp, color = c.textStrong, modifier = Modifier.padding(top = 6.dp))
+                InviteQr(code, Modifier.padding(top = 14.dp))
                 Row(Modifier.padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     CodeActions(code, babyNames, backupIo, Modifier.weight(1f))
                 }
@@ -246,6 +280,7 @@ fun FamilySyncScreen(
             )
             Spacer(Modifier.height(16.dp))
             CodeBoxes(code, active = -1)
+            InviteQr(code, Modifier.padding(top = 16.dp))
             Text("${info?.expiresAt?.let(::hoursLeft) ?: "48 sa"} geçerli · tek kişi için", fontSize = 13.sp, color = c.textMuted, modifier = Modifier.padding(top = 10.dp).align(Alignment.CenterHorizontally))
             Row(Modifier.padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 CodeActions(code, babyNames, backupIo, Modifier.weight(1f))
@@ -270,7 +305,7 @@ fun FamilySyncScreen(
 }
 
 private fun shareText(babyNames: String, code: String) =
-    "${babyNames.ifBlank { "Bebeğimizin" }.let { if (babyNames.isBlank()) it else "$it'un" }} kayıtlarını birlikte tutalım. BabyLog'te Aileye katıl'a ${spaced(code)} yaz."
+    "${babyNames.ifBlank { "Bebeğimizin" }.let { if (babyNames.isBlank()) it else "$it'un" }} kayıtlarını birlikte tutalım. BabyLog'te Aileye katıl'a ${spaced(code)} yaz ya da bağlantıya dokun: ${FamilyInviteLink.of(code)}"
 
 @Composable
 private fun CodeActions(code: String, babyNames: String, backupIo: BackupIo, modifier: Modifier) {
@@ -327,13 +362,14 @@ internal fun JoinFamilyPage(
     controller: FamilySyncController,
     displayName: String,
     babyNames: String,
+    initialCode: String? = null,
     onBack: () -> Unit,
     onJoined: () -> Unit,
 ) {
     val c = LocalBebekColors.current
     val scope = rememberCoroutineScope()
     val clipboard = LocalClipboardManager.current
-    var code by remember { mutableStateOf("") }
+    var code by remember { mutableStateOf(initialCode.orEmpty()) }
     var error by remember { mutableStateOf<FamilyError?>(null) }
     var busy by remember { mutableStateOf(false) }
     var preview by remember { mutableStateOf<InvitePreview?>(null) }
@@ -345,7 +381,7 @@ internal fun JoinFamilyPage(
     }
 
     LaunchedEffect(Unit) {
-        clipboard.getText()?.text?.filter { it.isDigit() }?.takeIf { it.length == 6 }?.let { code = it }
+        if (code.isEmpty()) clipboard.getText()?.text?.filter { it.isDigit() }?.takeIf { it.length == 6 }?.let { code = it }
     }
 
     DetailPage("Aileye katıl", onBack, bottom = {
