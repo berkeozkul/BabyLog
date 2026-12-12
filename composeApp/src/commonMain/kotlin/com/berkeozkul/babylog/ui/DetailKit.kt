@@ -1,6 +1,9 @@
 package com.berkeozkul.babylog.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -53,6 +56,7 @@ internal fun DetailPage(
     onAction: () -> Unit = {},
     scroll: Boolean = true,
     divider: Boolean = true,
+    actionPill: Boolean = false,
     bottom: (@Composable ColumnScope.() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
@@ -69,7 +73,11 @@ internal fun DetailPage(
                 Text(title, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong)
                 if (subtitle != null) Text(subtitle, fontSize = 13.sp, color = c.textMuted)
             }
-            if (action != null) {
+            if (action != null && actionPill) {
+                Text(action, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = androidx.compose.material3.MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(end = 4.dp).height(36.dp).clip(RoundedCornerShape(18.dp)).background(c.surface).border(1.dp, c.border, RoundedCornerShape(18.dp))
+                        .clickable(onClick = onAction).padding(horizontal = 12.dp).wrapContentHeight(Alignment.CenterVertically))
+            } else if (action != null) {
                 TextButton(onClick = onAction) { Text(action, fontSize = 15.sp, fontWeight = FontWeight.Medium, color = c.action) }
             }
         }

@@ -172,7 +172,7 @@ private fun dayAge(birthDate: String, today: LocalDate): String {
     }.joinToString(" ")
 }
 
-private fun daySecondsBetween(start: LocalDateTime, end: LocalDateTime): Long {
+internal fun daySecondsBetween(start: LocalDateTime, end: LocalDateTime): Long {
     val zone = TimeZone.currentSystemDefault()
     return (end.toInstant(zone) - start.toInstant(zone)).inWholeSeconds.coerceAtLeast(0)
 }
