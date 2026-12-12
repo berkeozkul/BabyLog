@@ -307,7 +307,7 @@ fun App(
 
                 Overlay.PRIVACY -> PrivacyInfoScreen(repo, mod, onBack = { overlay = Overlay.NONE }, onExport = { overlay = Overlay.DATA_AND_BACKUP }, onWiped = { overlay = Overlay.NONE; onboardingDone = false })
 
-                Overlay.HELP -> HelpScreen(mod, onBack = { overlay = Overlay.NONE })
+                Overlay.HELP -> HelpScreen(mod, onBack = { overlay = Overlay.NONE }, onAskNini = { overlay = Overlay.ASSISTANT })
                 Overlay.SHIFT -> com.berkeozkul.babylog.ui.ShiftPlanPage(repo, baby?.name.orEmpty(), onBack = { overlay = Overlay.NONE }, onInvite = { overlay = Overlay.FAMILY_SYNC }, modifier = mod)
                 Overlay.VOICE -> com.berkeozkul.babylog.ui.VoiceSettingsPage(repo, baby?.name.orEmpty(), onBack = { overlay = Overlay.NONE }, modifier = mod, onOpenMic = { overlay = Overlay.NONE; tab = Tab.TODAY })
                 Overlay.WAKE_WINDOW -> WakeWindowSettingsScreen(repo, notifier, mod, onBack = { overlay = Overlay.NOTIFICATIONS })

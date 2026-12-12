@@ -1,5 +1,7 @@
 package com.berkeozkul.babylog.ui
 
+import androidx.compose.ui.draw.rotate
+import androidx.compose.material3.Icon
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -357,14 +359,126 @@ fun PrivacyInfoScreen(repo: Repository, modifier: Modifier = Modifier, onBack: (
 // Yardım
 // ---------------------------------------------------------------------------
 
+/** Geri bildirimin gideceği e-posta. Boşsa e-posta uygulaması alıcısız açılır. */
+internal const val SUPPORT_EMAIL = ""
+internal const val APP_VERSION = "0.1.0"
+
+private val HELP_FAQ = listOf(
+    "Kayıt nasıl eklenir?" to "Bugün ekranındaki hızlı kayıt düğmelerine dokunun ya da mikrofonla sesle kaydedin.",
+    "Yanlış kaydı nasıl düzeltirim?" to "Kayda dokunun ve Düzenle’yi seçin. Silmek için sola kaydırın.",
+    "Eşimle nasıl paylaşırım?" to "Diğer › Aile bölümünden aile kodu oluşturun; eşiniz kodu girince kayıtlar ikinizde de görünür.",
+    "Verilerim nerede saklanıyor?" to "Kayıtlar telefonunuzda saklanır. Aile paylaşımını açarsanız yalnızca aile üyeleriyle eşitlenir. Yedeği Diğer › Veri ve yedek bölümünden alabilirsiniz.",
+)
+
 @Composable
-fun HelpScreen(modifier: Modifier = Modifier, onBack: () -> Unit = {}) {
-    DetailPage("Yardım ve geri bildirim", onBack, modifier) {
-        SectionCaps("Sık sorulanlar", top = 20)
-        ListRow("Kayıt nasıl eklenir?", "Bugün ekranının altındaki hızlı kayıt çubuğunu veya + düğmesini kullanın.", chevron = false)
-        ListRow("Yanlış bir kaydı nasıl düzeltirim?", "Gün şeridinde veya listede kayda dokunun, Düzenle'yi seçin.", chevron = false)
-        ListRow("Verilerimi nasıl korurum?", "Yedekleme ve geri yükleme ekranından düzenli yedek alın.", chevron = false)
-        ListRow("Sağlık bilgileri", "Bilgiler genel bilgilendirme amaçlıdır; acil durumda 112'yi arayın.", chevron = false)
-        FootNote("BabyLog tıbbi tavsiye vermez.")
+fun HelpScreen(modifier: Modifier = Modifier, onBack: () -> Unit = {}, onAskNini: () -> Unit = {}) {
+    val c = LocalBebekColors.current
+    val uri = androidx.compose.ui.platform.LocalUriHandler.current
+    var query by remember { mutableStateOf("") }
+    var openQ by remember { mutableStateOf<String?>(null) }
+    var form by remember { mutableStateOf<String?>(null) } // "feedback" | "bug"
+    val faq = HELP_FAQ.filter { query.isBlank() || it.first.contains(query, true) || it.second.contains(query, true) }
+    DetailPage("Yardım", onBack, modifier) {
+        Row(
+            Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp).fillMaxWidth().height(48.dp).clip(RoundedCornerShape(24.dp))
+                .background(c.surface).border(1.dp, c.border, RoundedCornerShape(24.dp)).padding(horizontal = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(LineIcons.Search, null, tint = c.textMuted, modifier = Modifier.size(18.dp))
+            Box(Modifier.weight(1f).padding(start = 8.dp)) {
+                if (query.isEmpty()) Text("Ne arıyorsunuz?", fontSize = 15.sp, color = c.textMuted)
+                androidx.compose.foundation.text.BasicTextField(query, { query = it }, singleLine = true,
+                    textStyle = androidx.compose.ui.text.TextStyle(fontSize = 15.sp, color = c.textStrong),
+                    cursorBrush = androidx.compose.ui.graphics.SolidColor(c.action), modifier = Modifier.fillMaxWidth())
+            }
+        }
+        if (query.isBlank()) {
+            HelpCaps("Bize ulaşın")
+            HelpCard {
+                HelpRow(BtIcons.Asistan, "Nini’ye sor", "Uygulamayla ilgili her şey", onAskNini, nini = true)
+                HelpDivider()
+                HelpRow(LineIcons.Chat, "Geri bildirim gönder", "Öneri ya da beğendiğiniz bir şey", { form = "feedback" })
+                HelpDivider()
+                HelpRow(LineIcons.Warning, "Sorun bildir", "Bir şey çalışmıyorsa", { form = "bug" })
+            }
+        }
+        HelpCaps("Sık sorulanlar")
+        HelpCard {
+            if (faq.isEmpty()) Text("Sonuç bulunamadı", fontSize = 15.sp, color = c.textMuted, modifier = Modifier.padding(16.dp))
+            faq.forEachIndexed { i, (q, a) ->
+                if (i > 0) HelpDivider()
+                val open = openQ == q
+                Column(Modifier.fillMaxWidth().clickable { openQ = if (open) null else q }.padding(horizontal = 16.dp, vertical = 14.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(q, fontSize = 15.sp, fontWeight = if (open) FontWeight.SemiBold else FontWeight.Normal, color = c.textStrong, modifier = Modifier.weight(1f))
+                        Icon(LineIcons.ChevronRight, null, tint = c.textMuted, modifier = Modifier.size(18.dp).rotate(if (open) 90f else 0f))
+                    }
+                    if (open) Text(a, fontSize = 14.sp, lineHeight = 20.sp, color = c.textMuted, modifier = Modifier.padding(top = 6.dp))
+                }
+            }
+        }
+        if (query.isBlank()) {
+            Text("BabyLog tıbbi tavsiye vermez. Acil durumda 112.", fontSize = 13.sp, color = c.textMuted, modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp))
+            Text("Sürüm $APP_VERSION", fontSize = 13.sp, color = c.textMuted, modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 24.dp))
+        }
+    }
+    form?.let { kind ->
+        var rating by remember(kind) { mutableStateOf<String?>(null) }
+        var text by remember(kind) { mutableStateOf("") }
+        DesignSheet(if (kind == "bug") "Sorun bildir" else "Geri bildirim", { form = null }, subtitle = "Her mesajı okuyoruz") {
+            if (kind == "feedback") {
+                FieldLabel("Uygulamayı kullanmak nasıl?")
+                ChoiceRow(listOf("Zor", "İdare eder", "Kolay"), rating) { rating = it }
+            }
+            FieldLabel(if (kind == "bug") "Ne oldu?" else "Bize ne söylemek istersiniz?")
+            androidx.compose.foundation.text.BasicTextField(
+                text, { text = it },
+                textStyle = androidx.compose.ui.text.TextStyle(fontSize = 15.sp, color = c.textStrong),
+                cursorBrush = androidx.compose.ui.graphics.SolidColor(c.action),
+                modifier = Modifier.fillMaxWidth().height(120.dp).clip(RoundedCornerShape(10.dp)).background(c.surface)
+                    .border(1.dp, c.border, RoundedCornerShape(10.dp)).padding(12.dp),
+            )
+            PrimaryAction("Gönder", enabled = text.isNotBlank()) {
+                val subject = if (kind == "bug") "BabyLog sorun bildirimi" else "BabyLog geri bildirim"
+                val body = buildString {
+                    rating?.let { append("Kullanım: $it\n\n") }
+                    append(text.trim()); append("\n\nSürüm $APP_VERSION")
+                }
+                fun enc(v: String) = v.encodeToByteArray().joinToString("") { b ->
+                    val ch = (b.toInt() and 0xFF).toChar()
+                    if (ch.isLetterOrDigit() && ch.code < 128 || ch in "-_.~") ch.toString() else "%" + (b.toInt() and 0xFF).toString(16).uppercase().padStart(2, '0')
+                }
+                runCatching { uri.openUri("mailto:$SUPPORT_EMAIL?subject=${enc(subject)}&body=${enc(body)}") }
+                form = null
+            }
+            FootNote("Gönder’e basınca e-posta uygulamanız hazır mesajla açılır. Ekran görüntüsünü oradan ekleyebilirsiniz.")
+        }
+    }
+}
+
+@Composable
+private fun HelpCaps(t: String) = Text(t, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = LocalBebekColors.current.textMuted,
+    modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 8.dp))
+
+@Composable
+private fun HelpCard(content: @Composable () -> Unit) {
+    val c = LocalBebekColors.current
+    Column(Modifier.padding(horizontal = 20.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(c.surface)
+        .border(1.dp, c.border, RoundedCornerShape(14.dp))) { content() }
+}
+
+@Composable
+private fun HelpDivider() = Box(Modifier.fillMaxWidth().height(1.dp).background(LocalBebekColors.current.border))
+
+@Composable
+private fun HelpRow(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, sub: String, onClick: () -> Unit, nini: Boolean = false) {
+    val c = LocalBebekColors.current
+    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (nini) NiniOwl(28.dp, animate = false) else Icon(icon, null, tint = c.textStrong, modifier = Modifier.size(22.dp))
+        Column(Modifier.weight(1f).padding(start = 12.dp)) {
+            Text(title, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong)
+            Text(sub, fontSize = 13.sp, color = c.textMuted)
+        }
+        Icon(LineIcons.ChevronRight, null, tint = c.textMuted, modifier = Modifier.size(18.dp))
     }
 }
