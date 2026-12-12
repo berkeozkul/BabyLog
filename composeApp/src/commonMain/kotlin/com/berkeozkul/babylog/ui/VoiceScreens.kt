@@ -54,7 +54,7 @@ internal fun VoiceSettingsPage(repo: Repository, babyName: String, onBack: () ->
     val uri = LocalUriHandler.current
     var added by remember { mutableStateOf(emptySet<String>()) }
     LaunchedEffect(Unit) { added = repo.getSetting("voice_added")?.split(",")?.filter { it.isNotBlank() }?.toSet() ?: emptySet() }
-    DetailPage("Sesle kayıt", onBack, modifier, subtitle = if (IS_IOS) "Siri ve Kısayollar" else "Asistan ve kısayollar") {
+    DetailPage("Sesli kısayollar", onBack, modifier, subtitle = if (IS_IOS) "Siri ve Kısayollar" else "Asistan ve kısayollar") {
         Text(
             buildAnnotatedString {
                 if (IS_IOS) {

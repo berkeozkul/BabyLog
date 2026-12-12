@@ -413,10 +413,19 @@ fun TodayDayScreen(
         val added = repo.lastEventOfType(type)
         showVoice(VoiceToast(label, " · ${sheetTime(Repository.now())}", "Geri al") { scope.launch { added?.let { repo.deleteEvent(it.id) }; voiceToast = null } })
     }
+    var voiceOpen by remember { mutableStateOf(false) }
+    var voiceStage by remember { mutableStateOf(VoiceStage.IDLE) }
+    var voiceSaid by remember { mutableStateOf("") }
+    var voiceParse by remember { mutableStateOf<VoiceParse?>(null) }
+    var voiceEdit by remember { mutableStateOf<Int?>(null) }
     val speech = rememberSpeechInput { text ->
-        if (text != null) DeepLinks.pending = "voice_text:$text"
+        if (voiceOpen) {
+            if (text.isNullOrBlank()) voiceStage = VoiceStage.NO_PERMISSION
+            else { voiceSaid = text; voiceParse = parseVoiceRecords(text); voiceStage = VoiceStage.RESULT }
+        } else if (text != null) DeepLinks.pending = "voice_text:$text"
         else showVoice(VoiceToast("", "Ses anlaşılamadı · mikrofon/konuşma izni açık mı?", "Tamam") { voiceToast = null })
     }
+    fun openVoice() { voiceOpen = true; voiceParse = null; voiceSaid = ""; voiceStage = VoiceStage.LISTENING; speech.start() }
     val pendingLink = DeepLinks.pending
     LaunchedEffect(pendingLink) {
         val link = pendingLink ?: return@LaunchedEffect
@@ -437,7 +446,7 @@ fun TodayDayScreen(
             "nurse_left" -> switchNursingSide("Sol")
             "nurse_right" -> switchNursingSide("Sağ")
             "handover" -> if (shiftPlan != null) handover = true
-            "listen" -> speech.start()
+            "listen" -> openVoice()
             "voice_nurse_left", "voice_nurse_right" -> {
                 val side = if (action.endsWith("left")) "Sol" else "Sağ"
                 if (nursing != null) showVoice(VoiceToast("", "Emzirme zaten sürüyor · “Emzirme bitti” mi demek istediniz?", "Bitir") { endNursing(); voiceToast = null })
@@ -516,7 +525,7 @@ fun TodayDayScreen(
             Modifier.fillMaxSize(),
             contentPadding = PaddingValues(bottom = if (selectedAnalysis) 16.dp else 96.dp),
         ) {
-            item { TabTopBar(repo, baby, title = null, modifier = Modifier.padding(bottom = 12.dp), extra = listOf(TopBarAction(LineIcons.Mic, "Sesle kayıt") { speech.start() }), onBaby = { switchingBaby = true }) }
+            item { TabTopBar(repo, baby, title = null, modifier = Modifier.padding(bottom = 12.dp), extra = listOf(TopBarAction(LineIcons.Mic, "Sesle kayıt") { openVoice() }), onBaby = { switchingBaby = true }) }
             item {
                 WeekStrip(repo, today, viewDay ?: today, events.size, onPick = { d -> viewDay = if (d == today) null else d }, onCalendar = { showHistory = true })
             }
@@ -668,7 +677,7 @@ fun TodayDayScreen(
                 types = quickBarTypes,
                 sleepStart = sleepStart,
                 onAction = { type ->
-                    if (type == "VOICE") { speech.start(); return@DayQuickFab }
+                    if (type == "VOICE") { openVoice(); return@DayQuickFab }
                     if (viewDay != null && type != "MORE" && type != "ALL") { pastType = if (type == "PEE" || type == "POOP") "DIAPER" else if (type == "WAKE") "SLEEP" else type; addToPast = true; return@DayQuickFab }
                     when {
                         type == "PEE" -> scope.launch { addAndConfirm("DIAPER", "Çiş", "Bez · çiş") }
@@ -717,7 +726,7 @@ fun TodayDayScreen(
         if (handover) shiftPlan?.let { p ->
             HandoverSheet(repo, p, handoverEvents, shiftNight) { handover = false }
         }
-        if (speech.listening) {
+        if (speech.listening && !voiceOpen) {
             Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.45f)).clickable { speech.stop() })
             Column(
                 Modifier.align(Alignment.BottomCenter).fillMaxWidth()
@@ -739,6 +748,56 @@ fun TodayDayScreen(
                     modifier = Modifier.padding(top = 20.dp).clip(RoundedCornerShape(10.dp)).border(1.dp, DayOutline, RoundedCornerShape(10.dp))
                         .clickable { speech.stop() }.padding(horizontal = 32.dp, vertical = 12.dp),
                 )
+            }
+        }
+        if (voiceOpen) VoiceCaptureScreen(
+            stage = voiceStage, partial = speech.partial, said = voiceSaid, parse = voiceParse, now = now,
+            onClose = { speech.stop(); voiceOpen = false },
+            onMic = { voiceStage = VoiceStage.LISTENING; speech.start() },
+            onStop = { speech.stop() },
+            onRetry = { voiceParse = null; voiceSaid = ""; voiceStage = VoiceStage.LISTENING; speech.start() },
+            onAdd = {
+                val recs = voiceParse?.records.orEmpty()
+                voiceOpen = false
+                val single = recs.singleOrNull()?.action
+                if (single != null) DeepLinks.pending = single
+                else scope.launch {
+                    val ids = mutableListOf<Long>()
+                    recs.filter { it.action == null }.forEach { r ->
+                        if (r.minutesAgo > 0) EventClock.set(kotlinx.datetime.Instant.fromEpochMilliseconds(Repository.now().toInstant(kotlinx.datetime.TimeZone.currentSystemDefault()).toEpochMilliseconds() - r.minutesAgo * 60_000L).toLocalDateTime(kotlinx.datetime.TimeZone.currentSystemDefault()))
+                        repo.addEvent(r.type, r.detail)
+                        repo.lastEventOfType(r.type)?.let { ids += it.id }
+                    }
+                    showVoice(VoiceToast("${ids.size} kayıt eklendi", " · ${recs.joinToString(", ") { it.title }}", "Geri al") {
+                        scope.launch { ids.forEach { repo.deleteEvent(it) }; voiceToast = null }
+                    })
+                }
+            },
+            onEdit = { voiceEdit = it },
+            onChoose = { o ->
+                voiceOpen = false
+                when (o) {
+                    "Formül", "Anne sütü" -> dialogFor = "FEED"
+                    "Ek gıda" -> dialogFor = "FOOD"
+                    "Emzirme" -> dialogFor = "NURSE"
+                    "Bez" -> dialogFor = "DIAPER"
+                    "Uyku" -> DeepLinks.pending = "voice_sleep"
+                }
+            },
+            onManual = { voiceOpen = false; dialogFor = "ALL" },
+        )
+        voiceEdit?.let { i ->
+            val r = voiceParse?.records?.getOrNull(i)
+            if (r == null) voiceEdit = null else {
+                var text by remember(i) { mutableStateOf(r.detail.orEmpty()) }
+                DesignSheet(r.title, { voiceEdit = null }, subtitle = "Kaydı düzenleyin") {
+                    Spacer(Modifier.height(12.dp))
+                    DesignInput(text, { text = it }, "Ayrıntı")
+                    PrimaryAction("Tamam") {
+                        voiceParse = voiceParse?.let { p -> VoiceParse(p.records.mapIndexed { j, x -> if (j == i) x.copy(detail = text.trim().ifEmpty { null }, sub = text.trim()) else x }, p.ambiguous) }
+                        voiceEdit = null
+                    }
+                }
             }
         }
         voiceToast?.let { t ->
