@@ -331,7 +331,7 @@ fun App(
                     Tab.HEALTH -> HealthScreen(repo, baby!!, backupIo, mod, notifier, photoPicker)
                     Tab.MOM -> if (momLockOn && !momUnlocked) com.berkeozkul.babylog.ui.LockGate(
                         "Anne bölümü kilitli", "Duygu durumu ve kişisel notlarınız gizli tutulur.", "Anne bölümünün kilidini aç", mod,
-                    ) { com.berkeozkul.babylog.security.AppLock.momUnlocked.value = true } else MomRedesignScreen(repo, baby!!, mod, notifier)
+                    ) { com.berkeozkul.babylog.security.AppLock.momUnlocked.value = true } else MomRedesignScreen(repo, baby!!, mod, notifier, backupIo)
                     Tab.GROWTH -> GrowthRedesignScreen(repo, baby!!, mod)
                     Tab.MORE -> MoreScreen(
                         modifier = mod,

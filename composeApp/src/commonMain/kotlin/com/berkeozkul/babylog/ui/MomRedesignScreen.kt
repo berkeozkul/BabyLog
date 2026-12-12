@@ -108,7 +108,7 @@ private val MOM_MOODS = listOf(
 )
 
 @Composable
-fun MomRedesignScreen(repo: Repository, baby: Baby, modifier: Modifier = Modifier, notifier: com.berkeozkul.babylog.notify.Notifier? = null) {
+fun MomRedesignScreen(repo: Repository, baby: Baby, modifier: Modifier = Modifier, notifier: com.berkeozkul.babylog.notify.Notifier? = null, backupIo: com.berkeozkul.babylog.data.BackupIo? = null) {
     val scope = rememberCoroutineScope()
     val today = Repository.today()
     val events by repo.eventsForDay(today).collectAsState(initial = emptyList())
@@ -124,6 +124,7 @@ fun MomRedesignScreen(repo: Repository, baby: Baby, modifier: Modifier = Modifie
     var supportSheet by remember { mutableStateOf(false) }
     when (page) {
         "milk" -> { MilkStockPage(repo, { page = null }, modifier); return }
+        "doctor" -> if (backupIo != null) { DoctorPage(repo, baby, backupIo, { page = null }, modifier, notifier, profile = DoctorProfile.Mother); return }
     }
 
     LaunchedEffect(events) {
@@ -148,7 +149,6 @@ fun MomRedesignScreen(repo: Repository, baby: Baby, modifier: Modifier = Modifie
     val dayNo = birth?.daysUntil(today)?.plus(1)?.takeIf { it in 1..120 }
     val weekNo = birth?.daysUntil(today)?.div(7)?.plus(1)
     val checkup = birth?.plus(42, DateTimeUnit.DAY)
-    val momRests = events.count { it.type == "MOMSLEEP" }
     fun updateMood(detail: String) = scope.launch {
         val e = moodEvent
         if (e == null) repo.addEvent("MOOD", detail) else repo.updateEventDetail(e.id, detail)
@@ -175,11 +175,10 @@ fun MomRedesignScreen(repo: Repository, baby: Baby, modifier: Modifier = Modifie
             MomShortcuts(
                 listOf(
                     Triple(LineIcons.Fridge, "Süt stoğu", if (bags.isEmpty()) "Henüz poşet yok" else "${bags.size} poşet · ${bags.sumOf { it.ml }} ml"),
-                    Triple(LineIcons.Moon, "Dinlenme", if (momRests == 0) "Bugün henüz mola yok" else "Bugün $momRests mola"),
                     Triple(LineIcons.Calendar, "Doktor kontrolü", checkup?.let { "6. hafta · ${trShortDate(it)}" } ?: "Doğum sonrası 6. hafta"),
                     Triple(LineIcons.Family, "Destek", "Yakınlarınız ve 112"),
                 ),
-            ) { i -> when (i) { 0 -> page = "milk"; 3 -> supportSheet = true } }
+            ) { i -> when (i) { 0 -> page = "milk"; 1 -> page = "doctor"; 2 -> supportSheet = true } }
         }
         item { MomRecoveryCard(dayNo, lastRecovery, onUpdate = { recoverySheet = "update" }, onPeriod = { recoverySheet = "period" }) }
         item { MomEpdsShortCard(weekNo, lastEpds, onStart = { showEpds = true }) }

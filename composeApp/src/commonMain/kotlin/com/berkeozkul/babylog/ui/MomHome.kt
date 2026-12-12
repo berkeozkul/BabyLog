@@ -179,21 +179,21 @@ internal fun MomSupportCard() {
 @Composable
 internal fun MomShortcuts(items: List<Triple<ImageVector, String, String>>, onClick: (Int) -> Unit) {
     val c = LocalBebekColors.current
-    Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        items.chunked(2).forEachIndexed { r, row ->
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                row.forEachIndexed { i, (icon, title, sub) ->
-                    Column(
-                        Modifier.weight(1f).heightIn(min = 84.dp).clip(RoundedCornerShape(12.dp)).background(c.surface)
-                            .border(1.dp, c.border, RoundedCornerShape(12.dp)).clickable { onClick(r * 2 + i) }.padding(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        Icon(icon, null, tint = c.textStrong, modifier = Modifier.size(20.dp))
-                        Text(title, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong)
-                        Text(sub, fontSize = 12.sp, color = c.textMuted)
-                    }
+    Column(
+        Modifier.padding(start = 20.dp, end = 20.dp, top = 14.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(c.surface)
+            .border(1.dp, c.border, RoundedCornerShape(14.dp)),
+    ) {
+        items.forEachIndexed { i, (icon, title, sub) ->
+            if (i > 0) Box(Modifier.padding(start = 62.dp).fillMaxWidth().height(1.dp).background(c.border))
+            Row(Modifier.fillMaxWidth().clickable { onClick(i) }.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(34.dp).clip(RoundedCornerShape(10.dp)).background(c.actionContainer), contentAlignment = Alignment.Center) {
+                    Icon(icon, null, tint = c.action, modifier = Modifier.size(18.dp))
                 }
-                if (row.size == 1) Spacer(Modifier.weight(1f))
+                Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                    Text(title, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong)
+                    Text(sub, fontSize = 13.sp, color = c.textMuted)
+                }
+                Icon(LineIcons.ChevronRight, null, tint = c.textMuted, modifier = Modifier.size(18.dp))
             }
         }
     }

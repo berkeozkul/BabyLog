@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -88,11 +89,15 @@ internal data class DocMeta(
     val answer: String? = null,
     val skipped: Boolean = false,
     val photos: List<String> = emptyList(),
+    /** "M" = anne; null = bebek. */
+    val who: String? = null,
 )
 
 private val json = Json { ignoreUnknownKeys = true; encodeDefaults = false }
 internal fun DoctorItem.m(): DocMeta = meta?.let { runCatching { json.decodeFromString(DocMeta.serializer(), it) }.getOrNull() } ?: DocMeta()
-private fun DocMeta.enc() = json.encodeToString(DocMeta.serializer(), this)
+/** Açık doktor ekranının profili; yeni kayıtlar bu profile yazılır. */
+private var docWho: String? = null
+private fun DocMeta.enc() = json.encodeToString(DocMeta.serializer(), if (who == null && docWho != null) copy(who = docWho) else this)
 private fun DoctorItem.day(): LocalDate? = runCatching { LocalDate.parse(date) }.getOrNull()
 private fun apptLine(a: DoctorItem): String {
     val d = a.day() ?: return a.text
@@ -153,15 +158,24 @@ internal suspend fun addDoctorQuestion(repo: Repository, text: String, topic: St
 
 // ---------------------------------------------------------------------------- ana sayfa
 
+enum class DoctorProfile { Baby, Mother }
+
 @Composable
 internal fun DoctorPage(
     repo: Repository, baby: Baby, backupIo: BackupIo, onBack: () -> Unit, modifier: Modifier = Modifier,
     notifier: com.berkeozkul.babylog.notify.Notifier? = null, onReport: () -> Unit = {}, onVaccines: () -> Unit = {},
     photoPicker: com.berkeozkul.babylog.photo.PhotoPicker? = null,
+    profile: DoctorProfile = DoctorProfile.Baby,
 ) {
     val c = LocalBebekColors.current
     val scope = rememberCoroutineScope()
-    val items by repo.doctorItems().collectAsState(initial = emptyList())
+    var prof by remember { mutableStateOf(profile) }
+    androidx.compose.runtime.DisposableEffect(prof) {
+        docWho = if (prof == DoctorProfile.Mother) "M" else null
+        onDispose { docWho = null }
+    }
+    val allItems by repo.doctorItems().collectAsState(initial = emptyList())
+    val items = allItems.filter { (it.m().who == "M") == (prof == DoctorProfile.Mother) }
     val today = Repository.today()
     val appts = items.filter { it.kind == APPT }
     val upcoming = appts.filter { it.done == 0L && (it.day() ?: today) >= today }.sortedBy { it.date + (it.m().time ?: "") }
@@ -190,6 +204,19 @@ internal fun DoctorPage(
     }
 
     DetailPage("Doktor", onBack, modifier, subtitle = "Sorular ve notlar", action = "Notlar", onAction = { page = "notes" }) {
+        Row(
+            Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp).fillMaxWidth().height(40.dp).clip(RoundedCornerShape(20.dp))
+                .background(c.surfaceSubtle).padding(3.dp),
+        ) {
+            listOf(DoctorProfile.Baby to baby.name.ifBlank { "Bebek" }, DoctorProfile.Mother to "Anne").forEach { (p, label) ->
+                val sel = prof == p
+                Box(
+                    Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(17.dp)).background(if (sel) c.surface else androidx.compose.ui.graphics.Color.Transparent)
+                        .clickable { prof = p },
+                    contentAlignment = Alignment.Center,
+                ) { Text(label, fontSize = 14.sp, fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Medium, color = if (sel) c.textStrong else c.textMuted) }
+            }
+        }
         if (next == null && open.isEmpty()) {
             Column(Modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 48.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Box(Modifier.size(64.dp).clip(CircleShape).background(c.actionContainer), contentAlignment = Alignment.Center) {

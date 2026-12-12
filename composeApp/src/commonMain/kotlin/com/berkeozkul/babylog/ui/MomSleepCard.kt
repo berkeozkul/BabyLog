@@ -52,8 +52,7 @@ private val DAYS = listOf("Pzt", "Sal", "Çar", "Per", "Cum", "Cmt", "Paz")
 @Composable
 internal fun MomSleepCard(repo: Repository, modifier: Modifier = Modifier) {
     val c = LocalBebekColors.current
-    val dark = c.background.luminance() < 0.5f
-    val mom = if (dark) Color(0xFFD0A0C4) else Color(0xFF7D4A6E)
+    val mom = androidx.compose.material3.MaterialTheme.colorScheme.primary
     val scope = rememberCoroutineScope()
     val now by produceState(Repository.now()) { while (true) { delay(30_000); value = Repository.now() } }
     val today = now.date
@@ -67,7 +66,8 @@ internal fun MomSleepCard(repo: Repository, modifier: Modifier = Modifier) {
     var dismissed by remember { mutableStateOf(false) }
     LaunchedEffect(tick) {
         start = repo.getSetting(SLEEP_START_KEY)?.let { runCatching { LocalDateTime.parse(it) }.getOrNull() }
-        week = repo.eventsSince(today.minus(6, DateTimeUnit.DAY).toString()).filter { it.type == "MOMSLEEP" }
+        week = repo.eventsSince(today.minus(7, DateTimeUnit.DAY).toString()).filter { it.type == "MOMSLEEP" && momSleepMinutes(it.detail) >= 1 }
+        Members.load(repo)
         plan = ShiftPlan.decode(repo.getSetting(ShiftPlan.KEY))
         req = repo.getSetting(MOM_SHIFT_REQ_KEY)?.split("|")?.takeIf { it.size >= 5 && it[1] == today.toString() }
         myId = LivePush.deviceId(repo)
@@ -79,7 +79,13 @@ internal fun MomSleepCard(repo: Repository, modifier: Modifier = Modifier) {
         ((now.toInstant(TimeZone.currentSystemDefault()) - s.toInstant(TimeZone.currentSystemDefault())).inWholeMinutes).toInt().coerceAtLeast(0)
     }
     val weekAvg = perDay.dropLast(1).map { d -> d.second.sumOf { momSleepMinutes(it.detail) } }.filter { it > 0 }.let { if (it.isEmpty()) 0 else it.sum() / it.size }
-    val empty = week.isEmpty() && start == null
+    val empty = week.none { it.at >= today.minus(6, DateTimeUnit.DAY).toString() } && start == null
+    val tz = TimeZone.currentSystemDefault()
+    val nowI = now.toInstant(tz)
+    val last24 = week.sumOf { e ->
+        val at = runCatching { LocalDateTime.parse(e.at.take(19)) }.getOrNull()?.toInstant(tz) ?: return@sumOf 0
+        if ((nowI - at).inWholeHours < 24) momSleepMinutes(e.detail) else 0
+    } + (ongoing ?: 0)
 
     Column(
         modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(c.surface)
@@ -87,7 +93,7 @@ internal fun MomSleepCard(repo: Repository, modifier: Modifier = Modifier) {
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Icon(LineIcons.Moon, null, tint = mom, modifier = Modifier.size(16.dp))
-            Text("BENİM UYKUM", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, letterSpacing = .26.sp, color = mom)
+            Text("Benim uykum", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = mom)
         }
         if (empty) {
             Text(
@@ -95,7 +101,9 @@ internal fun MomSleepCard(repo: Repository, modifier: Modifier = Modifier) {
                 fontSize = 15.sp, lineHeight = 22.sp, color = c.textStrong, modifier = Modifier.padding(top = 8.dp),
             )
         } else {
-            Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.SpaceBetween) {
+            if (todayEv.isEmpty() && ongoing == null) Text(
+                "Bugün henüz uyku kaydı yok", fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong, modifier = Modifier.padding(top = 8.dp),
+            ) else Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.SpaceBetween) {
                 Text(
                     if (ongoing != null) "${ongoing / 60}:${(ongoing % 60).toString().padStart(2, '0')}" else hm(todayMin),
                     fontSize = 32.sp, lineHeight = 32.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong,
@@ -106,14 +114,15 @@ internal fun MomSleepCard(repo: Repository, modifier: Modifier = Modifier) {
                     fontSize = 13.sp, lineHeight = 18.sp, color = c.textMuted, textAlign = TextAlign.End,
                 )
             }
-            val maxMin = perDay.maxOf { d -> d.second.sumOf { momSleepMinutes(it.detail) } }.coerceAtLeast(60)
-            Row(Modifier.fillMaxWidth().height(64.dp).padding(top = 12.dp), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            val maxMin = 10 * 60
+            Row(Modifier.fillMaxWidth().padding(top = 12.dp).height(52.dp), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 perDay.forEachIndexed { i, (_, ev) ->
                     val m = ev.sumOf { momSleepMinutes(it.detail) } + if (i == 6) (ongoing ?: 0) else 0
                     val last = i == 6
-                    Box(
-                        Modifier.weight(1f).fillMaxHeight((m.toFloat() / maxMin).coerceIn(0.05f, 1f)).clip(RoundedCornerShape(3.dp))
-                            .background(if (last) c.action else mom).alpha(if (last) 1f else .55f),
+                    if (m <= 0) Box(Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(3.dp)).border(1.dp, c.border, RoundedCornerShape(3.dp)))
+                    else Box(
+                        Modifier.weight(1f).fillMaxHeight((m.toFloat() / maxMin).coerceIn(0.06f, 1f)).alpha(if (last) 1f else .6f)
+                            .clip(RoundedCornerShape(3.dp)).background(mom),
                     )
                 }
             }
@@ -127,7 +136,7 @@ internal fun MomSleepCard(repo: Repository, modifier: Modifier = Modifier) {
             if (start != null) {
                 PrimaryAction("Uyandım", modifier = Modifier.weight(1f), top = 0.dp) {
                     scope.launch {
-                        repo.addEvent("MOMSLEEP", hm(ongoing ?: 0))
+                        if ((ongoing ?: 0) >= 1) repo.addEvent("MOMSLEEP", hm(ongoing ?: 0))
                         repo.setSetting(SLEEP_START_KEY, ""); tick++
                     }
                 }
@@ -147,45 +156,50 @@ internal fun MomSleepCard(repo: Repository, modifier: Modifier = Modifier) {
         )
     }
 
-    // Partner önerisi: bugün 5 saatten az uyuduysa ve nöbet planında ikinci kişi varsa
+    // Nöbet önerisi: 18:00 sonrası ve son 24 saatte 4 saatten az uyku
     val p = plan
-    val partner = p?.names?.getOrNull(1)?.takeIf { it.isNotBlank() }
-    val role = p?.roles?.getOrNull(1) ?: "Partner"
+    val me = p?.names?.getOrNull(0)?.takeIf { it.isNotBlank() }
+    val partner = Members.all.values.firstOrNull { !it.name.equals(me, true) && !it.role.equals("Anne", true) && it.name.isNotBlank() }?.name
+        ?: p?.names?.getOrNull(1)?.takeIf { it.isNotBlank() }
     val slot = "00:00 – 03:00"
     val sent = req?.let { it[0] == myId }
-    if (partner != null && !empty && (todayMin + (ongoing ?: 0)) < 5 * 60 && !dismissed) {
+    if (partner != null && !empty && (now.hour >= 18 || sent == true) && last24 < 4 * 60 && !dismissed) {
         Column(
             Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(c.surface)
                 .border(1.dp, c.border, RoundedCornerShape(14.dp)).padding(16.dp),
         ) {
             Text(
                 buildAnnotatedString {
-                    withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append("Bugün ${hm(todayMin)} uyudunuz.") }
-                    append(" Bu gece ilk nöbeti $role alsın mı?")
+                    append("Son 24 saatte ")
+                    withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(hm(last24)) }
+                    append(" uyudunuz. Bu gece ilk nöbeti $partner alsın mı?")
                 },
                 fontSize = 15.sp, lineHeight = 22.sp, color = c.textStrong,
             )
-            Text("$partner'ye “$slot nöbetini alır mısın?” isteği gider.", fontSize = 14.sp, color = c.textMuted, modifier = Modifier.padding(top = 4.dp))
             if (sent == true) {
                 val status = req!![2]
                 Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Icon(LineIcons.Check, null, tint = c.success, modifier = Modifier.size(18.dp))
                     Text(
-                        when (status) { "ok" -> "$partner nöbeti aldı"; "talk" -> "$partner konuşmak istiyor"; else -> "$partner'ye gönderildi · yanıt bekleniyor" },
+                        when (status) { "ok" -> "$partner nöbeti aldı"; "talk" -> "$partner konuşmak istiyor"; else -> "$partner'a gönderildi · yanıt bekleniyor" },
                         fontSize = 15.sp, color = c.textStrong,
                     )
                 }
             } else {
-                Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    PrimaryAction("Gönder", modifier = Modifier.width(IntrinsicSize.Max)) {
-                        scope.launch {
-                            val me = p.names.getOrNull(0) ?: "Anne"
-                            repo.setSetting(MOM_SHIFT_REQ_KEY, listOf(myId, today.toString(), "sent", me, slot, hm(todayMin)).joinToString("|"))
-                            tick++
-                        }
-                    }
-                    Text("Şimdi değil", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = c.action,
-                        modifier = Modifier.clip(RoundedCornerShape(10.dp)).clickable { dismissed = true }.padding(horizontal = 16.dp, vertical = 12.dp))
+                Row(Modifier.padding(top = 12.dp).height(48.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Box(
+                        Modifier.height(48.dp).clip(RoundedCornerShape(12.dp)).background(c.action).clickable {
+                            scope.launch {
+                                repo.setSetting(MOM_SHIFT_REQ_KEY, listOf(myId, today.toString(), "sent", me ?: "Anne", slot, hm(last24)).joinToString("|"))
+                                tick++
+                            }
+                        }.padding(horizontal = 24.dp),
+                        contentAlignment = Alignment.Center,
+                    ) { Text("Gönder", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = c.surface) }
+                    Box(
+                        Modifier.height(48.dp).clip(RoundedCornerShape(12.dp)).clickable { dismissed = true }.padding(horizontal = 16.dp),
+                        contentAlignment = Alignment.Center,
+                    ) { Text("Şimdi değil", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = c.action) }
                 }
             }
         }
