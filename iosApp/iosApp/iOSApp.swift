@@ -44,7 +44,7 @@ struct ComposeRootView: UIViewControllerRepresentable {
 @available(iOS 16.1, *)
 struct BabyActivityAttributes: ActivityAttributes {
     public struct ContentState: Codable, Hashable {
-        var kind: String          // AWAKE | SLEEP | NURSE
+        var kind: String          // AWAKE | SLEEP | NURSE | PUMP
         var start: Date
         var windowStart: String
         var windowEnd: String
@@ -52,6 +52,20 @@ struct BabyActivityAttributes: ActivityAttributes {
         var windowFrom: Date?
         var windowTo: Date?
         var note: String?
+        var pausedSeconds: Double?
+        /// Süt sağma hedef süresi (sn).
+        var targetSeconds: Double? = nil
+        /// Kayıt bitti özeti; doluysa 5 sn gösterilip kapanır.
+        var summary: String? = nil
+        /// Ana satırın bebeği (etkinlik birden fazla bebeği taşıyabilir).
+        var name: String? = nil
+        /// Aynı anda süren diğer bebeklerin kayıtları.
+        var rows: [LiveRow]? = nil
+    }
+    struct LiveRow: Codable, Hashable {
+        var name: String
+        var kind: String
+        var start: Date
         var pausedSeconds: Double?
     }
     var babyName: String
@@ -83,24 +97,42 @@ final class BabyLiveActivityHost: NSObject, LiveActivityHost {
         }
     }
 
-    private var current: Activity<BabyActivityAttributes>? { Activity<BabyActivityAttributes>.activities.first }
+    /// Sona ermemiş tek etkinlik (birden fazla bebek aynı kartta satır satır gösterilir).
+    private var current: Activity<BabyActivityAttributes>? {
+        Activity<BabyActivityAttributes>.activities.first { $0.activityState == .active || $0.activityState == .stale }
+    }
 
     func update(kind: String, babyName: String, startEpochSeconds: Double, windowStart: String, windowEnd: String, side: String,
-                windowFromSeconds: Double, windowToSeconds: Double, note: String, pausedSeconds: Double) {
+                windowFromSeconds: Double, windowToSeconds: Double, note: String, pausedSeconds: Double,
+                targetSeconds: Double, summary: String, rows: String) {
         guard ActivityAuthorizationInfo().areActivitiesEnabled else { return }
+        let parsedRows: [BabyActivityAttributes.LiveRow] = rows.isEmpty ? [] : rows.components(separatedBy: "\u{1E}").compactMap { line in
+            let f = line.components(separatedBy: "\u{1F}")
+            guard f.count == 4, let st = Double(f[2]) else { return nil }
+            let p = Double(f[3]) ?? -1
+            return .init(name: f[0], kind: f[1], start: Date(timeIntervalSince1970: st), pausedSeconds: p >= 0 ? p : nil)
+        }
         let state = BabyActivityAttributes.ContentState(
             kind: kind, start: Date(timeIntervalSince1970: startEpochSeconds),
             windowStart: windowStart, windowEnd: windowEnd, side: side,
             windowFrom: windowFromSeconds > 0 ? Date(timeIntervalSince1970: windowFromSeconds) : nil,
             windowTo: windowToSeconds > 0 ? Date(timeIntervalSince1970: windowToSeconds) : nil,
             note: note.isEmpty ? nil : note,
-            pausedSeconds: pausedSeconds >= 0 ? pausedSeconds : nil)
+            pausedSeconds: pausedSeconds >= 0 ? pausedSeconds : nil,
+            targetSeconds: targetSeconds > 0 ? targetSeconds : nil,
+            summary: summary.isEmpty ? nil : summary,
+            name: babyName,
+            rows: parsedRows.isEmpty ? nil : parsedRows)
         let content = ActivityContent(state: state, staleDate: nil)
         Task {
-            if let a = current, a.attributes.babyName == babyName {
+            if !summary.isEmpty {
+                // Kayıt bitti: özet 5 sn kilit ekranında kalır, sonra kapanır ("Geri al" bu sürede çalışır).
+                if let a = current { await a.end(content, dismissalPolicy: .after(Date().addingTimeInterval(5))) }
+                return
+            }
+            if let a = current {
                 await a.update(content)
             } else {
-                for a in Activity<BabyActivityAttributes>.activities { await a.end(nil, dismissalPolicy: .immediate) }
                 _ = try? Activity.request(attributes: BabyActivityAttributes(babyName: babyName), content: content, pushType: .token)
             }
         }

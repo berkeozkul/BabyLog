@@ -12,6 +12,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
+import kotlinx.coroutines.launch
 
 private const val CHANNEL_ID = "babylog"
 
@@ -37,12 +38,14 @@ actual class Notifier(private val context: Context) {
         }
     }
 
-    private fun pendingIntent(id: String, title: String? = null, body: String? = null): PendingIntent {
+    private fun pendingIntent(id: String, title: String? = null, body: String? = null, category: String? = null, payload: String? = null): PendingIntent {
         val intent = Intent(context, NotificationReceiver::class.java)
             .setAction("com.berkeozkul.babylog.NOTIFY_$id")
             .putExtra("id", id)
             .putExtra("title", title)
             .putExtra("body", body)
+            .putExtra("category", category)
+            .putExtra("payload", payload)
         return PendingIntent.getBroadcast(
             context,
             id.hashCode(),
@@ -51,13 +54,13 @@ actual class Notifier(private val context: Context) {
         )
     }
 
-    actual fun schedule(id: String, title: String, body: String, atEpochMillis: Long) {
+    actual fun schedule(id: String, title: String, body: String, atEpochMillis: Long, category: String?, payload: String?) {
         if (atEpochMillis <= System.currentTimeMillis()) return
         val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
         alarmManager.setAndAllowWhileIdle(
             AlarmManager.RTC_WAKEUP,
             atEpochMillis,
-            pendingIntent(id, title, body)
+            pendingIntent(id, title, body, category, payload)
         )
     }
 
@@ -72,6 +75,18 @@ class NotificationReceiver : BroadcastReceiver() {
         val id = intent.getStringExtra("id") ?: return
         val title = intent.getStringExtra("title") ?: return
         val body = intent.getStringExtra("body") ?: ""
+        val category = intent.getStringExtra("category")
+        val payload = intent.getStringExtra("payload")
+        val actions = NotifyCategory.buttons(category).mapIndexed { i, b ->
+            val action = Intent(context, NotificationActionReceiver::class.java)
+                .setAction("com.berkeozkul.babylog.NOTIFY_ACTION_${id}_${b.id}")
+                .putExtras(intent)
+                .putExtra("button", b.id)
+            Notification.Action.Builder(
+                null, b.title,
+                PendingIntent.getBroadcast(context, id.hashCode() * 31 + i, action, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE),
+            ).build()
+        }
 
         val notification = Notification.Builder(context, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_popup_reminder)
@@ -79,6 +94,7 @@ class NotificationReceiver : BroadcastReceiver() {
             .setContentText(body)
             .setStyle(Notification.BigTextStyle().bigText(body))
             .setAutoCancel(true)
+            .apply { actions.forEach { addAction(it) } }
             .build()
 
         val manager = context.getSystemService(NotificationManager::class.java)
@@ -87,6 +103,32 @@ class NotificationReceiver : BroadcastReceiver() {
             PackageManager.PERMISSION_GRANTED
         ) {
             manager.notify(id.hashCode(), notification)
+        }
+    }
+}
+
+/** Bildirim düğmeleri (Uyuttum / 15 dk sonra, Verildi / Ertele): uygulamayı açmadan çalışır. */
+class NotificationActionReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        val id = intent.getStringExtra("id") ?: return
+        val button = intent.getStringExtra("button") ?: return
+        val category = intent.getStringExtra("category")
+        val payload = intent.getStringExtra("payload")
+        context.getSystemService(NotificationManager::class.java)?.cancel(id.hashCode())
+        if (button == "snooze") {
+            Notifier(context).schedule(
+                id, intent.getStringExtra("title") ?: return, intent.getStringExtra("body") ?: "",
+                System.currentTimeMillis() + NotifyCategory.SNOOZE_MS, category, payload,
+            )
+            return
+        }
+        if (com.berkeozkul.babylog.live.LiveStatus.appContext == null) com.berkeozkul.babylog.live.LiveStatus.appContext = context.applicationContext
+        val pending = goAsync()
+        kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Default).launch {
+            try {
+                NotifyCategory.handle(com.berkeozkul.babylog.AppGraph.repository(context), category, button, payload)
+                runCatching { com.berkeozkul.babylog.widget.BebekWidgetProvider.updateAll(context) }
+            } finally { pending.finish() }
         }
     }
 }

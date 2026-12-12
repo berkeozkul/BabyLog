@@ -81,6 +81,9 @@
             android:name="com.berkeozkul.babylog.notify.NotificationReceiver"
             android:exported="false" />
         <receiver
+            android:name="com.berkeozkul.babylog.notify.NotificationActionReceiver"
+            android:exported="false" />
+        <receiver
             android:name="com.berkeozkul.babylog.live.LiveActionReceiver"
             android:exported="false" />
 

@@ -14,7 +14,7 @@ struct LiveActionIntent: LiveActivityIntent {
     func perform() async throws -> some IntentResult { .result() }
 }
 
-private let backgroundActions: Set<String> = ["nurse_pause", "nurse_left", "nurse_right", "nurse_end", "wake", "sleep"]
+private let backgroundActions: Set<String> = ["nurse_pause", "nurse_left", "nurse_right", "nurse_end", "wake", "sleep", "live_undo"]
 
 struct BabyLogEntry: TimelineEntry {
     let date: Date
@@ -32,7 +32,7 @@ struct BabyLogProvider: TimelineProvider {
     }
     private func entry() -> BabyLogEntry {
         let defaults = UserDefaults(suiteName: "group.com.berkeozkul.babylog") ?? .standard
-        return .init(date: Date(), babyName: defaults.string(forKey: "widget_baby_name") ?? "Bebeğiniz", lastRecord: defaults.string(forKey: "widget_last_record") ?? "Henüz kayıt yok", lastTime: defaults.string(forKey: "widget_last_time") ?? "", status: defaults.string(forKey: "widget_status") ?? "")
+        return .init(date: Date(), babyName: defaults.string(forKey: "widget_baby_name") ?? "Bebeğiniz", lastRecord: defaults.string(forKey: "widget_last_record") ?? "", lastTime: defaults.string(forKey: "widget_last_time") ?? "", status: defaults.string(forKey: "widget_status") ?? "")
     }
 }
 
@@ -56,10 +56,18 @@ struct BabyLogWidgetView: View {
                 Spacer(minLength: 0)
             }
             if !entry.status.isEmpty { Text(entry.status).font(.caption.weight(.semibold)).foregroundStyle(accent).lineLimit(1) }
+            if entry.lastRecord.isEmpty {
+                // Boş durum: hiç kayıt yok
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("—").font(.title2.weight(.semibold)).foregroundStyle(ink)
+                    Text("İlk kaydı ekleyin").font(.caption.weight(.semibold)).foregroundStyle(accent)
+                }
+            } else {
             VStack(alignment: .leading, spacing: 2) {
                 Text("SON KAYIT").font(.caption2.bold()).foregroundStyle(muted)
                 Text(entry.lastRecord).font(family == .systemSmall ? .headline : .title3.weight(.semibold)).foregroundStyle(ink).lineLimit(2).minimumScaleFactor(0.8)
                 if !entry.lastTime.isEmpty { Text(entry.lastTime).font(.caption.monospacedDigit()).foregroundStyle(muted) }
+            }
             }
             Spacer(minLength: 0)
             if family != .systemSmall {
@@ -74,6 +82,7 @@ struct BabyLogWidgetView: View {
             }
         }
         .containerBackground(bg, for: .widget)
+        .widgetURL(entry.lastRecord.isEmpty ? URL(string: "babylog://add/quick") : nil)
     }
 }
 
@@ -132,10 +141,10 @@ struct BabyLockWidgetView: View {
                 AccessoryWidgetBackground()
                 VStack(spacing: 1) {
                     Image(systemName: "moon").font(.system(size: 13, weight: .semibold))
-                    Text(entry.sleepToday).font(.system(size: 14, weight: .bold)).monospacedDigit()
+                    Text(entry.lastFeedAt == nil && entry.sleepToday == "0:00" ? "—" : entry.sleepToday).font(.system(size: 14, weight: .bold)).monospacedDigit()
                 }
             }
-            .widgetURL(URL(string: "babylog://open"))
+            .widgetURL(URL(string: entry.lastFeedAt == nil && entry.sleepToday == "0:00" ? "babylog://add/quick" : "babylog://open"))
             .containerBackground(.clear, for: .widget)
         default:
             VStack(alignment: .leading, spacing: 1) {
@@ -144,11 +153,11 @@ struct BabyLockWidgetView: View {
                     (Text(entry.lastFeedSide.isEmpty ? "" : "\(entry.lastFeedSide) · ") + Text(at, style: .relative) + Text(" önce"))
                         .font(.system(size: 13)).lineLimit(1)
                 } else {
-                    Text("Henüz kayıt yok").font(.system(size: 13))
+                    Text("— · İlk kaydı ekleyin").font(.system(size: 13))
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .widgetURL(URL(string: "babylog://add/nurse"))
+            .widgetURL(URL(string: entry.lastFeedAt == nil ? "babylog://add/quick" : "babylog://add/nurse"))
             .containerBackground(.clear, for: .widget)
         }
     }
@@ -176,6 +185,20 @@ struct BabyActivityAttributes: ActivityAttributes {
         var windowTo: Date?
         var note: String?
         var pausedSeconds: Double?
+        /// Süt sağma hedef süresi (sn).
+        var targetSeconds: Double? = nil
+        /// Kayıt bitti özeti; doluysa 5 sn gösterilip kapanır.
+        var summary: String? = nil
+        /// Ana satırın bebeği (etkinlik birden fazla bebeği taşıyabilir).
+        var name: String? = nil
+        /// Aynı anda süren diğer bebeklerin kayıtları.
+        var rows: [LiveRow]? = nil
+    }
+    struct LiveRow: Codable, Hashable {
+        var name: String
+        var kind: String
+        var start: Date
+        var pausedSeconds: Double?
     }
     var babyName: String
 }
@@ -202,11 +225,25 @@ private func hhmm(_ d: Date) -> String {
     let f = DateFormatter(); f.dateFormat = "HH:mm"; f.locale = Locale(identifier: "tr_TR"); return f.string(from: d)
 }
 
+private func kindWord(_ kind: String) -> String {
+    switch kind { case "SLEEP": return "uyuyor"; case "NURSE": return "emzirme"; case "PUMP": return "süt sağma"; default: return "uyanık" }
+}
+
 private extension BabyActivityAttributes.ContentState {
-    var statusWord: String { kind == "SLEEP" ? "uyuyor" : kind == "NURSE" ? "emzirme" : "uyanık" }
+    var statusWord: String { kindWord(kind) }
     var since: String { "\(hhmm(start))'\(kind == "SLEEP" ? "ten" : "den") beri" }
-    var islandIcon: String { kind == "SLEEP" ? "moon" : kind == "NURSE" ? "drop" : "sun.max" }
-    var islandTint: Color { kind == "NURSE" ? LA.nurse : LA.window }
+    var paused: Bool { pausedSeconds != nil }
+    /// Emzirmede harf yerine taraf ikonu (emzirme_sol / emzirme_sag).
+    var islandIcon: String {
+        switch kind {
+        case "SLEEP": return "moon"
+        case "NURSE": return side == "Sağ" ? "circle.righthalf.filled" : "circle.lefthalf.filled"
+        case "PUMP": return "drop.halffull"
+        default: return "sun.max"
+        }
+    }
+    var islandTint: Color { kind == "NURSE" || kind == "PUMP" ? LA.nurse : LA.window }
+    func who(_ fallback: String) -> String { name ?? fallback }
 }
 
 private struct AppBadge: View {
@@ -223,6 +260,7 @@ private struct ElapsedText: View {
         if let p = state.pausedSeconds {
             let m = Int(p) / 60
             Text(m >= 60 ? String(format: "%d:%02d:%02d", m / 60, m % 60, Int(p) % 60) : String(format: "%d:%02d", m, Int(p) % 60))
+                .opacity(0.6)
         } else {
             Text(timerInterval: state.start...Date.distantFuture, countsDown: false)
         }
@@ -275,19 +313,88 @@ private struct ActionTile: View {
     }
 }
 
+/// Sağma: hedef süreye doğru dolan çubuk.
+private struct TargetBar: View {
+    let state: BabyActivityAttributes.ContentState
+    var body: some View {
+        let target = max(state.targetSeconds ?? 900, 60)
+        ProgressView(timerInterval: state.start...state.start.addingTimeInterval(target), countsDown: false, label: { EmptyView() }, currentValueLabel: { EmptyView() })
+            .progressViewStyle(.linear).tint(LA.nurse)
+    }
+}
+
+/// Aynı anda süren diğer bebekler: ad · durum · süre.
+private struct OtherRows: View {
+    let rows: [BabyActivityAttributes.LiveRow]
+    var body: some View {
+        VStack(spacing: 6) {
+            ForEach(rows, id: \.self) { r in
+                HStack {
+                    Text("\(r.name) · \(kindWord(r.kind))").font(.system(size: 14)).foregroundStyle(LA.muted)
+                    Spacer()
+                    Group {
+                        if let p = r.pausedSeconds {
+                            Text(String(format: "%d:%02d", Int(p) / 60, Int(p) % 60)).opacity(0.6)
+                        } else {
+                            Text(timerInterval: r.start...Date.distantFuture, countsDown: false)
+                        }
+                    }
+                    .font(.system(size: 15, weight: .semibold)).monospacedDigit().foregroundStyle(LA.ink)
+                    .multilineTextAlignment(.trailing).frame(maxWidth: 80, alignment: .trailing)
+                }
+            }
+        }
+    }
+}
+
+/// Kayıt bitti: 5 sn özet + Geri al.
+private struct SummaryCard: View {
+    let name: String
+    let s: BabyActivityAttributes.ContentState
+    var body: some View {
+        HStack(spacing: 10) {
+            AppBadge()
+            VStack(alignment: .leading, spacing: 2) {
+                Text(name).font(.system(size: 13)).foregroundStyle(LA.muted)
+                Text(s.summary ?? "").font(.system(size: 17, weight: .semibold)).foregroundStyle(LA.ink).lineLimit(2)
+            }
+            Spacer()
+            ActionTile(title: "Geri al", url: "babylog://live/live_undo", primary: false, radius: 20, height: 40).frame(width: 96)
+        }
+        .padding(16)
+    }
+}
+
 /// Kilit ekranındaki kart (tasarım ekran 1 ve 2).
 private struct LockCard: View {
     let name: String
     let s: BabyActivityAttributes.ContentState
     var body: some View {
+        if s.summary != nil {
+            SummaryCard(name: name, s: s)
+        } else {
+            main
+        }
+    }
+
+    private var main: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 8) {
                 AppBadge()
                 Text("\(name) · \(s.statusWord)").font(.system(size: 14)).foregroundStyle(LA.muted)
                 Spacer()
                 if s.kind == "NURSE" {
-                    Text(s.pausedSeconds != nil ? "DURAKLATILDI" : "\(s.side.uppercased(with: Locale(identifier: "tr_TR"))) aktif")
+                    if let p = s.pausedSeconds {
+                        Text("Duraklatıldı · \(Int(p) / 60) dk").font(.system(size: 14, weight: .semibold)).foregroundStyle(LA.muted)
+                    } else {
+                        HStack(spacing: 4) {
+                            Image(systemName: s.islandIcon)
+                            Text("\(s.side.uppercased(with: Locale(identifier: "tr_TR"))) aktif")
+                        }
                         .font(.system(size: 14, weight: .semibold)).foregroundStyle(LA.nurse)
+                    }
+                } else if s.kind == "PUMP" {
+                    Text(s.note ?? "").font(.system(size: 14, weight: .semibold)).foregroundStyle(LA.nurse)
                 } else {
                     Text(s.since).font(.system(size: 14)).foregroundStyle(LA.muted)
                 }
@@ -302,23 +409,32 @@ private struct LockCard: View {
                     }
                 } else if s.kind == "SLEEP", let n = s.note {
                     Text(n).font(.system(size: 15)).foregroundStyle(LA.muted)
-                } else if s.kind == "NURSE" {
+                } else if s.kind == "NURSE" || s.kind == "PUMP" {
                     Text(s.since).font(.system(size: 15)).foregroundStyle(LA.muted)
                 }
             }
             .padding(.top, 8)
-            if s.kind != "NURSE", s.windowTo != nil {
+            if s.kind == "PUMP" {
+                TargetBar(state: s).padding(.top, 10)
+            } else if s.kind != "NURSE", s.windowTo != nil {
                 WindowBar(state: s).padding(.top, 10)
             }
             Group {
                 if s.kind == "NURSE" {
                     let other = s.side == "Sol" ? "Sağ" : "Sol"
                     HStack(spacing: 8) {
-                        ActionTile(title: other, url: "babylog://live/\(other == "Sol" ? "nurse_left" : "nurse_right")", primary: false)
-                        ActionTile(title: s.pausedSeconds != nil ? "Devam" : "Duraklat", url: "babylog://live/nurse_pause", primary: false)
+                        if s.paused {
+                            ActionTile(title: "Devam et", url: "babylog://live/nurse_pause", primary: false)
+                        } else {
+                            ActionTile(title: other, url: "babylog://live/\(other == "Sol" ? "nurse_left" : "nurse_right")", primary: false)
+                            ActionTile(title: "Duraklat", url: "babylog://live/nurse_pause", primary: false)
+                        }
                         ActionTile(title: "Bitir", url: "babylog://live/nurse_end", primary: true)
                     }
                     .padding(.top, 14)
+                } else if s.kind == "PUMP" {
+                    // Uygulamayı açar: ml girişi gerekir.
+                    ActionTile(title: "Bitir ve ml gir", url: "babylog://live/pump_end", primary: true).padding(.top, 14)
                 } else if s.kind == "SLEEP" {
                     HStack(spacing: 8) {
                         ActionTile(title: "Uyandı", url: "babylog://live/wake", primary: true)
@@ -333,6 +449,10 @@ private struct LockCard: View {
                     .padding(.top, 12)
                 }
             }
+            if let rows = s.rows, !rows.isEmpty {
+                Divider().overlay(LA.ink.opacity(0.15)).padding(.top, 12)
+                OtherRows(rows: rows).padding(.top, 10)
+            }
         }
         .padding(16)
     }
@@ -341,7 +461,7 @@ private struct LockCard: View {
 struct BabyLiveActivity: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: BabyActivityAttributes.self) { ctx in
-            LockCard(name: ctx.attributes.babyName, s: ctx.state)
+            LockCard(name: ctx.state.who(ctx.attributes.babyName), s: ctx.state)
                 .activityBackgroundTint(LA.card)
                 .activitySystemActionForegroundColor(LA.ink)
         } dynamicIsland: { ctx in
@@ -350,41 +470,61 @@ struct BabyLiveActivity: Widget {
                 DynamicIslandExpandedRegion(.leading) {
                     HStack(spacing: 10) {
                         AppBadge()
-                        Text("\(ctx.attributes.babyName) \(s.statusWord)").font(.system(size: 15)).foregroundStyle(LA.ink).fixedSize()
+                        Text(s.summary != nil ? s.who(ctx.attributes.babyName) : "\(s.who(ctx.attributes.babyName)) \(s.statusWord)").font(.system(size: 15)).foregroundStyle(LA.ink).fixedSize()
                     }
                     .padding(.leading, 4)
                 }
                 DynamicIslandExpandedRegion(.trailing) {
-                    ElapsedText(state: s).font(.system(size: 22, weight: .bold)).monospacedDigit()
+                    Group { if s.summary == nil { ElapsedText(state: s) } }.font(.system(size: 22, weight: .bold)).monospacedDigit()
                         .foregroundStyle(LA.ink).multilineTextAlignment(.trailing).frame(maxWidth: 90, alignment: .trailing)
                         .padding(.trailing, 4)
                 }
                 DynamicIslandExpandedRegion(.bottom) {
+                    if let summary = s.summary {
+                        HStack(spacing: 8) {
+                            Text(summary).font(.system(size: 15, weight: .semibold)).foregroundStyle(LA.ink).lineLimit(2)
+                            Spacer()
+                            ActionTile(title: "Geri al", url: "babylog://live/live_undo", primary: false, radius: 20, height: 40, secondaryFill: LA.pill).frame(width: 96)
+                        }
+                        .padding(.horizontal, 4)
+                    } else {
                     VStack(alignment: .leading, spacing: 0) {
-                        if s.kind == "AWAKE", !s.windowStart.isEmpty {
+                        if s.kind == "NURSE", let p = s.pausedSeconds {
+                            Text("Duraklatıldı · \(Int(p) / 60) dk").font(.system(size: 14)).foregroundStyle(LA.muted)
+                        } else if s.kind == "PUMP" {
+                            Text([s.note, s.since].compactMap { $0 }.joined(separator: " · ")).font(.system(size: 14)).foregroundStyle(LA.muted)
+                            TargetBar(state: s).padding(.top, 10)
+                        } else if s.kind == "AWAKE", !s.windowStart.isEmpty {
                             Text("Uyku penceresi \(s.windowStart) – \(s.windowEnd)").font(.system(size: 14)).foregroundStyle(LA.muted)
                         } else if s.kind == "SLEEP" {
                             Text([s.since, s.note].compactMap { $0 }.joined(separator: " · ")).font(.system(size: 14)).foregroundStyle(LA.muted)
                         } else {
                             Text("\(s.side) taraf · \(s.since)").font(.system(size: 14)).foregroundStyle(LA.muted)
                         }
-                        if s.kind != "NURSE", s.windowTo != nil { WindowBar(state: s).padding(.top, 10) }
+                        if s.kind != "NURSE", s.kind != "PUMP", s.windowTo != nil { WindowBar(state: s).padding(.top, 10) }
                         HStack(spacing: 8) {
                             switch s.kind {
                             case "SLEEP": ActionTile(title: "Uyandı", url: "babylog://live/wake", primary: true, radius: 20, height: 40, secondaryFill: LA.pill)
-                            case "NURSE": ActionTile(title: "Bitir", url: "babylog://live/nurse_end", primary: true, radius: 20, height: 40, secondaryFill: LA.pill)
+                            case "NURSE":
+                                if s.paused { ActionTile(title: "Devam et", url: "babylog://live/nurse_pause", primary: false, radius: 20, height: 40, secondaryFill: LA.pill) }
+                                ActionTile(title: "Bitir", url: "babylog://live/nurse_end", primary: true, radius: 20, height: 40, secondaryFill: LA.pill)
+                            case "PUMP": ActionTile(title: "Bitir ve ml gir", url: "babylog://live/pump_end", primary: true, radius: 20, height: 40, secondaryFill: LA.pill)
                             default: ActionTile(title: "Uyudu", url: "babylog://live/sleep", primary: true, radius: 20, height: 40, secondaryFill: LA.pill)
                             }
-                            ActionTile(title: "Uygulamayı aç", url: "babylog://open", primary: false, radius: 20, height: 40, secondaryFill: LA.pill)
+                            if !(s.kind == "NURSE" && s.paused) {
+                                ActionTile(title: "Uygulamayı aç", url: "babylog://open", primary: false, radius: 20, height: 40, secondaryFill: LA.pill)
+                            }
                         }
                         .padding(.top, 12)
+                        if let rows = s.rows, !rows.isEmpty { OtherRows(rows: rows).padding(.top, 10) }
                     }
                     .padding(.horizontal, 4)
+                    }
                 }
             } compactLeading: {
-                Image(systemName: s.islandIcon).font(.system(size: 14, weight: .semibold)).foregroundStyle(s.islandTint)
+                Image(systemName: s.summary != nil ? "checkmark" : s.islandIcon).font(.system(size: 14, weight: .semibold)).foregroundStyle(s.islandTint)
             } compactTrailing: {
-                ElapsedText(state: s).font(.system(size: 14, weight: .bold)).monospacedDigit()
+                Group { if s.summary == nil { ElapsedText(state: s) } else { Text("Bitti") } }.font(.system(size: 14, weight: .bold)).monospacedDigit()
                     .foregroundStyle(LA.ink).frame(maxWidth: 52)
             } minimal: {
                 Image(systemName: s.islandIcon).foregroundStyle(s.islandTint)

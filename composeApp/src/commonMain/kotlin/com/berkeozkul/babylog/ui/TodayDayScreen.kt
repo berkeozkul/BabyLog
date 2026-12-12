@@ -149,6 +149,11 @@ private val DayHealth: Color
     @Composable @ReadOnlyComposable get() = LocalBebekColors.current.health
 
 private const val DAY_NURSING_KEY = "nursing_active"
+
+/** Widget'ın boş durumu ("İlk kaydı ekleyin") hızlı ekle menüsünü açar. */
+internal object QuickAddRequest { var tick by mutableStateOf(0) }
+private fun medDetail(d: com.berkeozkul.babylog.model.MedDose) =
+    listOfNotNull(d.name, d.dose.ifBlank { null }, "her ${d.intervalHours} sa", if (d.remind) null else "sessiz").joinToString(" · ")
 private val DAY_EVENT_TYPES = setOf("WAKE", "SLEEP", "NURSE", "FEED", "FOOD", "DIAPER", "TEMP", "PUMP", "MED", "SYMPTOM", "NOTE", "GROWTH", "MEMORY")
 private val DAY_MONTHS = listOf("Oca", "Şub", "Mar", "Nis", "May", "Haz", "Tem", "Ağu", "Eyl", "Eki", "Kas", "Ara")
 
@@ -207,6 +212,8 @@ fun TodayDayScreen(
     var notificationPrefs by remember { mutableStateOf(NotificationPreferences()) }
     var nursing by remember { mutableStateOf<Pair<LocalDateTime, String>?>(null) }
     var nursingPausedAt by remember { mutableStateOf<LocalDateTime?>(null) }
+    var pump by remember { mutableStateOf<Pair<LocalDateTime, Int>?>(null) }
+    var pumpDoneMin by remember { mutableStateOf<Int?>(null) }
     var lastNurseSide by remember { mutableStateOf<String?>(null) }
     var recentFoods by remember { mutableStateOf<List<Pair<String, Int>>>(emptyList()) }
 
@@ -241,10 +248,13 @@ fun TodayDayScreen(
             runCatching { LocalDateTime.parse(parts[0]) }.getOrNull()?.let { it to parts[1] }
         }
         nursingPausedAt = repo.getSetting(NURSING_PAUSED_KEY)?.takeIf(String::isNotBlank)?.let { runCatching { LocalDateTime.parse(it) }.getOrNull() }
+        pump = repo.getSetting(com.berkeozkul.babylog.live.PUMP_KEY)?.takeIf(String::isNotBlank)?.split("|")?.takeIf { it.size == 2 }?.let { p ->
+            runCatching { LocalDateTime.parse(p[0]) }.getOrNull()?.let { it to (p[1].toIntOrNull() ?: 15) }
+        }
     }
-    LaunchedEffect(sleepingEvent?.id, nursing) {
+    LaunchedEffect(sleepingEvent?.id, nursing, pump) {
         now = Repository.now()
-        while (sleepingEvent != null || nursing != null) {
+        while (sleepingEvent != null || nursing != null || pump != null) {
             delay(1_000)
             now = Repository.now()
         }
@@ -270,13 +280,28 @@ fun TodayDayScreen(
     }
 
     fun endSleep() {
-        val sleep = sleepingEvent ?: return
+        sleepingEvent ?: return
+        // Kilit ekranıyla aynı yol: 5 sn özet + "Geri al" canlı etkinlikte görünür.
+        scope.launch { LiveBackground.handle(repo, "wake"); scheduleSleepReminder() }
+    }
+
+    fun startPump(targetMin: Int) {
         scope.launch {
-            val start = runCatching { LocalDateTime.parse(sleep.at) }.getOrNull()
-            val elapsed = start?.let { (daySecondsBetween(it, Repository.now()) / 60).toInt().coerceAtLeast(1) }
-            repo.updateEventDetail(sleep.id, elapsed?.let(::formatMinutes))
-            repo.addEvent("WAKE", elapsed?.let { "Uyku: ${formatMinutes(it)}" })
-            scheduleSleepReminder()
+            val started = Repository.now()
+            repo.setSetting(com.berkeozkul.babylog.live.PUMP_KEY, "$started|$targetMin")
+            pump = started to targetMin
+            dialogFor = null
+        }
+    }
+
+    /** Sağma bitti: süreyi tut, ml girişi için Sağım sayfasını aç. */
+    fun endPump() {
+        val p = pump ?: return
+        scope.launch {
+            pumpDoneMin = (daySecondsBetween(p.first, Repository.now()) / 60).toInt().coerceAtLeast(1)
+            repo.setSetting(com.berkeozkul.babylog.live.PUMP_KEY, "")
+            pump = null
+            dialogFor = "PUMP"
         }
     }
 
@@ -324,13 +349,13 @@ fun TodayDayScreen(
                 id, "${d.name.substringBefore(" ")} sonraki doz zamanı",
                 "${baby.name} · son doz ${sheetTime(d.at)}${if (d.dose.isNotBlank()) " (${d.dose})" else ""}. Aralık ${d.intervalHours} saat doldu.",
                 d.nextAt.toInstant(TimeZone.currentSystemDefault()).toEpochMilliseconds(),
+                category = com.berkeozkul.babylog.notify.NotifyCategory.MED,
+                payload = medDetail(d),
             )
         }
     }
     fun giveDose(d: com.berkeozkul.babylog.model.MedDose) {
-        scope.launch {
-            repo.addEvent("MED", listOfNotNull(d.name, d.dose.ifBlank { null }, "her ${d.intervalHours} sa", if (d.remind) null else "sessiz").joinToString(" · "))
-        }
+        scope.launch { repo.addEvent("MED", medDetail(d)) }
     }
 
     // Nöbet planı + devir teslim
@@ -372,8 +397,8 @@ fun TodayDayScreen(
     }
     // Android bildirimindeki ilerleme çubuğu canlı sayaç değil; dakikada bir tazele
     var liveState by remember { mutableStateOf<LiveState?>(null) }
-    LaunchedEffect(Unit) { while (true) { delay(60_000); liveState?.let { runCatching { LiveStatus.update(it) } } } }
-    LaunchedEffect(sleepingEvent?.id, nursing, nursingPausedAt, wakeResult, awakeLive, baby.name, avgSleepMin) {
+    LaunchedEffect(Unit) { while (true) { delay(60_000); liveState?.let { com.berkeozkul.babylog.live.LiveHub.publish(it.babyName, it) } } }
+    LaunchedEffect(sleepingEvent?.id, nursing, nursingPausedAt, pump, wakeResult, awakeLive, baby.name, avgSleepMin) {
         fun ms(t: LocalDateTime) = t.toInstant(TimeZone.currentSystemDefault()).toEpochMilliseconds()
         fun hm(t: LocalDateTime) = "${t.hour.toString().padStart(2, '0')}:${t.minute.toString().padStart(2, '0')}"
         val state = when {
@@ -388,6 +413,10 @@ fun TodayDayScreen(
                 LiveState.Kind.NURSE, baby.name, ms(nursing!!.first), side = nursing!!.second,
                 pausedElapsedMs = nursingPausedAt?.let { ms(it) - ms(nursing!!.first) },
             )
+            pump != null -> LiveState(
+                LiveState.Kind.PUMP, baby.name, ms(pump!!.first), targetMs = pump!!.second * 60_000L,
+                note = "Hedef ${formatMinutes(pump!!.second)}",
+            )
             awakeLive -> wakeResult!!.let {
                 LiveState(
                     LiveState.Kind.AWAKE, baby.name, ms(it.wakeAt), hm(it.start), hm(it.end),
@@ -398,7 +427,7 @@ fun TodayDayScreen(
         }
         liveState = state
         LiveBackground.lastState = state
-        runCatching { LiveStatus.update(state) }
+        com.berkeozkul.babylog.live.LiveHub.publish(baby.name, state)
         // İlk değerler yüklenirken (olaylar henüz gelmemişken) yayın yapma
         if (allEvents.isEmpty() && state == null) return@LaunchedEffect
         com.berkeozkul.babylog.live.LivePush.broadcast(repo, state, liveInitial)
@@ -445,6 +474,8 @@ fun TodayDayScreen(
             "nurse_pause" -> toggleNursingPause()
             "nurse_left" -> switchNursingSide("Sol")
             "nurse_right" -> switchNursingSide("Sağ")
+            "pump_end" -> endPump()
+            "quick" -> QuickAddRequest.tick++
             "handover" -> if (shiftPlan != null) handover = true
             "listen" -> openVoice()
             "voice_nurse_left", "voice_nurse_right" -> {
@@ -595,6 +626,22 @@ fun TodayDayScreen(
                             onSlept = { scope.launch { repo.addEvent("SLEEP", null); notifier.cancel(NotifyIds.SLEEP_WINDOW) } },
                             onExplain = { explainWake = true },
                             onSound = onOpenSounds,
+                        )
+                    }
+                }
+                if (sleepingEvent == null && nursing == null) pump?.let { active ->
+                    item {
+                        DayActiveTimer(
+                            label = "SÜT SAĞMA",
+                            start = dayTimeFromDate(active.first),
+                            elapsed = dayTimer(daySecondsBetween(active.first, now)),
+                            action = "Bitir ve ml gir",
+                            accent = DayNurse,
+                            icon = LineIcons.Pump,
+                            showEdit = false,
+                            metaTop = "Hedef ${formatMinutes(active.second)}",
+                            onAction = ::endPump,
+                            onEdit = {},
                         )
                     }
                 }
@@ -895,10 +942,12 @@ fun TodayDayScreen(
             )
             else -> EventBottomSheet(
                 type = type,
-                onDismiss = { dialogFor = null },
+                onDismiss = { dialogFor = null; pumpDoneMin = null },
                 onSave = { detail ->
                     scope.launch {
-                        repo.addEvent(type, detail)
+                        val d = if (type == "PUMP" && pumpDoneMin != null) listOfNotNull(detail, formatMinutes(pumpDoneMin!!)).joinToString(" · ") else detail
+                        pumpDoneMin = null
+                        repo.addEvent(type, d)
                         if (type == "WAKE") scheduleSleepReminder()
                         if (type == "SLEEP") notifier.cancel(NotifyIds.SLEEP_WINDOW)
                         dialogFor = null
@@ -907,6 +956,7 @@ fun TodayDayScreen(
                 onStartTimer = if (type == "SLEEP" && sleepingEvent == null) ({
                     scope.launch { repo.addEvent("SLEEP", null); notifier.cancel(NotifyIds.SLEEP_WINDOW); dialogFor = null }
                 }) else null,
+                onStartPump = if (type == "PUMP" && pump == null && pumpDoneMin == null) ::startPump else null,
             )
         }
     }
@@ -1416,6 +1466,7 @@ private fun DayQuickFab(repo: Repository, types: List<String>, sleepStart: Local
     val scope = rememberCoroutineScope()
     val density = androidx.compose.ui.platform.LocalDensity.current
     var open by remember { mutableStateOf(false) }
+    LaunchedEffect(QuickAddRequest.tick) { if (QuickAddRequest.tick > 0) open = true }
     var right by remember { mutableStateOf(true) }
     var yFrac by remember { mutableStateOf(0.82f) }
     var hint by remember { mutableStateOf(false) }

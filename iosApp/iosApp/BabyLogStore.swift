@@ -104,7 +104,7 @@ final class BabyLogStore: ObservableObject {
         }
         defaults.set(value.baby?.name ?? "Bebeğiniz", forKey: "widget_baby_name")
         if let event = value.events.first { defaults.set(widgetTitle(event.type), forKey: "widget_last_record"); defaults.set(event.at.timeOnly, forKey: "widget_last_time") }
-        else { defaults.set("Henüz kayıt yok", forKey: "widget_last_record"); defaults.set("", forKey: "widget_last_time") }
+        else { defaults.set("", forKey: "widget_last_record"); defaults.set("", forKey: "widget_last_time") }  // boş: widget "—" / "İlk kaydı ekleyin"
         WidgetCenter.shared.reloadTimelines(ofKind: "BabyLogWidget")
         WidgetCenter.shared.reloadTimelines(ofKind: "BabyLockWidget")
     }

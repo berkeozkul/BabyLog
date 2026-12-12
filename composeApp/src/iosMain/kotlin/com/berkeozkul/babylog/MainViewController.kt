@@ -23,7 +23,7 @@ import com.berkeozkul.babylog.sound.NoisePlayer
 import com.berkeozkul.babylog.ui.AppTheme
 import kotlinx.coroutines.launch
 
-private val repository by lazy { Repository(DriverFactory()) }
+internal val repository by lazy { Repository(DriverFactory()) }
 
 private val lifecycleObservers by lazy {
     val nc = platform.Foundation.NSNotificationCenter.defaultCenter

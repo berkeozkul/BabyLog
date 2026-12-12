@@ -75,6 +75,7 @@ internal suspend fun scheduleWakeWindowReminder(repo: Repository, notifier: Noti
         "$babyName için uyku zamanı yaklaşıyor",
         "${wwDuration(awakeAtFire)}'dır uyanık. Uyku penceresi ${hhmm(r.start)}'te başlıyor.",
         fireMillis,
+        category = com.berkeozkul.babylog.notify.NotifyCategory.WAKE_WINDOW,
     )
 }
 

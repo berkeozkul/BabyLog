@@ -397,6 +397,7 @@ fun EventBottomSheet(
     onDismiss: () -> Unit,
     onSave: (String?) -> Unit,
     onStartTimer: (() -> Unit)? = null,
+    onStartPump: ((targetMin: Int) -> Unit)? = null,
 ) {
     val c = LocalBebekColors.current
     val now = Repository.now()
@@ -437,7 +438,20 @@ fun EventBottomSheet(
         "PUMP" -> {
             var ml by remember { mutableIntStateOf(90) }
             var side by remember { mutableStateOf<String?>("İkisi") }
+            var timer by remember { mutableStateOf(false) }
+            var target by remember { mutableIntStateOf(15) }
             DesignSheet("Sağım", onDismiss) {
+                if (onStartPump != null) {
+                    FieldLabel("Nasıl kaydedelim?")
+                    ChoiceRow(listOf("Zamanlayıcı başlat", "Miktarı gir"), if (timer) "Zamanlayıcı başlat" else "Miktarı gir") { timer = it == "Zamanlayıcı başlat" }
+                }
+                if (timer && onStartPump != null) {
+                    FieldLabel("Hedef süre")
+                    ChoiceRow(listOf("10 dk", "15 dk", "20 dk", "30 dk"), "$target dk") { target = it.substringBefore(" ").toInt() }
+                    NoteBox("Kilit ekranında hedefe doğru dolan bir çubuk görünür. Bitince \"Bitir ve ml gir\"e dokunun.")
+                    PrimaryAction("Başlat") { onStartPump(target) }
+                    return@DesignSheet
+                }
                 FieldLabel("Taraf")
                 ChoiceRow(listOf("Sol", "Sağ", "İkisi"), side) { side = it }
                 FieldLabel("Miktar")

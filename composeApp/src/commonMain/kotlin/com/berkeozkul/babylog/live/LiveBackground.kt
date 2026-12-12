@@ -15,6 +15,10 @@ import kotlinx.datetime.toLocalDateTime
 
 const val NURSING_KEY = "nursing_active"
 const val NURSING_PAUSED_KEY = "nursing_paused_at"
+/** Süren süt sağma: "başlangıç|hedefDakika". */
+const val PUMP_KEY = "pump_active"
+/** Son biten kaydın geri alınması için: "tür|olayId|önceki ayar değeri|ek olayId". */
+private const val UNDO_KEY = "live_undo"
 
 /**
  * Kilit ekranı / bildirim düğmelerini uygulamayı açmadan uygular (emzirme duraklat/devam, taraf, bitir; uyudu/uyandı).
@@ -26,7 +30,7 @@ object LiveBackground {
     /** Bugün ekranının en son yayınladığı canlı durum (bebek adı vb. için). */
     var lastState: LiveState? = null
 
-    val ACTIONS = setOf("nurse_pause", "nurse_left", "nurse_right", "nurse_end", "wake", "sleep")
+    val ACTIONS = setOf("nurse_pause", "nurse_left", "nurse_right", "nurse_end", "wake", "sleep", "live_undo")
 
     private fun ms(t: LocalDateTime) = t.toInstant(TimeZone.currentSystemDefault()).toEpochMilliseconds()
     private fun secs(a: LocalDateTime, b: LocalDateTime) = ((ms(b) - ms(a)) / 1000).coerceAtLeast(0)
@@ -39,7 +43,30 @@ object LiveBackground {
         val pausedAt = repo.getSetting(NURSING_PAUSED_KEY)?.takeIf { it.isNotBlank() }?.let { runCatching { LocalDateTime.parse(it) }.getOrNull() }
         val name = lastState?.babyName ?: runCatching { repo.babies().first().firstOrNull()?.name }.getOrNull() ?: ""
         var state: LiveState? = lastState
+        var summary: Pair<LiveState.Kind, String>? = null
+        var summaryStart = 0L
         when (action) {
+            "live_undo" -> {
+                val u = repo.getSetting(UNDO_KEY)?.split("|")?.takeIf { it.size == 4 } ?: return false
+                repo.setSetting(UNDO_KEY, "")
+                u[1].toLongOrNull()?.let { repo.deleteEvent(it) }
+                when (u[0]) {
+                    "NURSE" -> {
+                        val p = u[2].split("~")
+                        repo.setSetting(NURSING_KEY, p.joinToString("|"))
+                        state = runCatching { LocalDateTime.parse(p[0]) }.getOrNull()?.let { LiveState(LiveState.Kind.NURSE, name, ms(it), side = p.getOrNull(1)) }
+                    }
+                    "SLEEP" -> {
+                        u[3].toLongOrNull()?.let { repo.updateEventDetail(it, null) }
+                        state = runCatching { LocalDateTime.parse(u[2]) }.getOrNull()?.let { LiveState(LiveState.Kind.SLEEP, name, ms(it)) }
+                    }
+                }
+                lastState = state
+                LiveHub.undo(name, state)
+                runCatching { LivePush.broadcast(repo, state, false) }
+                tick++
+                return true
+            }
             "nurse_pause" -> {
                 val (start, side) = nursing ?: return false
                 if (pausedAt == null) {
@@ -63,9 +90,13 @@ object LiveBackground {
             "nurse_end" -> {
                 val (start, side) = nursing ?: return false
                 val end = pausedAt ?: now
-                repo.addEvent("NURSE", "$side · ${formatMinutes((secs(start, end) / 60).toInt().coerceAtLeast(1))}")
+                val detail = "$side · ${formatMinutes((secs(start, end) / 60).toInt().coerceAtLeast(1))}"
+                repo.addEvent("NURSE", detail)
+                val id = repo.lastEventOfType("NURSE")?.id
+                repo.setSetting(UNDO_KEY, "NURSE|${id ?: ""}|$start~$side|")
                 repo.setSetting(NURSING_KEY, ""); repo.setSetting(NURSING_PAUSED_KEY, "")
                 state = null
+                summary = LiveState.Kind.NURSE to "Emzirme bitti · $detail"; summaryStart = ms(start)
             }
             "sleep", "wake" -> {
                 val recent = repo.eventsSince(now.date.minus(DatePeriod(days = 2)).toString())
@@ -81,12 +112,16 @@ object LiveBackground {
                     val mins = start?.let { (secs(it, now) / 60).toInt().coerceAtLeast(1) }
                     repo.updateEventDetail(sleeping.id, mins?.let(::formatMinutes))
                     repo.addEvent("WAKE", mins?.let { "Uyku: ${formatMinutes(it)}" })
+                    val wakeId = repo.lastEventOfType("WAKE")?.id
+                    repo.setSetting(UNDO_KEY, "SLEEP|${wakeId ?: ""}|${sleeping.at}|${sleeping.id}")
                     state = null
+                    if (start != null) { summary = LiveState.Kind.SLEEP to "Uyandı · ${mins?.let(::formatMinutes) ?: ""} uyudu"; summaryStart = ms(start) }
                 }
             }
         }
         lastState = state
-        runCatching { LiveStatus.update(state) }
+        val sm = summary
+        if (sm != null) LiveHub.ended(name, sm.first, summaryStart, sm.second) else LiveHub.publish(name, state)
         runCatching { LivePush.broadcast(repo, state, false) }
         tick++
         return true

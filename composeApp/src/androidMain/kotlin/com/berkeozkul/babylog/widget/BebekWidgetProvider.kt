@@ -17,6 +17,7 @@ import com.berkeozkul.babylog.ui.formatMinutes
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.flow.first
 import kotlinx.datetime.LocalDateTime
+import kotlinx.datetime.minus
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toInstant
 
@@ -101,12 +102,19 @@ class BebekWidgetProvider : AppWidgetProvider() {
             views.setOnClickPendingIntent(R.id.widget_btn_diaper, action(ACTION_DIAPER, 3))
             views.setOnClickPendingIntent(R.id.widget_btn_nurse, action(ACTION_NURSE, 5))
 
+            // Hiç kayıt yoksa boş durum: dokununca hızlı ekle menüsü açılır.
+            val empty = events.isEmpty() && runBlocking { repo.eventsSince(Repository.today().minus(kotlinx.datetime.DatePeriod(days = 30)).toString()) }.isEmpty()
+            if (empty && sleeping == null) {
+                views.setTextViewText(R.id.widget_status_label, "—")
+                views.setTextViewText(R.id.widget_summary, "İlk kaydı ekleyin")
+                views.setTextViewText(R.id.widget_status2, "İlk kaydı ekleyin")
+            }
             // Durum yazısına dokununca uygulama açılsın
             views.setOnClickPendingIntent(
                 R.id.widget_status_block,
                 PendingIntent.getActivity(
                     context, 4,
-                    Intent(context, MainActivity::class.java),
+                    Intent(context, MainActivity::class.java).apply { if (empty) putExtra(MainActivity.EXTRA_ACTION, "quick") },
                     PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
                 )
             )
