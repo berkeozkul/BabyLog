@@ -81,7 +81,7 @@ internal fun HeroSleeping(elapsed: String, since: String, usual: String?, onWake
 
 /** Emziriyor: iki taraf kutusu (etkin taraf beyaz), Taraf değiştir / Bitir. Diğer tarafın süresi tutulmadığı için "—". */
 @Composable
-internal fun HeroNursing(startHm: String, side: String, elapsed: String, paused: Boolean, onSwitch: () -> Unit, onPause: () -> Unit, onEnd: () -> Unit) {
+internal fun HeroNursing(startHm: String, side: String, elapsed: String, paused: Boolean, otherElapsed: String? = null, activeElapsed: String? = null, onSwitch: () -> Unit, onPause: () -> Unit, onEnd: () -> Unit) {
     val cs = MaterialTheme.colorScheme
     Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp).fillMaxWidth().clip(HeroShape).background(cs.primary).padding(18.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -96,7 +96,7 @@ internal fun HeroNursing(startHm: String, side: String, elapsed: String, paused:
                     Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).background(if (active) Color.White else Color.White.copy(alpha = 0.15f)).padding(12.dp),
                 ) {
                     Text(if (active) "$s · aktif" else s, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = if (active) cs.primary else Color.White)
-                    Text(if (active) elapsed else "—", fontSize = 24.sp, fontWeight = FontWeight.SemiBold, style = TabularNums,
+                    Text(if (active) (activeElapsed ?: elapsed) else (otherElapsed ?: "—"), fontSize = 24.sp, fontWeight = FontWeight.SemiBold, style = TabularNums,
                         color = (if (active) cs.primary else Color.White).copy(alpha = if (active && paused) 0.6f else 1f))
                 }
             }
@@ -179,7 +179,7 @@ internal fun HeroWelcome(name: String, onSleep: () -> Unit, onNurse: () -> Unit,
 
 /** Üç özet kutusu: Uyku · Beslenme · Bez. Değer yoksa "—" / "kayıt yok". */
 @Composable
-internal fun HomeStats(sleep: String?, sleepMeta: String, feeds: Int, feedMeta: String?, diapers: Int, diaperMeta: String?, onClick: () -> Unit) {
+internal fun HomeStats(sleep: String?, sleepMeta: String, feeds: Int, feedMeta: String?, diapers: Int, diaperMeta: String?, onClick: (() -> Unit)? = null) {
     val c = LocalBebekColors.current
     Row(Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         listOf(
@@ -187,7 +187,7 @@ internal fun HomeStats(sleep: String?, sleepMeta: String, feeds: Int, feedMeta: 
             Triple("Beslenme", if (feeds == 0) "—" else "$feeds kez", feedMeta ?: "kayıt yok"),
             Triple("Bez", if (diapers == 0) "—" else "$diapers", diaperMeta ?: "kayıt yok"),
         ).forEach { (label, value, meta) ->
-            Column(Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).background(c.surface).border(1.dp, c.border, RoundedCornerShape(14.dp)).clickable(onClick = onClick).padding(12.dp)) {
+            Column(Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).background(c.surface).border(1.dp, c.border, RoundedCornerShape(14.dp)).then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier).padding(12.dp)) {
                 Text(label, fontSize = 12.sp, color = c.textMuted)
                 Text(value, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong, style = TabularNums, maxLines = 1, modifier = Modifier.padding(top = 2.dp))
                 Text(meta, fontSize = 11.sp, color = c.textMuted, maxLines = 1)

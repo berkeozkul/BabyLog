@@ -385,7 +385,6 @@ internal fun HistoryPage(repo: Repository, baby: Baby, onBack: () -> Unit, modif
                     sleep = if (s.sleepMin > 0) formatMinutes(s.sleepMin) else null, sleepMeta = if (dayCur == today) "bugün" else "o gün",
                     feeds = s.feeds, feedMeta = null, diapers = s.diapers,
                     diaperMeta = if (diapers.isEmpty()) null else "${diapers.count { isPee(it.detail) }} ıslak · ${diapers.count { isPoop(it.detail) }} kirli",
-                    onClick = { openDay = dayCur },
                 )
                 Text("Gün şeridi", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong, modifier = Modifier.padding(start = 20.dp, top = 20.dp))
                 DayStripCard(stripData(dev, nowMin), nowMin, Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp))

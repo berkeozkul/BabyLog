@@ -14,6 +14,28 @@ import kotlinx.datetime.toInstant
 import kotlinx.datetime.toLocalDateTime
 
 const val NURSING_KEY = "nursing_active"
+/** Taraf süreleri: "solSn|sağSn|aktifTarafınBaşlangıcı". */
+const val NURSING_SIDES_KEY = "nursing_sides"
+
+/** Emzirmede her tarafın biriken süresi (sn) ve aktif tarafın bu bölümünün başlangıcı. */
+data class NursingSides(val sol: Long, val sag: Long, val segStart: LocalDateTime) {
+    fun of(side: String) = if (side == "Sol") sol else sag
+    fun plus(side: String, secs: Long) = if (side == "Sol") copy(sol = sol + secs) else copy(sag = sag + secs)
+    fun encode() = "$sol|$sag|$segStart"
+    companion object {
+        suspend fun read(repo: Repository, start: LocalDateTime): NursingSides =
+            repo.getSetting(NURSING_SIDES_KEY)?.split("|")?.takeIf { it.size == 3 }?.let { p ->
+                val seg = runCatching { LocalDateTime.parse(p[2]) }.getOrNull() ?: return@let null
+                NursingSides(p[0].toLongOrNull() ?: 0, p[1].toLongOrNull() ?: 0, seg)
+            } ?: NursingSides(0, 0, start)
+    }
+}
+
+/** "Sol 8 · Sağ 5 dakika" — "dk" kullanılmaz ki toplam süre ayrıştırması bozulmasın. */
+fun nursingSplitText(sol: Long, sag: Long): String? {
+    val a = (sol / 60).toInt(); val b = (sag / 60).toInt()
+    return if (a == 0 || b == 0) null else "Sol $a · Sağ $b dakika"
+}
 const val NURSING_PAUSED_KEY = "nursing_paused_at"
 /** Süren süt sağma: "başlangıç|hedefDakika". */
 const val PUMP_KEY = "pump_active"
@@ -78,12 +100,20 @@ object LiveBackground {
                         .toLocalDateTime(TimeZone.currentSystemDefault())
                     repo.setSetting(NURSING_KEY, "$shifted|$side")
                     repo.setSetting(NURSING_PAUSED_KEY, "")
+                    val sd = NursingSides.read(repo, start)
+                    val seg = kotlinx.datetime.Instant.fromEpochMilliseconds(ms(sd.segStart) + (ms(now) - ms(pausedAt))).toLocalDateTime(TimeZone.currentSystemDefault())
+                    repo.setSetting(NURSING_SIDES_KEY, sd.copy(segStart = seg).encode())
                     state = LiveState(LiveState.Kind.NURSE, name, ms(shifted), side = side)
                 }
             }
             "nurse_left", "nurse_right" -> {
-                val (start, _) = nursing ?: return false
+                val (start, cur) = nursing ?: return false
                 val side = if (action == "nurse_left") "Sol" else "Sağ"
+                if (side != cur) {
+                    val sd = NursingSides.read(repo, start)
+                    val segEnd = pausedAt ?: now
+                    repo.setSetting(NURSING_SIDES_KEY, sd.plus(cur, secs(sd.segStart, segEnd)).copy(segStart = segEnd).encode())
+                }
                 repo.setSetting(NURSING_KEY, "$start|$side")
                 state = LiveState(LiveState.Kind.NURSE, name, ms(start), side = side, pausedElapsedMs = pausedAt?.let { ms(it) - ms(start) })
             }
@@ -92,11 +122,14 @@ object LiveBackground {
                 val end = pausedAt ?: now
                 // 1 dakikadan kısa emzirme kaydedilmez
                 if (secs(start, end) < 60) {
-                    repo.setSetting(NURSING_KEY, ""); repo.setSetting(NURSING_PAUSED_KEY, "")
+                    repo.setSetting(NURSING_KEY, ""); repo.setSetting(NURSING_PAUSED_KEY, ""); repo.setSetting(NURSING_SIDES_KEY, "")
                     lastState = null; LiveHub.publish(name, null); tick++
                     return true
                 }
-                val detail = "$side · ${formatMinutes((secs(start, end) / 60).toInt().coerceAtLeast(1))}"
+                val sd = NursingSides.read(repo, start).let { it.plus(side, secs(it.segStart, end)) }
+                repo.setSetting(NURSING_SIDES_KEY, "")
+                val detail = "$side · ${formatMinutes((secs(start, end) / 60).toInt().coerceAtLeast(1))}" +
+                    (nursingSplitText(sd.sol, sd.sag)?.let { " · $it" } ?: "")
                 repo.addEvent("NURSE", detail)
                 val id = repo.lastEventOfType("NURSE")?.id
                 repo.setSetting(UNDO_KEY, "NURSE|${id ?: ""}|$start~$side|")

@@ -315,6 +315,7 @@ fun TodayDayScreen(
             val started = Repository.now()
             repo.setSetting(DAY_NURSING_KEY, "$started|$side")
             repo.setSetting(NURSING_PAUSED_KEY, "")
+            repo.setSetting(com.berkeozkul.babylog.live.NURSING_SIDES_KEY, com.berkeozkul.babylog.live.NursingSides(0, 0, started).encode())
             notifier.cancel(NotifyIds.SLEEP_WINDOW)
             nursingPausedAt = null
             nursing = started to side
@@ -606,8 +607,15 @@ fun TodayDayScreen(
                         }
                         nursing != null -> {
                             val active = nursing!!
+                            val sides by produceState<com.berkeozkul.babylog.live.NursingSides?>(null, active, nursingPausedAt, com.berkeozkul.babylog.live.LiveBackground.tick) {
+                                value = com.berkeozkul.babylog.live.NursingSides.read(repo, active.first)
+                            }
+                            val endAt = nursingPausedAt ?: now
+                            fun sideSecs(sd: String): Long? = sides?.let { x -> x.of(sd) + if (sd == active.second) daySecondsBetween(x.segStart, endAt) else 0L }
                             HeroNursing(
                                 startHm = dayTimeFromDate(active.first), side = active.second,
+                                otherElapsed = sideSecs(if (active.second == "Sol") "Sağ" else "Sol")?.takeIf { it > 0 }?.let { dayTimer(it) },
+                                activeElapsed = sideSecs(active.second)?.let { dayTimer(it) },
                                 elapsed = dayTimer(daySecondsBetween(active.first, nursingPausedAt ?: now)),
                                 paused = nursingPausedAt != null,
                                 onSwitch = { switchNursingSide(if (active.second == "Sol") "Sağ" else "Sol") },
@@ -645,12 +653,14 @@ fun TodayDayScreen(
                     HomeStats(
                         sleep = if (sleepMin > 0) formatMinutes(sleepMin) else null, sleepMeta = "bugün",
                         feeds = feedsList.size,
-                        feedMeta = feedsList.maxByOrNull { it.at }?.let { e -> runCatching { LocalDateTime.parse(e.at) }.getOrNull() }?.let { t ->
-                            val m = minutesBetween(t, now).coerceAtLeast(0); "son: ${if (m < 60) "$m dk" else "${m / 60} sa"} önce"
+                        feedMeta = feedsList.maxByOrNull { it.at }?.let { e ->
+                            val t = runCatching { LocalDateTime.parse(e.at) }.getOrNull() ?: return@let null
+                            val m = minutesBetween(t, now).coerceAtLeast(0)
+                            val side = if (e.type == "NURSE") e.detail?.substringBefore("·")?.trim()?.takeIf { it == "Sol" || it == "Sağ" } else null
+                            "son: ${side?.let { "$it · " } ?: ""}${if (m < 60) "$m dk" else "${m / 60} sa"} önce"
                         },
                         diapers = diaperList.size,
                         diaperMeta = if (diaperList.isEmpty()) null else "$wet ıslak · $dirty kirli",
-                        onClick = { selectedAnalysis = true },
                     )
                 }
 
