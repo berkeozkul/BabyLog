@@ -345,7 +345,7 @@ private fun NiniSetup(repo: Repository, babyName: String, modifier: Modifier, on
                     }
                 }
                 Text(
-                    when (state) { KeyState.CHECKING -> "Anahtar kontrol ediliyor…"; KeyState.ERROR -> "Bu anahtar çalışmadı. Tamamını kopyaladığınızdan emin olun."; else -> "Anahtar yalnızca bu telefonda, şifreli saklanır." },
+                    when (state) { KeyState.CHECKING -> "Anahtar kontrol ediliyor…"; KeyState.ERROR -> "Bu anahtar çalışmadı. Tamamını kopyaladığınızdan emin olun."; else -> "Anahtar yalnızca bu telefonda saklanır." },
                     fontSize = 13.sp, color = if (state == KeyState.ERROR) c.warning else c.textMuted, modifier = Modifier.padding(top = 6.dp),
                 )
             }
