@@ -387,7 +387,7 @@ private fun ObReady(reduce: Boolean, myName: String, babyName: String, photo: St
     }
 }
 
-private fun trPossessive(name: String): String {
+internal fun trPossessive(name: String): String {
     val vowels = "aeıioöuüAEIİOÖUÜ"
     val lastV = name.lastOrNull { it in vowels }?.lowercaseChar() ?: 'e'
     val suf = when (lastV) { 'a', 'ı' -> "ın"; 'e', 'i' -> "in"; 'o', 'u' -> "un"; else -> "ün" }

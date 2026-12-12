@@ -46,6 +46,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -60,58 +62,108 @@ import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.minus
 
 private const val KEY_GEMINI = "gemini_api_key"
-
-private val PRESETS = listOf(
-    "Son bir haftada gece kaç kez uyandı?",
-    "Beslenmesi yeterli mi?",
-    "Bu yaşta neler beklemeliyim?",
-)
-
 private const val CHAT_KEY = "assistant_chat"
 private const val CHATS_KEY = "assistant_chats"
+private const val RETENTION_DAYS = 30
 
 @kotlinx.serialization.Serializable
 private data class Conversation(val id: Long, val title: String, val updatedAt: String, val messages: List<ChatMessage>, val pinned: Boolean = false)
 
-private val TOPIC_PROMPTS = mapOf(
-    "Uyku" to listOf("Son bir haftada gece kaç kez uyandı?", "Bugün bir sonraki uykusu ne zaman olmalı?", "Gündüz uykuları yaşına göre yeterli mi?"),
-    "Beslenme" to listOf("Beslenmesi yeterli mi?", "Son 3 günde beslenme aralıkları nasıl değişti?", "Islak bez sayısı normal mi?"),
-    "Gelişim" to listOf("Bu yaşta neler beklemeliyim?", "Bu hafta hangi oyunları oynayabiliriz?", "Hangi gelişim adımlarını doktora sormalıyım?"),
-    "Oyun fikri" to listOf("Bugün 10 dakikalık bir oyun önerir misin?", "Karın üstü zamanını nasıl daha keyifli yaparız?", "Evdeki eşyalarla hangi oyunu oynayabiliriz?"),
+/** [stats]: yanıtın altında gösterilen kayıt kutuları (etiket, değer); [chips]: devam soruları. */
+@kotlinx.serialization.Serializable
+private data class ChatMessage(
+    val fromUser: Boolean, val text: String, val source: String? = null,
+    val stats: List<List<String>> = emptyList(), val chips: List<String> = emptyList(),
 )
 
-@kotlinx.serialization.Serializable
-private data class ChatMessage(val fromUser: Boolean, val text: String, val source: String? = null)
+// Tasarımdaki ikonlar (24'lük ızgara, 1.75 çizgi)
+private const val IC_BACK = "M15 5l-7 7 7 7"
+private const val IC_CHATS = "M7.5 2.5v4M16.5 2.5v4M3.5 10h17M5.5 4.5h13a2 2 0 012 2v12a2 2 0 01-2 2h-13a2 2 0 01-2-2v-12a2 2 0 012-2zM8 14h2M14 14h2M8 17.5h2"
+private const val IC_NEW = "M12 5v14M5 12h14"
+private const val IC_SEND = "M9 5l7 7-7 7"
+private const val IC_SLEEP = "M19.5 14.6A7.5 7.5 0 019.4 4.5a7.5 7.5 0 1010.1 10.1zM15 3.5h4l-4 4h4"
+private const val IC_DROP = "M12 3.5c3.2 3.8 6 7.2 6 10.5a6 6 0 01-12 0c0-3.3 2.8-6.7 6-10.5z"
+private const val IC_DIAPER = "M3.5 6.5h17v3.2c0 2.3-1.7 4.2-4 4.8L15 16v2.5H9V16l-1.5-1.5c-2.3-.6-4-2.5-4-4.8zM6.5 6.5v2.5M17.5 6.5v2.5"
+private const val IC_ASK = "M4 5.5A2.5 2.5 0 016.5 3h11A2.5 2.5 0 0120 5.5v8a2.5 2.5 0 01-2.5 2.5H10l-4.5 4v-4A1.5 1.5 0 014 14.5zM9.8 7.8a2.3 2.3 0 014.4.9c0 1.5-2.2 1.9-2.2 3.1M12 13.6h.01"
+private const val IC_SEARCH = "M11 18a7 7 0 100-14 7 7 0 000 14zM20 20l-4-4"
+private const val IC_WARN = "M12 21a9 9 0 100-18 9 9 0 000 18zM12 7.5v5.5M12 16.2v.01"
+
+private val CHAT_PROMPTS = listOf(
+    IC_SLEEP to "Bugün yeterince uyudu mu?",
+    IC_DROP to "Beslenme aralıkları olağan mı?",
+    IC_DIAPER to "Bez sayısı yeterli mi?",
+    IC_ASK to "Bu hafta neye dikkat etmeliyim?",
+)
+private val READY_PROMPTS = listOf("Bugün yeterince uyudu mu?", "Gece neden sık uyanıyor?", "Ne kadar sıklıkla beslemeliyim?")
+
+@Composable
+private fun Ic(path: String, size: androidx.compose.ui.unit.Dp, tint: Color) = Icon(BebekIcons.line(path), null, Modifier.size(size), tint = tint)
+
+private fun greeting(h: Int) = when (h) { in 5..11 -> "Günaydın"; in 12..17 -> "İyi günler"; in 18..21 -> "İyi akşamlar"; else -> "İyi geceler" }
+private fun hm(min: Int) = "${min / 60} sa ${min % 60} dk"
+
+private fun chatTopic(t: String): String {
+    val l = t.lowercase()
+    return when {
+        listOf("uyku", "uyan", "uyu", "gece").any { it in l } -> "Uyku"
+        listOf("emzir", "beslen", "mama", "formül", "ek gıda", "süt").any { it in l } -> "Beslenme"
+        listOf("bez", "kaka", "çiş").any { it in l } -> "Bez"
+        else -> "Genel"
+    }
+}
+
+/** Olağan günlük uyku (saat) — yaşa göre genel aralık. */
+private fun sleepRange(ageMonths: Int) = when { ageMonths < 4 -> "14–17 sa"; ageMonths < 12 -> "12–15 sa"; ageMonths < 24 -> "11–14 sa"; else -> "10–13 sa" }
+
+/** Konuya göre kayıtlardan hesaplanan kutular, kaynak satırı ve devam soruları. */
+private fun recordContext(topic: String, babyName: String, events: List<com.berkeozkul.babylog.db.Event>, today: kotlinx.datetime.LocalDate, ageMonths: Int): Triple<List<List<String>>, String?, List<String>> {
+    val byDay = events.groupBy { it.at.take(10) }
+    val past = (1..7).map { today.minus(it, DateTimeUnit.DAY).toString() }.filter { byDay[it].orEmpty().isNotEmpty() }
+    fun avg(f: (DaySum) -> Int) = if (past.isEmpty()) null else past.sumOf { f(summarize(byDay[it].orEmpty())) } / past.size
+    val t = summarize(byDay[today.toString()].orEmpty())
+    val who = trPossessive(babyName)
+    return when (topic) {
+        "Uyku" -> Triple(listOf(listOf("Bugün", hm(t.sleepMin)), listOf("7 gün ort.", avg { it.sleepMin }?.let(::hm) ?: "—"), listOf("Olağan", sleepRange(ageMonths))),
+            "Kaynak: $who uyku kayıtları · son 7 gün", listOf("Gece uyanmaları?", "Uyku penceresi", "Haftalık özet"))
+        "Beslenme" -> Triple(listOf(listOf("Bugün", "${t.feeds} kez"), listOf("7 gün ort.", avg { it.feeds }?.let { "$it kez" } ?: "—"), listOf("Olağan", if (ageMonths < 3) "8–12 kez" else "6–8 kez")),
+            "Kaynak: $who beslenme kayıtları · son 7 gün", listOf("Gece beslenmeleri?", "Emzirme süresi", "Haftalık özet"))
+        "Bez" -> Triple(listOf(listOf("Bugün", "${t.diapers}"), listOf("7 gün ort.", avg { it.diapers }?.toString() ?: "—"), listOf("Olağan", "6+ ıslak")),
+            "Kaynak: $who bez kayıtları · son 7 gün", listOf("Kaka rengi", "Beslenme yeterli mi?", "Haftalık özet"))
+        else -> Triple(emptyList(), "Kaynak: $who kayıtları · son 7 gün", listOf("Uyku nasıl?", "Beslenme nasıl?", "Haftalık özet"))
+    }
+}
 
 @Composable
 fun AssistantScreen(repo: Repository, baby: Baby, modifier: Modifier = Modifier, onBack: () -> Unit = {}) {
-    val c = LocalBebekColors.current
     val scope = rememberCoroutineScope()
     var apiKey by remember { mutableStateOf<String?>(null) }
     var keyLoaded by remember { mutableStateOf(false) }
-    var keyInput by remember { mutableStateOf("") }
+    var justReady by remember { mutableStateOf(false) }
     var question by remember { mutableStateOf("") }
     var loading by remember { mutableStateOf(false) }
     val messages = remember { mutableStateListOf<ChatMessage>() }
     val chats = remember { mutableStateListOf<Conversation>() }
     var currentId by remember { mutableStateOf(0L) }
     var showChats by remember { mutableStateOf(false) }
+    var myName by remember { mutableStateOf<String?>(null) }
     val json = remember { kotlinx.serialization.json.Json { ignoreUnknownKeys = true } }
-    @Suppress("DEPRECATION") val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
 
     LaunchedEffect(Unit) {
         apiKey = repo.getSetting(KEY_GEMINI)?.ifBlank { null }
+        myName = repo.getSetting("sync_display_name")?.trim()?.ifEmpty { null }
         keyLoaded = true
         repo.getSetting(CHATS_KEY)?.let { raw -> runCatching { json.decodeFromString<List<Conversation>>(raw) }.getOrNull()?.let { chats.addAll(it) } }
-        // Eski tek sohbeti listeye taşı
         repo.getSetting(CHAT_KEY)?.let { raw ->
             runCatching { json.decodeFromString<List<ChatMessage>>(raw) }.getOrNull()?.takeIf { it.isNotEmpty() }?.let { old ->
                 chats.add(0, Conversation(1L, old.firstOrNull { it.fromUser }?.text?.take(60) ?: "Sohbet", Repository.now().toString(), old))
             }
             repo.setSetting(CHAT_KEY, "")
-            repo.setSetting(CHATS_KEY, json.encodeToString(chats.toList()))
         }
-        chats.firstOrNull()?.let { currentId = it.id; messages.addAll(it.messages) }
+        // 30 günden eski sohbetler silinir
+        val cutoff = Repository.today().minus(RETENTION_DAYS, DateTimeUnit.DAY).toString()
+        chats.removeAll { !it.pinned && it.updatedAt.take(10) < cutoff }
+        repo.setSetting(CHATS_KEY, json.encodeToString(chats.toList()))
+        // Nini her açılışta yeni sohbetle başlar; eskiler sağ üstteki Sohbetler'de.
     }
 
     fun persist() {
@@ -131,192 +183,330 @@ fun AssistantScreen(repo: Repository, baby: Baby, modifier: Modifier = Modifier,
     fun ask(q: String) {
         val key = apiKey ?: return
         if (q.isBlank() || loading) return
-        messages += ChatMessage(true, q)
+        messages += ChatMessage(true, q.trim())
         question = ""
         loading = true
         scope.launch {
             val today = Repository.today()
             val since = today.minus(7, DateTimeUnit.DAY)
+            val useRecords = repo.getSetting("privacy_assistant_access")?.toBooleanStrictOrNull() ?: true
+            val events = if (useRecords) repo.eventsSince(since.toString()) else emptyList()
+            val birth = runCatching { kotlinx.datetime.LocalDate.parse(baby.birthDate) }.getOrNull()
+            val ageMonths = birth?.let { (it.daysUntil(today) / 30.44).toInt() } ?: 0
             runCatching {
-                val useRecords = repo.getSetting("privacy_assistant_access")?.toBooleanStrictOrNull() ?: true
-                val events = if (useRecords) repo.eventsSince(since.toString()) else emptyList()
                 val growth = if (useRecords) repo.latestGrowth() else null
                 GeminiClient(key).generate(buildAdvicePrompt(baby, today, events, growth, q))
-            }.onSuccess { messages += ChatMessage(false, it, "Kaynak: ${trShortDate(since)} – ${trShortDate(today)} kayıtları") }
-                .onFailure { messages += ChatMessage(false, it.message ?: "Bir şeyler ters gitti.") }
+            }.onSuccess { answer ->
+                val (stats, source, chips) = if (useRecords) recordContext(chatTopic(q), baby.name, events, today, ageMonths) else Triple(emptyList(), null, emptyList())
+                messages += ChatMessage(false, answer, source, stats, chips)
+            }.onFailure { messages += ChatMessage(false, it.message ?: "Bir şeyler ters gitti.") }
             loading = false
             persist()
         }
     }
 
+    if (!keyLoaded) {
+        Box(modifier.fillMaxSize().background(LocalBebekColors.current.background), contentAlignment = Alignment.Center) {
+            CircularProgressIndicator(color = androidx.compose.material3.MaterialTheme.colorScheme.primary)
+        }
+        return
+    }
+    if (apiKey == null || justReady) {
+        NiniSetup(repo, baby.name, modifier, onBack, ready = justReady,
+            onSaved = { k -> apiKey = k; justReady = true },
+            onStart = { q -> justReady = false; if (q != null) ask(q) })
+        return
+    }
     if (showChats) {
-        fun save() { scope.launch { repo.setSetting(CHATS_KEY, json.encodeToString(chats.toList())) } }
         ChatList(
-            chats.toList(), baby.name, modifier,
+            chats.toList(), modifier,
             onBack = { showChats = false },
             onNew = { newChat() },
             onOpen = { conv -> messages.clear(); messages.addAll(conv.messages); currentId = conv.id; showChats = false },
-            onPin = { conv -> val i = chats.indexOfFirst { it.id == conv.id }; if (i >= 0) { chats[i] = conv.copy(pinned = !conv.pinned); save() } },
             onDelete = { conv ->
                 chats.removeAll { it.id == conv.id }
                 if (conv.id == currentId) { messages.clear(); currentId = 0L }
-                save()
+                scope.launch { repo.setSetting(CHATS_KEY, json.encodeToString(chats.toList())) }
             },
-            onAsk = { q -> newChat(); ask(q) },
         )
         return
     }
+    NiniChat(
+        babyName = baby.name, myName = myName, messages = messages, loading = loading, question = question,
+        onQuestion = { question = it }, onAsk = ::ask, onBack = onBack,
+        onChats = { persist(); showChats = true }, onNew = { newChat() }, modifier = modifier,
+    )
+}
 
-    val nowHour = Repository.now().hour
-    val night = niniNight(nowHour)
-    DetailPage(
-        "Nini", onBack, modifier.imePadding(),
-        subtitle = if (loading) "Kayıtlara bakıyor…" else "Çevrimiçi",
-        action = "Sohbetler",
-        onAction = { persist(); showChats = true },
-        bottom = if (apiKey != null) ({
-            Text("Nini tıbbi tavsiye vermez. Acil durumda 112.", fontSize = 12.sp, color = c.textMuted, modifier = Modifier.padding(bottom = 8.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    Modifier.weight(1f).height(48.dp).clip(RoundedCornerShape(10.dp)).background(c.surface)
-                        .border(1.dp, c.border, RoundedCornerShape(10.dp)).padding(horizontal = 14.dp),
-                    contentAlignment = Alignment.CenterStart,
-                ) {
-                    if (question.isEmpty()) Text("Nini’ye sorun…", fontSize = 15.sp, color = c.textMuted)
-                    BasicTextField(
-                        question, { question = it }, singleLine = true,
-                        textStyle = TextStyle(fontSize = 15.sp, color = c.textStrong), cursorBrush = SolidColor(c.action),
-                        modifier = Modifier.fillMaxWidth(),
-                    )
+// ---------------------------------------------------------------------------- Kurulum
+
+private enum class KeyState { IDLE, CHECKING, ERROR }
+
+@Composable
+private fun NiniSetup(repo: Repository, babyName: String, modifier: Modifier, onBack: () -> Unit, ready: Boolean, onSaved: (String) -> Unit, onStart: (String?) -> Unit) {
+    val c = LocalBebekColors.current
+    val cs = androidx.compose.material3.MaterialTheme.colorScheme
+    val scope = rememberCoroutineScope()
+    val uri = androidx.compose.ui.platform.LocalUriHandler.current
+    @Suppress("DEPRECATION") val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
+    var key by remember { mutableStateOf("") }
+    var state by remember { mutableStateOf(KeyState.IDLE) }
+
+    fun check() {
+        val k = key.trim()
+        if (k.isEmpty() || state == KeyState.CHECKING) return
+        state = KeyState.CHECKING
+        scope.launch {
+            runCatching { GeminiClient(k).generate("Merhaba de.") }
+                .onSuccess { repo.setSetting(KEY_GEMINI, k); state = KeyState.IDLE; onSaved(k) }
+                .onFailure { state = KeyState.ERROR }
+        }
+    }
+
+    Column(modifier.fillMaxSize().background(c.background).imePadding()) {
+        Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            Box(Modifier.size(48.dp).clip(CircleShape).clickable(onClick = onBack), contentAlignment = Alignment.Center) { Ic(IC_BACK, 22.dp, c.textStrong) }
+            Text("Nini", fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong, modifier = Modifier.weight(1f))
+        }
+        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())) {
+            if (ready) {
+                Column(Modifier.fillMaxWidth().padding(top = 48.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    NiniOwl(88.dp, NiniMood.HAPPY)
+                    Text("Nini hazır", fontSize = 22.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong, modifier = Modifier.padding(top = 8.dp))
+                    Text("İlk sorunuzu sorun.", fontSize = 15.sp, color = c.textMuted, modifier = Modifier.padding(top = 2.dp))
                 }
-                Spacer(Modifier.size(8.dp))
-                Box(
-                    Modifier.size(48.dp).clip(RoundedCornerShape(10.dp)).background(c.action).clickable { ask(question) },
-                    contentAlignment = Alignment.Center,
-                ) { BebekIcon(BebekIcons.Send, "Gönder", size = 20.dp, tint = c.actionContent) }
-            }
-        }) else null,
-    ) {
-        if (!keyLoaded) {
-            Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = c.action) }
-        } else if (apiKey == null) {
-            Column(Modifier.padding(20.dp)) {
-                Text("Tek seferlik kurulum", fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong)
-                Text(
-                    "Nini, Google Gemini'nin ücretsiz katmanını kullanır.\n\n" +
-                        "1. aistudio.google.com adresine girin\n2. Google hesabınızla giriş yapın\n" +
-                        "3. \"Get API key\" → \"Create API key\" deyin\n4. Anahtarı buraya yapıştırın",
-                    fontSize = 14.sp, lineHeight = 21.sp, color = c.textMuted, modifier = Modifier.padding(top = 8.dp),
-                )
-                FieldLabel("API anahtarı")
-                DesignInput(keyInput, { keyInput = it }, "AIza…", focused = true)
-                Text("Anahtar yalnızca bu cihazda saklanır.", fontSize = 13.sp, color = c.textMuted, modifier = Modifier.padding(top = 6.dp))
-                PrimaryAction("Kaydet ve başla", enabled = keyInput.isNotBlank()) {
-                    val k = keyInput.trim()
-                    scope.launch { repo.setSetting(KEY_GEMINI, k); apiKey = k }
-                }
-                NoteBox("Nini bir sağlık uzmanı değildir. Yanıtları tanı, ilaç veya acil durum kararı için kullanmayın.", warning = true)
-            }
-        } else {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                if (messages.isEmpty()) {
-                    Column(Modifier.fillMaxWidth().padding(top = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                        NiniOwl(96.dp, if (night) NiniMood.SLEEPY else NiniMood.HAPPY)
-                        if (night) {
-                            val n = Repository.now()
-                            Text("Saat ${n.hour.toString().padStart(2, '0')}:${n.minute.toString().padStart(2, '0')}", fontSize = 22.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong, modifier = Modifier.padding(top = 16.dp))
-                            Text("Kısık sesle konuşuyorum. Bir şey sormak isterseniz buradayım.", fontSize = 15.sp, lineHeight = 22.sp, color = c.textMuted,
-                                textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.padding(top = 6.dp, start = 12.dp, end = 12.dp))
-                        } else {
-                            Text("Merhaba, ben Nini", fontSize = 22.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong, modifier = Modifier.padding(top = 16.dp))
-                            Text("Uyku, beslenme ve bakım hakkında sorularınızı ${baby.name} için tutulan kayıtlara bakarak yanıtlarım. Doktorunuzun yerini tutmam.",
-                                fontSize = 15.sp, lineHeight = 22.sp, color = c.textMuted,
-                                textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.padding(top = 6.dp, start = 12.dp, end = 12.dp))
-                        }
-                    }
-                    Spacer(Modifier.size(8.dp))
-                    listOf("Bugün yeterince uyudu mu?", "Gece neden sık uyanıyor?", "Ne zaman ek gıdaya başlarız?").forEach { p ->
+                Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 24.dp)) {
+                    READY_PROMPTS.forEach { p ->
                         Box(
-                            Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(c.surface).border(1.dp, c.border, RoundedCornerShape(24.dp))
-                                .clickable { ask(p) }.padding(horizontal = 16.dp, vertical = 13.dp),
+                            Modifier.padding(top = 8.dp).fillMaxWidth().defaultMinSize(minHeight = 50.dp).clip(RoundedCornerShape(14.dp)).background(c.surface)
+                                .border(1.dp, c.border, RoundedCornerShape(14.dp)).clickable { onStart(p) }.padding(horizontal = 16.dp),
+                            contentAlignment = Alignment.CenterStart,
                         ) { Text(p, fontSize = 15.sp, color = c.textStrong) }
                     }
                 }
-                messages.forEach { m ->
-                    if (m.fromUser) {
-                        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
-                            Text(
-                                m.text, fontSize = 14.sp, color = c.actionContent,
-                                modifier = Modifier.widthIn(max = 280.dp).clip(RoundedCornerShape(12.dp)).background(c.action).padding(horizontal = 14.dp, vertical = 10.dp),
-                            )
+                return@Column
+            }
+            Column(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                NiniOwl(88.dp, if (state == KeyState.CHECKING) NiniMood.THINKING else NiniMood.HAPPY)
+                Text(if (state == KeyState.CHECKING) "Kontrol ediliyor" else "Nini’yi açalım", fontSize = 22.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong, modifier = Modifier.padding(top = 8.dp))
+                Text(if (state == KeyState.CHECKING) "Birkaç saniye sürer." else "Bir kerelik, yaklaşık 1 dakika.", fontSize = 15.sp, color = c.textMuted, modifier = Modifier.padding(top = 2.dp))
+            }
+            val pasted = key.isNotBlank()
+            Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 18.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(c.surface).border(1.dp, c.border, RoundedCornerShape(14.dp))) {
+                listOf(
+                    Triple("Google AI Studio’yu açın", "Google hesabınızla giriş yapın", pasted),
+                    Triple("“Create API key”e dokunun", "Ücretsiz; kart bilgisi istemez", pasted),
+                    Triple("Anahtarı kopyalayıp aşağı yapıştırın", null, false),
+                ).forEachIndexed { i, (t, s, done) ->
+                    if (i > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(c.border))
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Box(Modifier.size(26.dp).clip(CircleShape).background(if (done) cs.primary else cs.primaryContainer), contentAlignment = Alignment.Center) {
+                            if (done) Icon(BebekIcons.line(BebekIcons.Check), null, Modifier.size(14.dp), tint = cs.onPrimary)
+                            else Text("${i + 1}", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = cs.onPrimaryContainer)
                         }
-                    } else Row(verticalAlignment = Alignment.Top) {
-                        NiniOwl(32.dp, if (m === messages.lastOrNull()) NiniMood.TALKING else NiniMood.HAPPY, Modifier.padding(end = 8.dp, top = 2.dp), animate = false)
-                        Column {
-                            androidx.compose.foundation.text.selection.SelectionContainer {
-                                Text(
-                                    m.text, fontSize = 14.sp, lineHeight = 20.sp, color = c.textStrong,
-                                    modifier = Modifier.widthIn(max = 300.dp).clip(RoundedCornerShape(12.dp)).background(c.surface)
-                                        .border(1.dp, c.border, RoundedCornerShape(12.dp)).padding(14.dp),
-                                )
-                            }
-                            var copied by remember(m) { mutableStateOf(false) }
-                            Text(
-                                if (copied) "✓ Kopyalandı" else "Kopyala", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = c.action,
-                                modifier = Modifier.padding(top = 6.dp).clickable {
-                                    clipboard.setText(androidx.compose.ui.text.AnnotatedString(m.text)); copied = true
-                                },
-                            )
-                            m.source?.let { Text(it, fontSize = 11.sp, color = c.textMuted, modifier = Modifier.padding(top = 4.dp)) }
-                            val asked = messages.getOrNull(messages.indexOf(m) - 1)?.takeIf { it.fromUser }?.text
-                            if (asked != null) {
-                                var added by remember(m) { mutableStateOf(false) }
-                                Text(
-                                    if (added) "✓ Doktora sorulacaklara eklendi" else "+ Doktora sor",
-                                    fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = if (added) c.success else c.action,
-                                    modifier = Modifier.padding(top = 6.dp).clickable(enabled = !added) {
-                                        added = true
-                                        scope.launch { addDoctorQuestion(repo, asked, null, "Nini’den eklendi — ${m.text.take(180)}") }
-                                    },
-                                )
-                            }
+                        Column(Modifier.weight(1f)) {
+                            Text(t, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong)
+                            if (s != null) Text(s, fontSize = 13.sp, color = c.textMuted)
                         }
                     }
                 }
-                if (loading) Row(verticalAlignment = Alignment.CenterVertically) {
-                    NiniOwl(32.dp, NiniMood.THINKING)
-                    com.berkeozkul.babylog.ui.motion.TypingDots(c.textMuted, Modifier.padding(start = 10.dp).clip(RoundedCornerShape(14.dp)).background(c.surface).padding(horizontal = 12.dp, vertical = 10.dp))
-                    Text("Nini yazıyor", fontSize = 13.sp, color = c.textMuted, modifier = Modifier.padding(start = 8.dp))
+                Box(Modifier.fillMaxWidth().height(1.dp).background(c.border))
+                Box(Modifier.fillMaxWidth().height(48.dp).clickable { runCatching { uri.openUri("https://aistudio.google.com/apikey") } }, contentAlignment = Alignment.Center) {
+                    Text("AI Studio’yu aç ↗", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = cs.primary)
                 }
-                if (messages.isNotEmpty() && !loading) {
-                    Text(
-                        "+ Yeni sohbet", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = c.action,
-                        modifier = Modifier.align(Alignment.CenterHorizontally).clip(RoundedCornerShape(20.dp))
-                            .border(1.dp, c.border, RoundedCornerShape(20.dp)).clickable { newChat() }
-                            .padding(horizontal = 16.dp, vertical = 9.dp),
-                    )
+            }
+            Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp)) {
+                Text("API anahtarı", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong)
+                val border = when (state) { KeyState.CHECKING -> cs.primary; KeyState.ERROR -> c.warning; else -> c.border }
+                Row(
+                    Modifier.padding(top = 8.dp).fillMaxWidth().height(52.dp).clip(RoundedCornerShape(12.dp)).background(c.surface)
+                        .border(if (state == KeyState.IDLE) 1.dp else 2.dp, border, RoundedCornerShape(12.dp)).padding(start = 14.dp, end = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    val mono = androidx.compose.ui.text.font.FontFamily.Monospace
+                    if (state == KeyState.IDLE) {
+                        BasicTextField(
+                            key, { key = it.trim() }, singleLine = true, cursorBrush = SolidColor(cs.primary),
+                            textStyle = TextStyle(fontSize = 15.sp, fontFamily = mono, color = c.textStrong), modifier = Modifier.weight(1f),
+                            decorationBox = { inner -> Box { if (key.isEmpty()) Text("AIza…", fontSize = 15.sp, fontFamily = mono, color = c.textMuted); inner() } },
+                        )
+                    } else {
+                        val masked = if (key.length > 11) key.take(8) + "•".repeat(15) + key.takeLast(3) else key
+                        Text(masked, fontSize = 15.sp, fontFamily = mono, color = c.textStrong, maxLines = 1, modifier = Modifier.weight(1f).clickable(enabled = state == KeyState.ERROR) { state = KeyState.IDLE })
+                    }
+                    when (state) {
+                        KeyState.CHECKING -> CircularProgressIndicator(Modifier.size(18.dp), color = cs.primary, trackColor = c.border, strokeWidth = 2.5.dp)
+                        KeyState.ERROR -> Ic(IC_WARN, 20.dp, c.warning)
+                        else -> if (key.isEmpty()) Box(
+                            Modifier.height(36.dp).clip(RoundedCornerShape(18.dp)).background(cs.primaryContainer)
+                                .clickable { clipboard.getText()?.text?.trim()?.takeIf { it.isNotEmpty() }?.let { key = it } }.padding(horizontal = 12.dp),
+                            contentAlignment = Alignment.Center,
+                        ) { Text("Yapıştır", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = cs.onPrimaryContainer) }
+                    }
                 }
+                Text(
+                    when (state) { KeyState.CHECKING -> "Anahtar kontrol ediliyor…"; KeyState.ERROR -> "Bu anahtar çalışmadı. Tamamını kopyaladığınızdan emin olun."; else -> "Anahtar yalnızca bu telefonda, şifreli saklanır." },
+                    fontSize = 13.sp, color = if (state == KeyState.ERROR) c.warning else c.textMuted, modifier = Modifier.padding(top = 6.dp),
+                )
+            }
+            Spacer(Modifier.height(24.dp))
+        }
+        Column(Modifier.fillMaxWidth().background(c.background).padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 16.dp)) {
+            if (ready) {
+                SetupButton("Sohbete başla", filled = true) { onStart(null) }
+            } else {
+                Text("Nini sağlık uzmanı değildir; tanı ve acil durum kararı için kullanmayın.", fontSize = 12.sp, lineHeight = 17.sp, color = c.textMuted,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp))
+                if (state == KeyState.ERROR) SetupButton("Tekrar dene", filled = true) { state = KeyState.IDLE; check() }
+                else SetupButton("Kaydet ve başla", filled = false) { check() }
             }
         }
     }
 }
 
-private fun chatTopic(t: String): String {
-    val l = t.lowercase()
-    return when {
-        listOf("uyku", "uyan", "uyu", "gece").any { it in l } -> "Uyku"
-        listOf("emzir", "beslen", "mama", "formül", "ek gıda", "süt").any { it in l } -> "Beslenme"
-        listOf("bez", "kaka", "çiş").any { it in l } -> "Bez"
-        listOf("ateş", "aşı", "hasta", "ilaç", "öksür").any { it in l } -> "Sağlık"
-        else -> "Gelişim"
+@Composable
+private fun SetupButton(text: String, filled: Boolean, onClick: () -> Unit) {
+    val c = LocalBebekColors.current
+    val cs = androidx.compose.material3.MaterialTheme.colorScheme
+    Box(
+        Modifier.fillMaxWidth().defaultMinSize(minHeight = 52.dp).clip(RoundedCornerShape(10.dp))
+            .background(if (filled) cs.primary else c.surface)
+            .then(if (filled) Modifier else Modifier.border(1.dp, c.border, RoundedCornerShape(10.dp)))
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) { Text(text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = if (filled) cs.onPrimary else c.textStrong) }
+}
+
+// ---------------------------------------------------------------------------- Sohbet
+
+@Composable
+private fun NiniChat(
+    babyName: String, myName: String?, messages: List<ChatMessage>, loading: Boolean, question: String,
+    onQuestion: (String) -> Unit, onAsk: (String) -> Unit, onBack: () -> Unit, onChats: () -> Unit, onNew: () -> Unit, modifier: Modifier,
+) {
+    val c = LocalBebekColors.current
+    val cs = androidx.compose.material3.MaterialTheme.colorScheme
+    val scroll = rememberScrollState()
+    LaunchedEffect(messages.size, loading) { scroll.animateScrollTo(scroll.maxValue) }
+    val speech = com.berkeozkul.babylog.voice.rememberSpeechInput { t -> if (!t.isNullOrBlank()) onQuestion(listOf(question, t).filter { it.isNotBlank() }.joinToString(" ")) }
+    val night = niniNight(Repository.now().hour)
+
+    Column(modifier.fillMaxSize().background(c.background).imePadding()) {
+        Row(
+            Modifier.fillMaxWidth().drawBehindBorder(c.border).padding(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 10.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            HeaderBtn(IC_BACK, "Geri", onBack)
+            NiniOwl(30.dp, if (loading) NiniMood.THINKING else if (night) NiniMood.SLEEPY else NiniMood.HAPPY, animate = false)
+            Column(Modifier.weight(1f)) {
+                Text("Nini", fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong)
+                Text(if (loading) "Kayıtlara bakıyor…" else "${trPossessive(babyName)} kayıtlarını biliyor", fontSize = 12.sp, color = c.textMuted, maxLines = 1)
+            }
+            HeaderBtn(IC_CHATS, "Sohbetler", onChats)
+            HeaderBtn(IC_NEW, "Yeni sohbet", onNew)
+        }
+        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(scroll)) {
+            if (messages.isEmpty() && !loading) {
+                Column(Modifier.fillMaxWidth().padding(top = 30.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    NiniOwl(84.dp, if (night) NiniMood.SLEEPY else NiniMood.HAPPY)
+                    Text(greeting(Repository.now().hour) + (myName?.let { " $it" } ?: ""), fontSize = 22.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong, modifier = Modifier.padding(top = 10.dp))
+                    Text("${trPossessive(babyName)} son 7 gününe bakarak yanıt veririm.", fontSize = 15.sp, lineHeight = 22.sp, color = c.textMuted,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.padding(start = 36.dp, end = 36.dp, top = 6.dp))
+                }
+                Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 22.dp)) {
+                    CHAT_PROMPTS.forEach { (icon, p) ->
+                        Row(
+                            Modifier.padding(top = 8.dp).fillMaxWidth().defaultMinSize(minHeight = 52.dp).clip(RoundedCornerShape(14.dp)).background(c.surface)
+                                .border(1.dp, c.border, RoundedCornerShape(14.dp)).clickable { onAsk(p) }.padding(horizontal = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Ic(icon, 18.dp, cs.primary)
+                            Text(p, fontSize = 15.sp, color = c.textStrong, modifier = Modifier.weight(1f))
+                        }
+                    }
+                }
+            }
+            messages.forEachIndexed { i, m ->
+                if (m.fromUser) {
+                    Box(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 14.dp), contentAlignment = Alignment.CenterEnd) {
+                        Text(m.text, fontSize = 15.sp, lineHeight = 21.sp, color = cs.onPrimary,
+                            modifier = Modifier.fillMaxWidth(0.78f).wrapContentWidth(Alignment.End)
+                                .clip(RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp, bottomEnd = 4.dp, bottomStart = 18.dp)).background(cs.primary)
+                                .padding(horizontal = 14.dp, vertical = 10.dp))
+                    }
+                } else Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top) {
+                    NiniOwl(36.dp, if (i == messages.lastIndex) NiniMood.TALKING else NiniMood.HAPPY, animate = false)
+                    Column(Modifier.weight(1f)) {
+                        androidx.compose.foundation.text.selection.SelectionContainer {
+                            Text(m.text.replace("**", ""), fontSize = 15.sp, lineHeight = 22.sp, color = c.textStrong)
+                        }
+                        if (m.stats.isNotEmpty()) Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            m.stats.forEach { s ->
+                                Column(Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).background(c.surface).border(1.dp, c.border, RoundedCornerShape(12.dp)).padding(10.dp)) {
+                                    Text(s.getOrElse(0) { "" }, fontSize = 11.sp, color = c.textMuted)
+                                    Text(s.getOrElse(1) { "" }, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong, style = com.berkeozkul.babylog.ui.motion.TabularNums, maxLines = 1)
+                                }
+                            }
+                        }
+                        m.source?.let { Text(it, fontSize = 12.sp, color = c.textMuted, modifier = Modifier.padding(top = 8.dp)) }
+                        if (m.chips.isNotEmpty() && i == messages.lastIndex && !loading) Row(
+                            Modifier.padding(top = 10.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            m.chips.forEach { ch ->
+                                Box(Modifier.height(34.dp).clip(RoundedCornerShape(17.dp)).background(c.surface).border(1.dp, c.border, RoundedCornerShape(17.dp))
+                                    .clickable { onAsk(ch) }.padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
+                                    Text(ch, fontSize = 13.sp, color = c.textStrong)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            if (loading) Row(Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                NiniOwl(36.dp, NiniMood.THINKING)
+                com.berkeozkul.babylog.ui.motion.TypingDots(c.textMuted,
+                    Modifier.clip(RoundedCornerShape(16.dp)).background(c.surface).border(1.dp, c.border, RoundedCornerShape(16.dp)).padding(horizontal = 14.dp, vertical = 12.dp))
+            }
+            Spacer(Modifier.height(16.dp))
+        }
+        // Giriş çubuğu
+        Box(Modifier.fillMaxWidth().height(1.dp).background(c.border))
+        Row(Modifier.fillMaxWidth().background(c.background).padding(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Box(Modifier.size(44.dp).clip(CircleShape).background(c.surface).border(1.dp, c.border, CircleShape).clickable { speech.start() }, contentAlignment = Alignment.Center) {
+                Icon(BebekIcons.line(BebekIcons.Mic), "Sesle sor", Modifier.size(20.dp), tint = c.textStrong)
+            }
+            Box(
+                Modifier.weight(1f).defaultMinSize(minHeight = 44.dp).clip(RoundedCornerShape(22.dp)).background(c.surface).border(1.dp, c.border, RoundedCornerShape(22.dp)).padding(horizontal = 16.dp, vertical = 11.dp),
+                contentAlignment = Alignment.CenterStart,
+            ) {
+                BasicTextField(
+                    question, onQuestion, maxLines = 4, cursorBrush = SolidColor(cs.primary),
+                    textStyle = TextStyle(fontSize = 15.sp, color = c.textStrong), modifier = Modifier.fillMaxWidth(),
+                    decorationBox = { inner -> Box { if (question.isEmpty()) Text(if (speech.listening) speech.partial.ifEmpty { "Dinliyorum…" } else "Bir şey sorun…", fontSize = 15.sp, color = c.textMuted); inner() } },
+                )
+            }
+            val canSend = question.isNotBlank() && !loading
+            Box(Modifier.size(44.dp).clip(CircleShape).background(if (canSend) cs.primary else c.border).clickable(enabled = canSend) { onAsk(question) }, contentAlignment = Alignment.Center) {
+                Icon(BebekIcons.line(IC_SEND), "Gönder", Modifier.size(20.dp), tint = Color.White)
+            }
+        }
     }
 }
 
-private fun chatTopicIcon(t: String) = when (t) {
-    "Uyku" -> BtIcons.Uyku; "Beslenme" -> BtIcons.Emzirme; "Bez" -> BtIcons.Bez; "Sağlık" -> BtIcons.Ates; else -> BtIcons.Gelisim
+private fun Modifier.drawBehindBorder(color: Color) = this.then(
+    Modifier.drawBehind { drawLine(color, androidx.compose.ui.geometry.Offset(0f, size.height), androidx.compose.ui.geometry.Offset(size.width, size.height), 1.dp.toPx()) }
+)
+
+@Composable
+private fun HeaderBtn(path: String, label: String, onClick: () -> Unit) {
+    val c = LocalBebekColors.current
+    Box(Modifier.size(44.dp).clip(CircleShape).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
+        Icon(BebekIcons.line(path), label, Modifier.size(22.dp), tint = c.textStrong)
+    }
 }
 
-private const val PIN = "M9 3.5 h6 M10 3.5 v5 l-3 4 h10 l-3 -4 v-5 M12 12.5 v8"
+// ---------------------------------------------------------------------------- Eski sohbetler
+
 private val DAY_SHORT = listOf("Pzt", "Sal", "Çar", "Per", "Cum", "Cmt", "Paz")
 
 private fun chatWhen(at: String): Pair<Int, String> {
@@ -326,101 +516,61 @@ private fun chatWhen(at: String): Pair<Int, String> {
     val hm = "${t.hour.toString().padStart(2, '0')}:${t.minute.toString().padStart(2, '0')}"
     return when {
         days <= 0 -> 1 to hm
-        days == 1 -> 2 to "Dün"
         days < 7 -> 2 to DAY_SHORT[t.date.dayOfWeek.ordinal]
         else -> 3 to trShortDate(t.date)
     }
 }
 
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-private fun ChatList(
-    chats: List<Conversation>, babyName: String, modifier: Modifier,
-    onBack: () -> Unit, onNew: () -> Unit, onOpen: (Conversation) -> Unit,
-    onPin: (Conversation) -> Unit, onDelete: (Conversation) -> Unit, onAsk: (String) -> Unit,
-) {
+private fun ChatList(chats: List<Conversation>, modifier: Modifier, onBack: () -> Unit, onNew: () -> Unit, onOpen: (Conversation) -> Unit, onDelete: (Conversation) -> Unit) {
     val c = LocalBebekColors.current
+    val cs = androidx.compose.material3.MaterialTheme.colorScheme
     var query by remember { mutableStateOf("") }
     var confirm by remember { mutableStateOf<Conversation?>(null) }
-    var swiped by remember { mutableStateOf<Long?>(null) }
     Box(modifier.fillMaxSize().background(c.background)) {
         Column(Modifier.fillMaxSize()) {
-            Row(Modifier.fillMaxWidth().padding(start = 8.dp, top = 8.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(48.dp).clip(CircleShape).clickable(onClick = onBack), contentAlignment = Alignment.Center) {
-                    Icon(LineIcons.ChevronLeft, "Geri", Modifier.size(22.dp), tint = c.textStrong)
-                }
-                Column(Modifier.weight(1f).padding(start = 4.dp)) {
-                    Text("Sohbetler", fontSize = 22.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong)
-                    Text(if (chats.isEmpty()) "Nini · henüz yok" else "Nini · ${chats.size} sohbet", fontSize = 13.sp, color = c.textMuted)
-                }
-                Row(
-                    Modifier.padding(end = 12.dp).height(40.dp).clip(RoundedCornerShape(20.dp)).background(c.action).clickable(onClick = onNew).padding(horizontal = 14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(BtIcons.Ekle, null, Modifier.size(18.dp), tint = c.actionContent)
-                    Spacer(Modifier.width(6.dp))
-                    Text("Yeni", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = c.actionContent)
+            Row(Modifier.fillMaxWidth().padding(start = 8.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                Box(Modifier.size(48.dp).clip(CircleShape).clickable(onClick = onBack), contentAlignment = Alignment.Center) { Ic(IC_BACK, 22.dp, c.textStrong) }
+                Text("Sohbetler", fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong, modifier = Modifier.weight(1f))
+                Box(Modifier.padding(end = 12.dp).height(36.dp).clip(RoundedCornerShape(18.dp)).background(cs.primary).clickable(onClick = onNew).padding(horizontal = 14.dp), contentAlignment = Alignment.Center) {
+                    Text("+ Yeni", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = cs.onPrimary)
                 }
             }
-            Box(Modifier.fillMaxWidth().height(1.dp).background(c.border))
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
-                if (chats.isEmpty()) {
-                    Column(Modifier.fillMaxWidth().padding(start = 28.dp, end = 28.dp, top = 56.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Box(Modifier.size(64.dp).clip(CircleShape).background(c.surface).border(1.dp, c.border, CircleShape), contentAlignment = Alignment.Center) {
-                            NiniOwl(56.dp)
-                        }
-                        Text("$babyName hakkında bir şey sorun", fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong,
-                            textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.padding(top = 16.dp))
-                        Text("Nini kayıtlarınıza bakarak yanıt verir. Tıbbi tavsiye vermez; gerektiğinde doktorunuza yönlendirir.",
-                            fontSize = 16.sp, lineHeight = 24.sp, color = c.textMuted, textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.padding(top = 8.dp))
-                    }
-                    Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        listOf("Son bir haftada gece kaç kez uyandı?", "Bugün kaç kez beslendi?", "Son ateş ölçümü ne zamandı?", "Bu hafta bez sayısı nasıl?").forEach { q ->
+                Row(
+                    Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp).fillMaxWidth().height(44.dp).clip(RoundedCornerShape(22.dp)).background(c.surface)
+                        .border(1.dp, c.border, RoundedCornerShape(22.dp)).padding(horizontal = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Ic(IC_SEARCH, 18.dp, c.textMuted)
+                    BasicTextField(query, { query = it }, singleLine = true, cursorBrush = SolidColor(cs.primary),
+                        textStyle = TextStyle(fontSize = 15.sp, color = c.textStrong), modifier = Modifier.weight(1f),
+                        decorationBox = { inner -> Box { if (query.isEmpty()) Text("Sohbetlerde ara", fontSize = 15.sp, color = c.textMuted); inner() } })
+                }
+                val q = query.trim().lowercase()
+                val list = chats.filter { q.isEmpty() || it.title.lowercase().contains(q) || it.messages.any { m -> m.text.lowercase().contains(q) } }.sortedByDescending { it.updatedAt }
+                if (chats.isEmpty()) Text("Henüz sohbet yok.", fontSize = 15.sp, color = c.textMuted, modifier = Modifier.padding(20.dp))
+                else if (list.isEmpty()) Text("Sonuç bulunamadı", fontSize = 15.sp, color = c.textMuted, modifier = Modifier.padding(20.dp))
+                listOf("BUGÜN" to 1, "BU HAFTA" to 2, "DAHA ÖNCE" to 3).forEach { (label, g) ->
+                    val items = list.filter { chatWhen(it.updatedAt).first == g }
+                    if (items.isEmpty()) return@forEach
+                    Text(label, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.6.sp, color = c.textMuted, modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 6.dp))
+                    Column(Modifier.padding(horizontal = 20.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(c.surface).border(1.dp, c.border, RoundedCornerShape(14.dp))) {
+                        items.forEachIndexed { i, conv ->
+                            if (i > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(c.border))
                             Row(
-                                Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp).clip(RoundedCornerShape(10.dp)).background(c.surface)
-                                    .border(1.dp, c.border, RoundedCornerShape(10.dp)).clickable { onAsk(q) }.padding(horizontal = 14.dp, vertical = 12.dp),
-                                verticalAlignment = Alignment.CenterVertically,
+                                Modifier.fillMaxWidth().combinedClickable(onClick = { onOpen(conv) }, onLongClick = { confirm = conv }).padding(horizontal = 16.dp, vertical = 14.dp),
+                                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
                             ) {
-                                Icon(LineIcons.Chat, null, Modifier.size(18.dp), tint = c.action)
-                                Text(q, fontSize = 15.sp, color = c.textStrong, modifier = Modifier.padding(start = 10.dp))
+                                Text(conv.title, fontSize = 15.sp, color = c.textStrong, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                                Text(chatWhen(conv.updatedAt).second, fontSize = 13.sp, color = c.textMuted)
                             }
                         }
                     }
-                    return@Column
                 }
-                Row(
-                    Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp).fillMaxWidth().height(44.dp).clip(RoundedCornerShape(10.dp)).background(c.surfaceSubtle).padding(horizontal = 14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(LineIcons.Search, null, Modifier.size(18.dp), tint = c.textMuted)
-                    Spacer(Modifier.width(10.dp))
-                    BasicTextField(query, { query = it }, singleLine = true, cursorBrush = SolidColor(c.action),
-                        textStyle = TextStyle(fontSize = 15.sp, color = c.textStrong), modifier = Modifier.weight(1f),
-                        decorationBox = { inner -> Box { if (query.isEmpty()) Text("Sohbetlerde ara", fontSize = 15.sp, color = c.textMuted); inner() } })
-                    if (query.isNotEmpty()) Icon(LineIcons.Close, "Temizle", Modifier.size(18.dp).clickable { query = "" }, tint = c.textMuted)
-                }
-                val q = query.trim().lowercase()
-                val list = chats.filter { q.isEmpty() || it.title.lowercase().contains(q) || it.messages.any { m -> m.text.lowercase().contains(q) } }
-                    .sortedByDescending { it.updatedAt }
-                val groups = listOf(
-                    "SABİTLENEN" to list.filter { it.pinned },
-                    "BUGÜN" to list.filter { !it.pinned && chatWhen(it.updatedAt).first == 1 },
-                    "BU HAFTA" to list.filter { !it.pinned && chatWhen(it.updatedAt).first == 2 },
-                    "DAHA ÖNCE" to list.filter { !it.pinned && chatWhen(it.updatedAt).first == 3 },
-                )
-                if (list.isEmpty()) Text("Sonuç bulunamadı", fontSize = 15.sp, color = c.textMuted, modifier = Modifier.padding(20.dp))
-                groups.forEach { (label, items) ->
-                    if (items.isEmpty()) return@forEach
-                    Text(label, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.7.sp, color = c.textMuted,
-                        modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 6.dp))
-                    Box(Modifier.fillMaxWidth().height(1.dp).background(c.border))
-                    items.forEach { conv ->
-                        SwipeChatRow(conv, open = swiped == conv.id, onSwipe = { o -> swiped = if (o) conv.id else null },
-                            onClick = { if (swiped != null) swiped = null else onOpen(conv) },
-                            onPin = { swiped = null; onPin(conv) }, onDelete = { swiped = null; confirm = conv })
-                        Box(Modifier.fillMaxWidth().height(1.dp).background(c.border))
-                    }
-                }
-                Text("Sola kaydırınca Sabitle / Sil. Aynı eylemler satıra basılı tutunca da açılır.", fontSize = 13.sp, lineHeight = 19.sp, color = c.textMuted, modifier = Modifier.padding(20.dp))
+                Text("Sohbetler 30 gün sonra silinir · Silmek için basılı tutun", fontSize = 12.sp, color = c.textMuted, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 24.dp))
             }
         }
         confirm?.let { conv ->
@@ -439,61 +589,6 @@ private fun ChatList(
                 Box(Modifier.fillMaxWidth().height(52.dp).clip(RoundedCornerShape(10.dp)).border(1.dp, c.error, RoundedCornerShape(10.dp)).clickable { onDelete(conv); confirm = null }, contentAlignment = Alignment.Center) {
                     Text("Sohbeti sil", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = c.error)
                 }
-            }
-        }
-    }
-}
-
-@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
-@Composable
-private fun SwipeChatRow(conv: Conversation, open: Boolean, onSwipe: (Boolean) -> Unit, onClick: () -> Unit, onPin: () -> Unit, onDelete: () -> Unit) {
-    val c = LocalBebekColors.current
-    val density = androidx.compose.ui.platform.LocalDensity.current
-    val max = with(density) { 168.dp.toPx() }
-    var drag by remember { mutableStateOf(0f) }
-    var dragging by remember { mutableStateOf(false) }
-    val target = if (dragging) drag else if (open) -max else 0f
-    val x by androidx.compose.animation.core.animateFloatAsState(target, label = "swipe")
-    val topic = chatTopic(conv.title)
-    Box(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
-        Row(Modifier.matchParentSize(), horizontalArrangement = Arrangement.End) {
-            Column(Modifier.width(84.dp).fillMaxHeight().background(c.surfaceSubtle).clickable(onClick = onPin), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                Icon(BebekIcons.line(PIN), null, Modifier.size(20.dp), tint = c.textStrong)
-                Text(if (conv.pinned) "Kaldır" else "Sabitle", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong, modifier = Modifier.padding(top = 4.dp))
-            }
-            Column(Modifier.width(84.dp).fillMaxHeight().background(c.error).clickable(onClick = onDelete), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                Icon(BtIcons.Sil, null, Modifier.size(20.dp), tint = Color.White)
-                Text("Sil", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Color.White, modifier = Modifier.padding(top = 4.dp))
-            }
-        }
-        Row(
-            Modifier.fillMaxWidth().offset { androidx.compose.ui.unit.IntOffset(x.toInt(), 0) }.background(c.background)
-                .pointerInput(open) {
-                    detectHorizontalDragGestures(
-                        onDragStart = { dragging = true; drag = if (open) -max else 0f },
-                        onDragEnd = { dragging = false; onSwipe(drag < -max / 2) },
-                        onDragCancel = { dragging = false },
-                    ) { _, d -> drag = (drag + d).coerceIn(-max, 0f) }
-                }
-                .combinedClickable(onClick = onClick, onLongClick = { onSwipe(!open) }).defaultMinSize(minHeight = 76.dp).padding(horizontal = 20.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.Top,
-        ) {
-            Box(Modifier.padding(top = 2.dp).size(40.dp).clip(RoundedCornerShape(12.dp)).background(c.surfaceSubtle), contentAlignment = Alignment.Center) {
-                Icon(chatTopicIcon(topic), null, Modifier.size(20.dp), tint = c.textStrong)
-            }
-            Column(Modifier.weight(1f).padding(start = 12.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(conv.title, fontSize = 16.sp, fontWeight = FontWeight.Medium, color = c.textStrong, maxLines = 1,
-                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                    if (conv.pinned) Icon(BebekIcons.line(PIN), "Sabitlendi", Modifier.padding(start = 8.dp).size(14.dp), tint = c.textMuted)
-                    Text(chatWhen(conv.updatedAt).second, fontSize = 12.sp, color = c.textMuted, modifier = Modifier.padding(start = 8.dp))
-                }
-                conv.messages.lastOrNull { !it.fromUser }?.let { m ->
-                    Text(m.text.replace("\n", " ").replace("*", ""), fontSize = 14.sp, lineHeight = 19.sp, color = c.textMuted, maxLines = 2,
-                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.padding(top = 3.dp))
-                }
-                Text(topic, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = c.textMuted,
-                    modifier = Modifier.padding(top = 6.dp).border(1.dp, c.border, RoundedCornerShape(4.dp)).padding(horizontal = 6.dp, vertical = 1.dp))
             }
         }
     }
