@@ -1520,12 +1520,6 @@ private fun DayQuickFab(repo: Repository, types: List<String>, sleepStart: Local
             }
         }
 
-        if (hint && !open) {
-            Text("Sürükleyerek taşı", fontSize = 11.sp, fontWeight = FontWeight.Medium, color = DayBackground,
-                modifier = Modifier.offset { IntOffset(if (right) (ax.value - with(density) { 128.dp.toPx() }).toInt() else (ax.value + fabPx + 8).toInt(), (ay.value + with(density) { 20.dp.toPx() }).toInt()) }
-                    .clip(RoundedCornerShape(6.dp)).background(DayInk.copy(alpha = 0.85f)).padding(horizontal = 8.dp, vertical = 4.dp))
-        }
-
         Box(
             Modifier
                 .offset { IntOffset(ax.value.toInt(), ay.value.toInt()) }

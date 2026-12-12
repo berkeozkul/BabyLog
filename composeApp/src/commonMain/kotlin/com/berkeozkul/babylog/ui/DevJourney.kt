@@ -227,7 +227,6 @@ internal fun TodayShortcuts(week: Int?, onAssistant: () -> Unit, onDev: () -> Un
     val c = LocalBebekColors.current
     Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         listOf(
-            Triple(LineIcons.Chat, "Nini", "Sor") to onAssistant,
             Triple(LineIcons.Sprout, "Gelişim", week?.let { "Hafta $it" } ?: "Bu hafta") to onDev,
             Triple(LineIcons.Search, "Keşfet", "Rehberler") to onExplore,
         ).forEach { (t, action) ->
@@ -235,7 +234,7 @@ internal fun TodayShortcuts(week: Int?, onAssistant: () -> Unit, onDev: () -> Un
                 Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).background(c.surface)
                     .border(1.dp, c.border, RoundedCornerShape(16.dp)).clickable(onClick = action).padding(12.dp),
             ) {
-                if (t.second == "Nini") NiniOwl(34.dp, animate = false) else IconBadge(t.first, size = 34.dp)
+                IconBadge(t.first, size = 34.dp)
                 Text(t.second, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong, modifier = Modifier.padding(top = 6.dp))
             }
         }
