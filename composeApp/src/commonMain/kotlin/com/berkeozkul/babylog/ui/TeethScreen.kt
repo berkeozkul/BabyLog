@@ -113,6 +113,7 @@ internal fun TeethPage(repo: Repository, baby: Baby, onBack: () -> Unit, modifie
     }
 
     var recordKey by remember { mutableStateOf<String?>(null) }
+    var celebrate by remember { mutableStateOf<String?>(null) }
     var detailKey by remember { mutableStateOf<String?>(null) }
     var teethingOpen by remember { mutableStateOf(false) }
 
@@ -150,7 +151,8 @@ internal fun TeethPage(repo: Repository, baby: Baby, onBack: () -> Unit, modifie
             Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 16.dp).clip(RoundedCornerShape(20.dp))
                 .background(c.surface).border(1.dp, c.border, RoundedCornerShape(20.dp)).padding(16.dp)) {
                 Row(verticalAlignment = Alignment.Bottom) {
-                    Text("${done.size}", fontSize = 34.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong)
+                    Text("${done.size}", fontSize = 34.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong,
+                        modifier = Modifier.then(com.berkeozkul.babylog.ui.motion.celebrateModifier(celebrate, c.action)))
                     Text(" / 20 diş", fontSize = 15.sp, color = c.textMuted, modifier = Modifier.padding(bottom = 6.dp))
                     Spacer(Modifier.weight(1f))
                     ordered.firstOrNull()?.let { Text("ilk diş ${ageAt(it.second)}. ayda", fontSize = 13.sp, color = c.textMuted, modifier = Modifier.padding(bottom = 6.dp)) }
@@ -217,6 +219,7 @@ internal fun TeethPage(repo: Repository, baby: Baby, onBack: () -> Unit, modifie
                 val d = day ?: return@PrimaryAction
                 scope.launch {
                     repo.setToothDate(key, d.toString())
+                    celebrate = key + d
                     val list = SYMPTOMS.filter { syms[it] == true }
                     if (list.isNotEmpty()) {
                         repo.setSetting("tooth_sym_${baby.id}_$key", list.joinToString(","))

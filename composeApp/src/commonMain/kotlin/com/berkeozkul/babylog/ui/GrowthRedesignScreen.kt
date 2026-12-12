@@ -571,6 +571,7 @@ private fun SimpleLine(points: List<GPoint>) {
     val line = MaterialTheme.colorScheme.primary
     val dotBg = GrowthSurface
     val grid = GrowthOutline
+    val reveal = com.berkeozkul.babylog.ui.motion.rememberChartReveal(points.size)
     androidx.compose.foundation.Canvas(Modifier.fillMaxWidth().height(110.dp)) {
         val minV = points.minOf { it.value }; val maxV = points.maxOf { it.value }
         val span = (maxV - minV).takeIf { it > 0 } ?: 1.0
@@ -580,8 +581,11 @@ private fun SimpleLine(points: List<GPoint>) {
         repeat(3) { i -> val y = pad + (size.height - 2 * pad) * i / 2f; drawLine(grid, Offset(0f, y), Offset(size.width, y), 1.dp.toPx()) }
         val path = androidx.compose.ui.graphics.Path()
         points.forEachIndexed { i, p -> val o = pos(p); if (i == 0) path.moveTo(o.x, o.y) else path.lineTo(o.x, o.y) }
-        drawPath(path, line, style = Stroke(2.5.dp.toPx()))
-        points.forEach { p -> val o = pos(p); drawCircle(dotBg, 5.dp.toPx(), o); drawCircle(line, 5.dp.toPx(), o, style = Stroke(2.dp.toPx())) }
+        drawPath(com.berkeozkul.babylog.ui.motion.partialPath(path, reveal.line), line, style = Stroke(2.5.dp.toPx()))
+        points.forEachIndexed { i, p ->
+            val a = reveal.point(i); if (a <= 0f) return@forEachIndexed
+            val o = pos(p); drawCircle(dotBg, 5.dp.toPx() * a, o); drawCircle(line.copy(alpha = a), 5.dp.toPx() * a, o, style = Stroke(2.dp.toPx()))
+        }
     }
 }
 
@@ -766,6 +770,7 @@ private fun GrowthCurve(
     val outline = GrowthOutline
     val surface = GrowthSurface
     val visible = points.filter { it.months <= xMaxMonths + 0.01f }
+    val reveal = com.berkeozkul.babylog.ui.motion.rememberChartReveal(visible.size)
     // y ölçeği: veriler ve aralık birlikte
     var lo = visible.minOfOrNull { it.value.toFloat() } ?: 0f
     var hi = visible.maxOfOrNull { it.value.toFloat() } ?: 1f
@@ -845,9 +850,10 @@ private fun GrowthCurve(
         if (visible.isNotEmpty()) {
             val line = Path()
             visible.forEachIndexed { i, p -> if (i == 0) line.moveTo(x(p.months), y(p.value.toFloat())) else line.lineTo(x(p.months), y(p.value.toFloat())) }
-            drawPath(line, ink, style = Stroke(2.dp.toPx(), join = StrokeJoin.Round))
+            drawPath(com.berkeozkul.babylog.ui.motion.partialPath(line, reveal.line), ink, style = Stroke(2.dp.toPx(), join = StrokeJoin.Round))
             val lastP = visible.last()
-            visible.forEach { p ->
+            visible.forEachIndexed { pi, p ->
+                if (reveal.point(pi) <= 0f) return@forEachIndexed
                 val big = p === lastP || p === selected
                 val c = Offset(x(p.months), y(p.value.toFloat()))
                 if (p === selected) drawLine(ink, Offset(c.x, top), Offset(c.x, bottom), 1.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 3.dp.toPx())))

@@ -250,3 +250,11 @@ fun partialPath(path: androidx.compose.ui.graphics.Path, fraction: Float): andro
 /** Yalnızca seçiliyken gösterilen onay işareti için: belirirken bir kez yaylı büyür. */
 fun popIn(): Modifier = Modifier.popOnSelect(true)
 fun popOn(selected: Boolean): Modifier = Modifier.popOnSelect(selected)
+
+fun celebrateModifier(trigger: Any?, color: Color): Modifier = Modifier.celebrateRing(trigger, color)
+
+/** Arka plan eşitlemesinin durumu (App döngüsü günceller). */
+object SyncStatus {
+    var syncing by mutableStateOf(false)
+    var lastOk by mutableStateOf(false)
+}

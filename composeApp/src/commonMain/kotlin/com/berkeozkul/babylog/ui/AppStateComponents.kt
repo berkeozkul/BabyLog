@@ -5,6 +5,8 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.ui.draw.clip
+import com.berkeozkul.babylog.ui.motion.shimmer
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -52,6 +54,12 @@ private val StateError = BebekLightColors.error
 
 @Composable
 fun AppLoadingState(name: String? = null, modifier: Modifier = Modifier) {
+    // 300 ms'den kısa yüklemelerde iskelet hiç görünmez.
+    Box(modifier.fillMaxSize().background(StateBg)) { com.berkeozkul.babylog.ui.motion.DelayedVisible { AppLoadingSkeleton(name) } }
+}
+
+@Composable
+private fun AppLoadingSkeleton(name: String?, modifier: Modifier = Modifier) {
     Column(modifier.fillMaxSize().background(StateBg).padding(horizontal = 20.dp, vertical = 24.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp)) {
             Box(Modifier.size(40.dp).background(StateTealSoft, CircleShape), contentAlignment = Alignment.Center) {
@@ -77,7 +85,7 @@ fun AppLoadingState(name: String? = null, modifier: Modifier = Modifier) {
 
 @Composable
 private fun Skeleton(modifier: Modifier) {
-    Box(modifier.background(StateSkeleton, RoundedCornerShape(6.dp)))
+    Box(modifier.clip(RoundedCornerShape(6.dp)).shimmer(StateSkeleton))
 }
 
 @Composable

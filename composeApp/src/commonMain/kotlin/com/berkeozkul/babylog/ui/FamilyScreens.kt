@@ -152,6 +152,11 @@ fun FamilySyncScreen(
     ) {
         val code = info?.code?.takeIf { it.isNotBlank() } ?: connectedCode
         if (code != null) {
+            Row(Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                val st = com.berkeozkul.babylog.ui.motion.SyncStatus
+                com.berkeozkul.babylog.ui.motion.SyncIndicator(st.syncing, if (st.syncing || st.lastOk) c.action else c.textMuted, size = 16.dp)
+                Text(if (st.syncing) "Eşitleniyor…" else if (st.lastOk) "Eşitlendi" else "Eşitleme bekliyor", fontSize = 13.sp, color = c.textMuted, modifier = Modifier.padding(start = 8.dp))
+            }
             // --- Bağlı: fotoğraflı üyeler
             val members = info?.members.orEmpty()
             fun shown(m: com.berkeozkul.babylog.sync.FamilyMember) =

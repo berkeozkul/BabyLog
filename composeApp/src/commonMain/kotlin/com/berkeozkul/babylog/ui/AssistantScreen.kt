@@ -285,7 +285,8 @@ fun AssistantScreen(repo: Repository, baby: Baby, modifier: Modifier = Modifier,
                 }
                 if (loading) Row(verticalAlignment = Alignment.CenterVertically) {
                     NiniOwl(32.dp, NiniMood.THINKING)
-                    Text("Kayıtlara bakıyor…", fontSize = 14.sp, color = c.textMuted, modifier = Modifier.padding(start = 8.dp))
+                    com.berkeozkul.babylog.ui.motion.TypingDots(c.textMuted, Modifier.padding(start = 10.dp).clip(RoundedCornerShape(14.dp)).background(c.surface).padding(horizontal = 12.dp, vertical = 10.dp))
+                    Text("Nini yazıyor", fontSize = 13.sp, color = c.textMuted, modifier = Modifier.padding(start = 8.dp))
                 }
                 if (messages.isNotEmpty() && !loading) {
                     Text(

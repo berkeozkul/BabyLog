@@ -45,11 +45,15 @@ internal fun NiniOwl(
     val beak = Color(0xFFC98A3C)
     val t = rememberInfiniteTransition(label = "nini")
     val frame = t.animateFloat(0f, 1f, infiniteRepeatable(tween(if (mood == NiniMood.SLEEPY) 4000 else 900, easing = LinearEasing), RepeatMode.Restart), label = "f")
-    val f = if (animate) frame.value else 0f
+    val moving = animate && !com.berkeozkul.babylog.ui.motion.LocalReduceMotion.current
+    val f = if (moving) frame.value else 0f
+    // Ara sıra göz kırpma (her ~4.2 sn'de 120 ms).
+    val blinkT = t.animateFloat(0f, 1f, infiniteRepeatable(tween(4200, easing = LinearEasing), RepeatMode.Restart), label = "blink")
+    val closed = moving && blinkT.value > 0.971f
     Canvas(modifier.size(size).semantics { contentDescription = "Nini baykuş" }) {
         val s = this.size.width / 100f
         fun o(x: Float, y: Float) = Offset(x * s, y * s)
-        val sway = if (mood == NiniMood.SLEEPY && animate) kotlin.math.sin(f * 2 * kotlin.math.PI).toFloat() * 4f else 0f
+        val sway = if (mood == NiniMood.SLEEPY && moving) kotlin.math.sin(f * 2 * kotlin.math.PI).toFloat() * 4f else 0f
         rotate(sway, pivot = o(50f, 90f)) {
             // Gövde
             val body = Path().apply {
@@ -84,11 +88,12 @@ internal fun NiniOwl(
                         drawPath(Path().apply { moveTo(x * s, 45 * s); quadraticTo((x + 6) * s, 50 * s, (x + 12) * s, 45 * s) }, color, style = eye)
                     }
                 }
-                NiniMood.TALKING -> {
+                NiniMood.TALKING, NiniMood.THINKING -> if (closed) {
+                    listOf(30f, 58f).forEach { x -> drawLine(color, o(x, 45f), o(x + 12f, 45f), 3.4f * s, StrokeCap.Round) }
+                } else if (mood == NiniMood.TALKING) {
                     drawCircle(color, 5 * s, o(36f, 45f)); drawCircle(color, 5 * s, o(64f, 45f))
                     drawCircle(face, 1.6f * s, o(38f, 43f)); drawCircle(face, 1.6f * s, o(66f, 43f))
-                }
-                NiniMood.THINKING -> {
+                } else {
                     drawCircle(color, 5 * s, o(38f, 41f)); drawCircle(color, 5 * s, o(66f, 41f))
                 }
             }
@@ -101,7 +106,7 @@ internal fun NiniOwl(
         }
         when (mood) {
             NiniMood.THINKING -> {
-                val step = if (animate) (f * 3).toInt() else 2
+                val step = if (moving) (f * 3).toInt() else 2
                 if (step >= 0) drawCircle(color.copy(alpha = .5f), 4 * s, o(86f, 16f))
                 if (step >= 1) drawCircle(color.copy(alpha = .35f), 5 * s, o(94f, 6f))
             }

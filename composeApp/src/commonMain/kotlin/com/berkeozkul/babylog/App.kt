@@ -173,7 +173,9 @@ fun App(
         val sync = FamilySyncController(repo)
         var tokensRegistered = false
         while (true) {
+            com.berkeozkul.babylog.ui.motion.SyncStatus.syncing = true
             runCatching { sync.syncOnce() }
+                .also { com.berkeozkul.babylog.ui.motion.SyncStatus.syncing = false; com.berkeozkul.babylog.ui.motion.SyncStatus.lastOk = it.getOrNull() == true }
                 .onSuccess {
                     syncError = false
                     if (!tokensRegistered && sync.familyCode()?.isNotBlank() == true && com.berkeozkul.babylog.live.LivePush.tokens.isNotEmpty()) {
