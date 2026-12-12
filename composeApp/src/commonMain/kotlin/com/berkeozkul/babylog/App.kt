@@ -258,7 +258,7 @@ fun App(
         }
 
         if (onboardingDone == false) {
-            OnboardingScreen(repo) {
+            OnboardingScreen(repo, photoPicker, notifier, onInvite = { overlay = Overlay.FAMILY_SYNC }) {
                 onboardingDone = true
                 appScope.launch { repo.setSetting("onboarding_completed", "true") }
             }
