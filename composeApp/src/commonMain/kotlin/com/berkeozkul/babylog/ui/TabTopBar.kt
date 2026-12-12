@@ -83,7 +83,6 @@ internal fun TabTopBar(
                 }
                 Text(babyAgeText(baby.birthDate), fontSize = 13.sp, color = c.textMuted)
             }
-            RoundIconButton(LineIcons.Bell, "Bildirimler", actions.onNotifications)
             extra.forEach { RoundIconButton(it.icon, it.label, it.onClick) }
         }
         // Sekme sayfalarında büyük başlık gösterilmez; yalnızca varsa küçük bilgi satırı.
