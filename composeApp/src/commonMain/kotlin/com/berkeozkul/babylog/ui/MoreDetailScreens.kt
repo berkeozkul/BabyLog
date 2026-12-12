@@ -608,21 +608,21 @@ private fun HelpRow(icon: androidx.compose.ui.graphics.vector.ImageVector, title
 // ---------------------------------------------------------------------------
 
 @Composable
-private fun SetHeader(t: String) = Text(t, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = LocalBebekColors.current.textMuted,
+internal fun SetHeader(t: String) = Text(t, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = LocalBebekColors.current.textMuted,
     modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 22.dp, bottom = 8.dp))
 
 @Composable
-private fun SetCard(content: @Composable () -> Unit) {
+internal fun SetCard(content: @Composable () -> Unit) {
     val c = LocalBebekColors.current
     Column(Modifier.padding(horizontal = 20.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(c.surface)
         .border(1.dp, c.border, RoundedCornerShape(14.dp))) { content() }
 }
 
 @Composable
-private fun SetDivider() = Box(Modifier.padding(start = 62.dp).fillMaxWidth().height(1.dp).background(LocalBebekColors.current.border))
+internal fun SetDivider() = Box(Modifier.padding(start = 62.dp).fillMaxWidth().height(1.dp).background(LocalBebekColors.current.border))
 
 @Composable
-private fun SetIcon(icon: androidx.compose.ui.graphics.vector.ImageVector) {
+internal fun SetIcon(icon: androidx.compose.ui.graphics.vector.ImageVector) {
     val c = LocalBebekColors.current
     Box(Modifier.size(34.dp).clip(RoundedCornerShape(10.dp)).background(c.actionContainer), contentAlignment = Alignment.Center) {
         Icon(icon, null, tint = c.action, modifier = Modifier.size(18.dp))
@@ -630,7 +630,7 @@ private fun SetIcon(icon: androidx.compose.ui.graphics.vector.ImageVector) {
 }
 
 @Composable
-private fun SetRow(
+internal fun SetRow(
     icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, sub: String?,
     value: String? = null, sw: Boolean? = null, onClick: (() -> Unit)? = null, onSwitch: (Boolean) -> Unit = {},
 ) {

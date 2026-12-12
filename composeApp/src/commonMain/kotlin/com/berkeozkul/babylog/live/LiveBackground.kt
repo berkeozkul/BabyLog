@@ -90,6 +90,12 @@ object LiveBackground {
             "nurse_end" -> {
                 val (start, side) = nursing ?: return false
                 val end = pausedAt ?: now
+                // 1 dakikadan kısa emzirme kaydedilmez
+                if (secs(start, end) < 60) {
+                    repo.setSetting(NURSING_KEY, ""); repo.setSetting(NURSING_PAUSED_KEY, "")
+                    lastState = null; LiveHub.publish(name, null); tick++
+                    return true
+                }
                 val detail = "$side · ${formatMinutes((secs(start, end) / 60).toInt().coerceAtLeast(1))}"
                 repo.addEvent("NURSE", detail)
                 val id = repo.lastEventOfType("NURSE")?.id
@@ -109,6 +115,12 @@ object LiveBackground {
                 } else {
                     sleeping ?: return true
                     val start = runCatching { LocalDateTime.parse(sleeping.at) }.getOrNull()
+                    // 1 dakikadan kısa uyku sayılmaz: kayıt silinir
+                    if (start != null && secs(start, now) < 60) {
+                        repo.deleteEvent(sleeping.id)
+                        lastState = null; LiveHub.publish(name, null); tick++
+                        return true
+                    }
                     val mins = start?.let { (secs(it, now) / 60).toInt().coerceAtLeast(1) }
                     repo.updateEventDetail(sleeping.id, mins?.let(::formatMinutes))
                     repo.addEvent("WAKE", mins?.let { "Uyku: ${formatMinutes(it)}" })

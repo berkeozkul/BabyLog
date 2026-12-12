@@ -63,21 +63,8 @@ internal suspend fun Repository.wakeOffsetToday(): Int =
     getSetting(WakeWindowKeys.OFFSET)?.split("|")?.takeIf { it.size == 2 && it[0] == Repository.today().toString() }?.get(1)?.toIntOrNull() ?: 0
 
 /** Schedules the single "sleep time approaching" reminder for this window. */
-internal suspend fun scheduleWakeWindowReminder(repo: Repository, notifier: Notifier, babyName: String, r: WakeWindowResult) {
-    val prefs = repo.notificationPreferences()
-    if (!prefs.sleepEnabled) return notifier.cancel(NotifyIds.SLEEP_WINDOW)
-    val fireMillis = r.start.toInstant(TimeZone.currentSystemDefault()).toEpochMilliseconds() - prefs.sleepLeadMinutes * 60_000L
-    val nightSkip = repo.getSetting(WakeWindowKeys.NIGHT_SKIP)?.toBooleanStrictOrNull() ?: true
-    if (nightSkip && (r.start.hour >= 21 || r.start.hour < 7)) return notifier.cancel(NotifyIds.SLEEP_WINDOW)
-    val awakeAtFire = minutesBetween(r.wakeAt, r.start) - prefs.sleepLeadMinutes
-    notifier.schedule(
-        NotifyIds.SLEEP_WINDOW,
-        "$babyName için uyku zamanı yaklaşıyor",
-        "${wwDuration(awakeAtFire)}'dır uyanık. Uyku penceresi ${hhmm(r.start)}'te başlıyor.",
-        fireMillis,
-        category = com.berkeozkul.babylog.notify.NotifyCategory.WAKE_WINDOW,
-    )
-}
+internal suspend fun scheduleWakeWindowReminder(repo: Repository, notifier: Notifier, babyName: String, r: WakeWindowResult) =
+    scheduleWakeReminder(repo, notifier, babyName, r)
 
 @Composable
 internal fun WakeWindowCard(
@@ -244,53 +231,3 @@ private fun ExplainRow(title: String, sub: String, value: String, strong: Boolea
     }
 }
 
-@Composable
-fun WakeWindowSettingsScreen(repo: Repository, notifier: Notifier, modifier: Modifier = Modifier, onBack: () -> Unit = {}) {
-    val scope = rememberCoroutineScope()
-    var enabled by remember { mutableStateOf(true) }
-    var lead by remember { mutableIntStateOf(0) }
-    var family by remember { mutableStateOf(false) }
-    var night by remember { mutableStateOf(true) }
-    var mode by remember { mutableStateOf("personal") }
-    var custom by remember { mutableIntStateOf(105) }
-    LaunchedEffect(Unit) {
-        val p = repo.notificationPreferences()
-        enabled = p.sleepEnabled; lead = p.sleepLeadMinutes
-        family = repo.getSetting(WakeWindowKeys.FAMILY)?.toBooleanStrictOrNull() ?: false
-        night = repo.getSetting(WakeWindowKeys.NIGHT_SKIP)?.toBooleanStrictOrNull() ?: true
-        mode = repo.getSetting(WakeWindowKeys.MODE) ?: "personal"
-        custom = repo.getSetting(WakeWindowKeys.CUSTOM)?.toIntOrNull() ?: 105
-    }
-    fun save(k: String, v: String) { scope.launch { repo.setSetting(k, v) } }
-
-    DetailPage("Uyku penceresi", onBack, modifier) {
-        SectionCaps("Bildirim", top = 20)
-        SwitchRow("Uyku zamanı hatırlatması", "“Uyandı” kaydında otomatik kurulur", enabled) {
-            enabled = it; notifier.requestPermission(); save(NotificationSettingKeys.SLEEP, "$it")
-        }
-        if (enabled) {
-            Column(Modifier.padding(horizontal = 20.dp)) {
-                FieldLabel("Ne zaman haber verelim?", top = 8)
-                val opts = listOf(30 to "30 dk önce", 15 to "15 dk önce", 0 to "Pencere başında")
-                ChoiceRow(opts.map { it.second }, (opts.firstOrNull { it.first == lead } ?: opts.last()).second, height = 44) { l ->
-                    lead = opts.first { it.second == l }.first; save(NotificationSettingKeys.SLEEP_LEAD, "$lead")
-                }
-            }
-            Spacer(Modifier.height(8.dp))
-            SwitchRow("Aileye de gönder", "Aile eşitlemesindeki kişiler", family) { family = it; save(WakeWindowKeys.FAMILY, "$it") }
-            SwitchRow("Gece uyanmalarında gönderme", "21:00 – 07:00 arası", night) { night = it; save(WakeWindowKeys.NIGHT_SKIP, "$it") }
-        }
-        SectionCaps("Hesaplama")
-        Column(Modifier.padding(horizontal = 20.dp)) {
-            val opts = listOf("personal" to "Kişisel + yaş", "age" to "Yalnızca yaş", "custom" to "Kendi sürem")
-            ChoiceRow(opts.map { it.second }, opts.first { it.first == mode }.second, height = 44) { l ->
-                mode = opts.first { it.second == l }.first; save(WakeWindowKeys.MODE, mode)
-            }
-            if (mode == "custom") {
-                FieldLabel("Uyanık kalma süresi")
-                Stepper(wwDuration(custom), "", { custom = (custom - 15).coerceAtLeast(30); save(WakeWindowKeys.CUSTOM, "$custom") }, { custom = (custom + 15).coerceAtMost(360); save(WakeWindowKeys.CUSTOM, "$custom") })
-            }
-        }
-        FootNote("Kişisel hesap en az 5 günlük uyku kaydıyla başlar; o zamana kadar yaşa göre aralık kullanılır.")
-    }
-}

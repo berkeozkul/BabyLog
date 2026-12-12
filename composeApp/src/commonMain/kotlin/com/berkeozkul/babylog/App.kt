@@ -132,6 +132,7 @@ fun App(
     }.collectAsState(initial = null)
     var tab by remember { mutableStateOf(initialTab) }
     var overlay by remember { mutableStateOf(Overlay.NONE) }
+    var wakeFromHome by remember { mutableStateOf(false) }
     androidx.compose.runtime.LaunchedEffect(com.berkeozkul.babylog.ui.FamilyInviteLink.pendingCode) {
         if (com.berkeozkul.babylog.ui.FamilyInviteLink.pendingCode != null) overlay = Overlay.FAMILY_SYNC
     }
@@ -327,7 +328,7 @@ fun App(
                 Overlay.HELP -> HelpScreen(mod, onBack = { overlay = Overlay.NONE }, onAskNini = { overlay = Overlay.ASSISTANT })
                 Overlay.SHIFT -> com.berkeozkul.babylog.ui.ShiftPlanPage(repo, baby?.name.orEmpty(), onBack = { overlay = Overlay.NONE }, onInvite = { overlay = Overlay.FAMILY_SYNC }, modifier = mod)
                 Overlay.VOICE -> com.berkeozkul.babylog.ui.VoiceSettingsPage(repo, baby?.name.orEmpty(), onBack = { overlay = Overlay.NONE }, modifier = mod, onOpenMic = { overlay = Overlay.NONE; tab = Tab.TODAY })
-                Overlay.WAKE_WINDOW -> WakeWindowSettingsScreen(repo, notifier, mod, onBack = { overlay = Overlay.NOTIFICATIONS })
+                Overlay.WAKE_WINDOW -> WakeWindowSettingsScreen(repo, notifier, mod, onBack = { overlay = if (wakeFromHome) Overlay.NONE else Overlay.NOTIFICATIONS; wakeFromHome = false })
 
                 Overlay.NONE -> androidx.compose.runtime.CompositionLocalProvider(
                     com.berkeozkul.babylog.ui.LocalTabBarActions provides com.berkeozkul.babylog.ui.TabBarActions(
@@ -344,6 +345,7 @@ fun App(
                         onOpenSounds = { overlay = Overlay.SOUNDS },
                         onOpenShift = { overlay = Overlay.SHIFT },
                         onOpenExplore = { overlay = Overlay.EXPLORE },
+                        onOpenWakeSettings = { wakeFromHome = true; overlay = Overlay.WAKE_WINDOW },
                     )
                     Tab.HEALTH -> HealthScreen(repo, baby!!, backupIo, mod, notifier, photoPicker)
                     Tab.MOM -> if (momLockOn && !momUnlocked) com.berkeozkul.babylog.ui.LockGate(

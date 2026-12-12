@@ -197,6 +197,7 @@ fun TodayDayScreen(
     onOpenSounds: () -> Unit = {},
     onOpenShift: () -> Unit = {},
     onOpenExplore: () -> Unit = {},
+    onOpenWakeSettings: () -> Unit = {},
 ) {
     val scope = rememberCoroutineScope()
     val today = Repository.today()
@@ -224,6 +225,8 @@ fun TodayDayScreen(
     var wakeResult by remember { mutableStateOf<WakeWindowResult?>(null) }
     var wakeOffset by remember { mutableStateOf(0) }
     var explainWake by remember { mutableStateOf(false) }
+    var wwShow by remember { mutableStateOf(true) }
+    LaunchedEffect(explainWake, LiveBackground.tick) { wwShow = repo.wakeWindowShown() }
     var switchingBaby by remember { mutableStateOf(false) }
     val ageMonths = runCatching { LocalDate.parse(baby.birthDate).monthsUntil(today) }.getOrDefault(0)
 
@@ -310,6 +313,7 @@ fun TodayDayScreen(
             val started = Repository.now()
             repo.setSetting(DAY_NURSING_KEY, "$started|$side")
             repo.setSetting(NURSING_PAUSED_KEY, "")
+            notifier.cancel(NotifyIds.SLEEP_WINDOW)
             nursingPausedAt = null
             nursing = started to side
             dialogFor = null
@@ -613,8 +617,9 @@ fun TodayDayScreen(
                             val total = (hi * 1.1f).coerceAtLeast(1f)
                             HeroAwake(
                                 elapsed = "${awake / 60}:${(awake % 60).toString().padStart(2, '0')}",
-                                windowLabel = if (hi > 0) "${h(lo)}–${h(hi)} sa" else null,
-                                wakeHm = dayTimeFromDate(r.wakeAt), nextHm = dayTimeFromDate(r.start),
+                                windowLabel = if (hi > 0 && wwShow) "${h(lo)}–${h(hi)} sa" else null,
+                                wakeHm = dayTimeFromDate(r.wakeAt), nextHm = if (wwShow) dayTimeFromDate(r.start) else null,
+                                onClick = { explainWake = true },
                                 progress = awake / total, windowFrom = lo / total,
                                 onSleep = { scope.launch { repo.addEvent("SLEEP", null); notifier.cancel(NotifyIds.SLEEP_WINDOW) } },
                             )
@@ -738,12 +743,12 @@ fun TodayDayScreen(
             runCatching { LocalDateTime.parse(e.at) }.getOrNull()?.let { "uyuyor ${dayTimer(daySecondsBetween(it, now)).substringBeforeLast(':')}" }
         }, onDismiss = { switchingBaby = false }, onManage = { switchingBaby = false; onOpenProfile() })
         if (explainWake) wakeResult?.let { r ->
-            WakeWindowExplainSheet(r, baby.name, ageMonths, wakeOffset, onOffset = { off ->
-                scope.launch {
-                    repo.setSetting(WakeWindowKeys.OFFSET, "$today|$off")
-                    loadWakeWindow()?.let { wakeResult = it; scheduleWakeWindowReminder(repo, notifier, baby.name, it) }
-                }
-            }, onDismiss = { explainWake = false })
+            WakeWindowSheet(
+                r, baby.name, dayAge(baby.birthDate, today), now,
+                onSettings = { explainWake = false; onOpenWakeSettings() },
+                onSleep = { explainWake = false; scope.launch { repo.addEvent("SLEEP", null); notifier.cancel(NotifyIds.SLEEP_WINDOW) } },
+                onDismiss = { explainWake = false },
+            )
         }
         if (handover) shiftPlan?.let { p ->
             HandoverSheet(repo, p, handoverEvents, shiftNight) { handover = false }

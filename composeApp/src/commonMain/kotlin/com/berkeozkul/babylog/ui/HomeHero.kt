@@ -125,12 +125,12 @@ internal fun HeroPump(elapsed: String, target: String, onEnd: () -> Unit) {
  * "Uyandı HH:mm" / "Sıradaki uyku ~HH:mm", Uyku başlat.
  */
 @Composable
-internal fun HeroAwake(elapsed: String, windowLabel: String?, wakeHm: String, nextHm: String?, progress: Float, windowFrom: Float, onSleep: () -> Unit) {
+internal fun HeroAwake(elapsed: String, windowLabel: String?, wakeHm: String, nextHm: String?, progress: Float, windowFrom: Float, onClick: () -> Unit = {}, onSleep: () -> Unit) {
     val cs = MaterialTheme.colorScheme
     val ink = cs.onPrimaryContainer
     val track = LocalBebekColors.current.surface
     val fill = cs.primary
-    Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp).fillMaxWidth().clip(HeroShape).background(cs.primaryContainer).padding(18.dp)) {
+    Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp).fillMaxWidth().clip(HeroShape).background(cs.primaryContainer).clickable(onClick = onClick).padding(18.dp)) {
         Row(verticalAlignment = Alignment.Bottom) {
             Text("UYANIK", fontSize = 13.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.5.sp, color = ink, modifier = Modifier.weight(1f))
             if (windowLabel != null) Text("uyku penceresi $windowLabel", fontSize = 13.sp, color = ink)

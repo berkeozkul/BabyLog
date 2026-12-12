@@ -3,6 +3,8 @@ package com.berkeozkul.babylog.model
 import com.berkeozkul.babylog.db.Event
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
+import kotlinx.datetime.DatePeriod
+import kotlinx.datetime.minus
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toInstant
 import kotlinx.datetime.toLocalDateTime
@@ -14,6 +16,12 @@ object WakeWindowKeys {
     const val OFFSET = "ww_offset"      // "<date>|<minutes>"
     const val FAMILY = "ww_family"
     const val NIGHT_SKIP = "ww_night_skip"
+    /** Ana sayfada sıradaki uykuyu göster. */
+    const val SHOW = "ww_show"
+    /** Sessiz saatlerde gönderme. */
+    const val QUIET = "ww_quiet"
+    /** Yalnızca o geceki nöbetteki kişiye gönder. */
+    const val SHIFT = "ww_shift"
 }
 
 /** Personal awake stretches (minutes) from the last week's WAKE → SLEEP pairs during the day. */
@@ -26,7 +34,27 @@ data class WakeWindowResult(
     val start: LocalDateTime,
     val end: LocalDateTime,
     val usesPersonal: Boolean,
+    /** Son 3 günün gündüz ortalama uyanıklığı (dk); kayıt yoksa null. */
+    val recentAvg: Int? = null,
+    /** Uyanmadan önceki son uykunun süresi (dk). */
+    val lastSleepMin: Int? = null,
+    /** Son uyku kısa olduğu için pencere kaç dakika erkene çekildi. */
+    val shortSleepShift: Int = 0,
 )
+
+/** Son [days] günün gündüz WAKE → SLEEP aralıklarının ortalaması. */
+fun recentAwakeAverage(events: List<Event>, until: LocalDateTime, days: Int = 3): Int? {
+    val from = until.date.minus(DatePeriod(days = days))
+    val sorted = events.filter { (it.type == "WAKE" || it.type == "SLEEP") && it.at.take(10) >= from.toString() }.sortedBy { it.at }
+    val gaps = sorted.zipWithNext().mapNotNull { (a, b) ->
+        if (a.type != "WAKE" || b.type != "SLEEP") return@mapNotNull null
+        val wa = runCatching { LocalDateTime.parse(a.at) }.getOrNull() ?: return@mapNotNull null
+        val sb = runCatching { LocalDateTime.parse(b.at) }.getOrNull() ?: return@mapNotNull null
+        if (wa.hour !in 7..19) return@mapNotNull null
+        minutesBetween(wa, sb).takeIf { it in 15..360 }
+    }
+    return if (gaps.isEmpty()) null else gaps.sum() / gaps.size
+}
 
 private fun LocalDateTime.plusMin(m: Int): LocalDateTime =
     toInstant(TimeZone.UTC).plus(m.minutes).toLocalDateTime(TimeZone.UTC)
@@ -67,8 +95,19 @@ fun computeWakeWindow(
         mode == "age" || personal == null -> ageMid
         else -> ((personal.minMinutes + personal.maxMinutes) / 2 * 0.7 + ageMid * 0.3).toInt()
     }
-    val start = wakeAt.plusMin(center - 15 + offsetMinutes)
-    return WakeWindowResult(wakeAt, age, personal, start, start.plusMin(30), mode == "personal" && personal != null)
+    // Son uyku yaşa göre olağan gündüz uykusunun %60'ından kısaysa pencereyi 10 dk erkene çek
+    val lastSleep = weekEvents.filter { it.type == "SLEEP" && it.detail != null && it.at < wakeAt.toString() }.maxByOrNull { it.at }
+    val lastMin = lastSleep?.detail?.let { d ->
+        val h = Regex("(\\d+)\\s*sa").find(d)?.groupValues?.get(1)?.toIntOrNull() ?: 0
+        val m = Regex("(\\d+)\\s*dk").find(d)?.groupValues?.get(1)?.toIntOrNull() ?: 0
+        (h * 60 + m).takeIf { it > 0 }
+    }
+    val shift = if (mode != "custom" && lastMin != null && lastMin < napLengthForAge(ageMonths) * 0.6) 10 else 0
+    val start = wakeAt.plusMin(center - 15 + offsetMinutes - shift)
+    return WakeWindowResult(
+        wakeAt, age, personal, start, start.plusMin(30), mode == "personal" && personal != null,
+        recentAvg = recentAwakeAverage(weekEvents, wakeAt), lastSleepMin = lastMin, shortSleepShift = shift,
+    )
 }
 
 data class PlannedSleep(val start: LocalDateTime, val end: LocalDateTime?, val night: Boolean)

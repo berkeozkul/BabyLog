@@ -100,9 +100,10 @@ fun TodayAdaptiveScreen(
     onOpenSounds: () -> Unit = {},
     onOpenShift: () -> Unit = {},
     onOpenExplore: () -> Unit = {},
+    onOpenWakeSettings: () -> Unit = {},
 ) {
     // Bugün ekranı.
-    TodayDayScreen(repo, baby, notifier, modifier, onOpenProfile, onOpenAssistant, onOpenMemories, onOpenSounds, onOpenShift, onOpenExplore)
+    TodayDayScreen(repo, baby, notifier, modifier, onOpenProfile, onOpenAssistant, onOpenMemories, onOpenSounds, onOpenShift, onOpenExplore, onOpenWakeSettings)
 }
 
 internal fun resumedNursingStart(
