@@ -281,7 +281,7 @@ fun FamilySyncScreen(
                 .border(1.dp, c.warning, RoundedCornerShape(12.dp)).clickable { leaving = true },
             contentAlignment = Alignment.Center,
         ) { Text("Aileden ayrıl", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = c.warning) }
-        Spacer(Modifier.height(24.dp))
+        Spacer(Modifier.height(12.dp))
     }
 
     if (askName) {

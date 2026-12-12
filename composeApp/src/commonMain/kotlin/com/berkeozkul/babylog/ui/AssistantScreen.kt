@@ -350,7 +350,7 @@ private fun NiniSetup(repo: Repository, babyName: String, modifier: Modifier, on
                     fontSize = 13.sp, color = if (state == KeyState.ERROR) c.warning else c.textMuted, modifier = Modifier.padding(top = 6.dp),
                 )
             }
-            Spacer(Modifier.height(24.dp))
+            Spacer(Modifier.height(12.dp))
         }
         Column(Modifier.fillMaxWidth().background(c.background).padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 16.dp)) {
             if (ready) {

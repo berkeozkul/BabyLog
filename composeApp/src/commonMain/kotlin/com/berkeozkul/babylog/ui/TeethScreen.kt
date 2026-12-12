@@ -146,7 +146,7 @@ internal fun TeethPage(repo: Repository, baby: Baby, onBack: () -> Unit, modifie
                     }
                 }
             }
-            Spacer(Modifier.height(24.dp))
+            Spacer(Modifier.height(12.dp))
         } else {
             Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 16.dp).clip(RoundedCornerShape(20.dp))
                 .background(c.surface).border(1.dp, c.border, RoundedCornerShape(20.dp)).padding(16.dp)) {
@@ -372,7 +372,7 @@ private fun TeethingPage(
         }
         NoteBox("Diş çıkarma yüksek ateş yapmaz. 38 °C ve üzeri ateş, ishal ya da beslenmeyi reddetme varsa doktorunuza danışın.",
             warning = true, modifier = Modifier.padding(horizontal = 20.dp).padding(top = 12.dp))
-        Spacer(Modifier.height(24.dp))
+        Spacer(Modifier.height(12.dp))
     }
     if (editing) {
         val sel = remember { mutableStateMapOf<String, Boolean>().apply { symLog[today.toString()]?.split(",")?.forEach { put(it, true) } } }

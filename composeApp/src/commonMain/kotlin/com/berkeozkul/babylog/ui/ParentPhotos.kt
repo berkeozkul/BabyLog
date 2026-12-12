@@ -205,7 +205,7 @@ internal fun MemberProfilePage(
                 }
             }
             Text("Nöbet planında fotoğrafınızın çevresinde ve bloklarınızda kullanılır.", fontSize = 13.sp, color = c.textMuted, modifier = Modifier.padding(top = 6.dp))
-            Spacer(Modifier.height(24.dp))
+            Spacer(Modifier.height(12.dp))
         }
     }
     if (source) DesignSheet("Profil fotoğrafı", { source = false }) {

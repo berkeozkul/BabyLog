@@ -153,7 +153,7 @@ fun ExploreScreen(
             Text("TÜM REHBERLER · ${sorted.size} REHBER", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.5.sp, color = c.textMuted,
                 modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 6.dp))
             GuideRows(sorted, read, saved) { open = it }
-            Spacer(Modifier.height(24.dp))
+            Spacer(Modifier.height(12.dp))
         }
         return
     }
@@ -209,7 +209,7 @@ fun ExploreScreen(
                     InfoBox("Rehberler genel bilgi verir. Bebeğinizin ateşi varsa kaydını alın; 3 aydan küçük bebekte 38 °C ve üzeri ateşte doktorunuzu arayın.")
                 }
             }
-            Spacer(Modifier.height(24.dp))
+            Spacer(Modifier.height(12.dp))
             return@DetailPage
         }
 
@@ -228,7 +228,7 @@ fun ExploreScreen(
             Text("${selected.uppercase()} · ${list.size} REHBER", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.5.sp, color = c.textMuted,
                 modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 6.dp))
             GuideRows(list, read, saved) { open = it }
-            Spacer(Modifier.height(24.dp))
+            Spacer(Modifier.height(12.dp))
             return@DetailPage
         }
 
@@ -243,7 +243,7 @@ fun ExploreScreen(
         }
         val forAge = sorted.filter { fits(it) && it.id != featured.id }
         GuideRows(forAge.take(6), read, saved) { open = it }
-        Spacer(Modifier.height(24.dp))
+        Spacer(Modifier.height(12.dp))
     }
 }
 

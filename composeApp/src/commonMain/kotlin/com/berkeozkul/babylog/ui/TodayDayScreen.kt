@@ -566,7 +566,7 @@ fun TodayDayScreen(
     Box(modifier.fillMaxSize().background(DayBackground)) {
         LazyColumn(
             Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(bottom = if (selectedAnalysis) 16.dp else 96.dp),
+            contentPadding = PaddingValues(bottom = if (selectedAnalysis) 12.dp else 80.dp),
         ) {
             item { TabTopBar(repo, baby, title = null, modifier = Modifier.padding(bottom = 12.dp), extra = listOf(TopBarAction(LineIcons.Clock, "Geçmiş") { showHistory = true }), onBaby = { switchingBaby = true }) }
             viewDay?.let { vd ->

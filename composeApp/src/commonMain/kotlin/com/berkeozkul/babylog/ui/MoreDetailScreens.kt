@@ -141,7 +141,7 @@ fun NotificationSettingsScreen(repo: Repository, notifier: Notifier, modifier: M
                     modifier = Modifier.clip(RoundedCornerShape(18.dp)).background(c.actionContainer).clickable { editingQuiet = true }.padding(horizontal = 14.dp, vertical = 8.dp))
             }
         }
-        Spacer(Modifier.height(24.dp))
+        Spacer(Modifier.height(12.dp))
     }
 
     if (pickFeed) {
@@ -266,7 +266,7 @@ fun HomeSettingsScreen(
             }
         }
         FootNote("Widget’ı telefonunuzun ana ekranından ekleyin; hızlı ekle menüsünün ilk üç eylemini gösterir.")
-        Spacer(Modifier.height(24.dp))
+        Spacer(Modifier.height(12.dp))
     }
 
     if (adding) DesignSheet("Eylem ekle", { adding = false }, subtitle = "Menüde 4 eylem olur; yeni eylem en üste gelir, sondaki çıkar.") {
@@ -475,7 +475,7 @@ fun PrivacyInfoScreen(repo: Repository, modifier: Modifier = Modifier, onBack: (
                 Text("Hesabı ve tüm verileri sil", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = c.error, modifier = Modifier.padding(start = 12.dp))
             }
         }
-        Spacer(Modifier.height(24.dp))
+        Spacer(Modifier.height(12.dp))
     }
     if (confirmDelete) {
         AlertDialog(

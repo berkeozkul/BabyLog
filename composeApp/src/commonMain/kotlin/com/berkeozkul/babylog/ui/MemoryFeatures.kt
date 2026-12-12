@@ -263,7 +263,7 @@ internal fun FirstsPage(babyName: String, all: List<Milestone>, onBack: () -> Un
                 }
             }
         }
-        Spacer(Modifier.height(24.dp))
+        Spacer(Modifier.height(12.dp))
     }
 }
 

@@ -92,7 +92,7 @@ fun MoreScreen(
     val memories = repo?.milestones()?.androidx_collect()
     androidx.compose.runtime.LaunchedEffect(repo) { if (repo != null) Members.load(repo) }
     val members = Members.all.values.map { it.name }.filter { it.isNotBlank() }
-    LazyColumn(modifier.fillMaxSize().background(colors.background), contentPadding = PaddingValues(bottom = 28.dp)) {
+    LazyColumn(modifier.fillMaxSize().background(colors.background), contentPadding = PaddingValues(bottom = 12.dp)) {
         item {
             if (repo != null && baby != null) TabTopBar(repo, baby, null, extra = listOf(TopBarAction(GearIcon, "Ayarlar") { settings = true }))
         }

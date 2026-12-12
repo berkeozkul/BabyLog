@@ -133,7 +133,7 @@ internal fun DoctorReportPage(repo: Repository, baby: Baby, backupIo: BackupIo, 
         SwitchRow("Ateş ve ilaç", if (healthCount == 0) "Kayıt yok" else "$healthCount kayıt", s.health) { s = s.copy(health = it) }
         SwitchRow("Aşılar", if (overdue == 0) "Güncel" else "$overdue gecikmiş", s.vaccines) { s = s.copy(vaccines = it) }
         SwitchRow("Doktora sorular", if (qCount == 0) "Soru yok" else "$qCount soru", s.questions) { s = s.copy(questions = it) }
-        Spacer(Modifier.height(24.dp))
+        Spacer(Modifier.height(12.dp))
     }
 
     if (picking != 0) PastDatePicker(if (picking == 1) customFrom else customTo, onDismiss = { picking = 0 }) { d ->

@@ -157,7 +157,7 @@ fun MomRedesignScreen(repo: Repository, baby: Baby, modifier: Modifier = Modifie
 
     LazyColumn(
         modifier.fillMaxSize().background(MomBackground),
-        contentPadding = PaddingValues(bottom = 24.dp),
+        contentPadding = PaddingValues(bottom = 12.dp),
     ) {
         item { TabTopBar(repo, baby, "Anne", meta = { TopBarMeta("Yalnızca sizde", LineIcons.Lock) }) }
         item {

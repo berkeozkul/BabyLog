@@ -259,7 +259,7 @@ private fun ProfileForm(
     Box(modifier.fillMaxSize().background(c.background)) {
         Column(Modifier.fillMaxSize()) {
             ProfileHeader(if (baby == null) "Yeni bebek" else "Profili düzenle", onBack)
-            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, bottom = 120.dp)) {
+            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, bottom = 96.dp)) {
                 // Fotoğraf
                 Column(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     val pick = { picker?.pick(PhotoSource.GALLERY) { p -> if (p != null) photo = p } ; Unit }

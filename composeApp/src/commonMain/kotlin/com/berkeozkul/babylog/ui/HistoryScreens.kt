@@ -404,7 +404,7 @@ internal fun HistoryPage(repo: Repository, baby: Baby, onBack: () -> Unit, modif
                 )
             }
         }
-        Spacer(Modifier.height(24.dp))
+        Spacer(Modifier.height(12.dp))
     }
 
     editEvent?.let { e -> openDay = runCatching { LocalDate.parse(e.at.take(10)) }.getOrNull(); editEvent = null }
@@ -696,7 +696,7 @@ private fun AverageDetailPage(cat: String, days: List<LocalDate>, byDay: Map<Str
             "Uyku" -> "Gece uykusu 19:00–07:00 arasında başlayan uykulardır. Bir güne dokununca o günün akışı açılır."
             else -> "Çiş + kaka içeren bez iki sütunda da sayılır. Bir güne dokununca o günün akışı açılır."
         })
-        Spacer(Modifier.height(24.dp))
+        Spacer(Modifier.height(12.dp))
     }
 }
 
@@ -748,7 +748,7 @@ internal fun DayDetailPage(repo: Repository, baby: Baby, day: LocalDate, onBack:
             FlowList(shown, showAuthor = all.any { it.author != null }) { e ->
                 if (e.type == "GROWTH") editGrowth = growth.firstOrNull { it.id == -e.id }
             }
-            Spacer(Modifier.height(24.dp))
+            Spacer(Modifier.height(12.dp))
         }
     }
 

@@ -508,7 +508,7 @@ internal fun ShiftPlanPage(repo: Repository, babyName: String, onBack: () -> Uni
                     Icon(BtIcons.Bilgi, null, tint = c.action, modifier = Modifier.size(16.dp))
                     Text("Bu plan nasıl hesaplandı?", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = c.action)
                 }
-                Spacer(Modifier.height(28.dp))
+                Spacer(Modifier.height(12.dp))
             }
         }
         if (how) HowSheet(p, blocks, guess, babyName, overridden) { how = false }
@@ -687,7 +687,7 @@ private fun PlanEditorPage(p: ShiftPlan, onBack: () -> Unit, modifier: Modifier,
                 }
                 DesignSwitch(rule.nurseOnlyForFeeds) { rule = rule.copy(nurseOnlyForFeeds = it) }
             }
-            Spacer(Modifier.height(24.dp))
+            Spacer(Modifier.height(12.dp))
         }
     }
     pick?.let { k ->

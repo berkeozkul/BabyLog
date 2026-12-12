@@ -295,7 +295,7 @@ internal fun DoctorPage(
                 ListRow(apptLine(past), past.m().summary ?: "Özet ve yapılacaklar", onClick = { pageId = past.id; page = "summary" })
             }
         }
-        Spacer(Modifier.height(24.dp))
+        Spacer(Modifier.height(12.dp))
     }
 
     if (addQ != null || editQ != null) {
@@ -681,7 +681,7 @@ private fun VisitSummary(repo: Repository, baby: Baby, appt: DoctorItem, questio
             }
             RowDivider(inset = 20)
         }
-        Spacer(Modifier.height(24.dp))
+        Spacer(Modifier.height(12.dp))
     }
     if (nextVisit) AppointmentSheet(repo) { nextVisit = false }
     remindIdx?.let { i ->
@@ -763,6 +763,6 @@ private fun DoctorNotesPage(items: List<DoctorItem>, onBack: () -> Unit, onOpen:
                 RowDivider(inset = 76)
             }
         }
-        Spacer(Modifier.height(24.dp))
+        Spacer(Modifier.height(12.dp))
     }
 }

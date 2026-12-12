@@ -117,7 +117,7 @@ internal fun HealthHome(repo: Repository, baby: Baby, modifier: Modifier, onNavi
     val recent: List<Pair<String, Any>> = ((temps + meds + symptoms).map { it.at to (it as Any) } +
         doneVaccines.map { it.doneDate to (it as Any) } + babyCare).sortedByDescending { it.first }.take(3)
 
-    LazyColumn(modifier.fillMaxSize().background(c.background), contentPadding = PaddingValues(bottom = 24.dp)) {
+    LazyColumn(modifier.fillMaxSize().background(c.background), contentPadding = PaddingValues(bottom = 12.dp)) {
         item { TabTopBar(repo, baby, "Sağlık", extra = listOf(TopBarAction(BtIcons.Rapor, "Doktor raporu") { onNavigate(HealthTab.REPORT) })) }
         // Durum
         item {

@@ -198,7 +198,7 @@ fun GrowthRedesignScreen(repo: Repository, baby: Baby, modifier: Modifier = Modi
 
     if (detail) {
         GrowthDetailPage(baby, tab, all, sex, slow, onTab = { tab = it }, onBack = { detail = false }, onAdd = { adding = true }, onEdit = { editRow = it }, modifier = modifier)
-    } else LazyColumn(modifier.fillMaxSize().background(GrowthBg), contentPadding = PaddingValues(bottom = 28.dp)) {
+    } else LazyColumn(modifier.fillMaxSize().background(GrowthBg), contentPadding = PaddingValues(bottom = 12.dp)) {
         item {
             TabTopBar(
                 repo, baby, "Büyüme",
@@ -469,7 +469,7 @@ private fun GrowthDetailPage(
     onTab: (GrowthTab) -> Unit, onBack: () -> Unit, onAdd: () -> Unit, onEdit: (Growth) -> Unit, modifier: Modifier,
 ) {
     val points = all.getValue(tab)
-    LazyColumn(modifier.fillMaxSize().background(GrowthBg), contentPadding = PaddingValues(bottom = 28.dp)) {
+    LazyColumn(modifier.fillMaxSize().background(GrowthBg), contentPadding = PaddingValues(bottom = 12.dp)) {
         item {
             Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 Box(Modifier.size(48.dp).clip(CircleShape).clickable(onClick = onBack), contentAlignment = Alignment.Center) { Icon(BtIcons.Geri, "Geri", tint = GrowthInk) }
@@ -1042,7 +1042,7 @@ private fun GrowthCurvePage(
     val lastM = points.last().months
     var range by remember(tab) { mutableStateOf(listOf(6, 12, 24).firstOrNull { lastM <= it } ?: 24) }
     var selected by remember(tab) { mutableStateOf<GPoint?>(points.lastOrNull()) }
-    LazyColumn(modifier.fillMaxSize().background(GrowthBg), contentPadding = PaddingValues(bottom = 28.dp)) {
+    LazyColumn(modifier.fillMaxSize().background(GrowthBg), contentPadding = PaddingValues(bottom = 12.dp)) {
         item {
             Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 Box(Modifier.size(48.dp).clip(CircleShape).clickable(onClick = onBack), contentAlignment = Alignment.Center) { Icon(BtIcons.Geri, "Geri", tint = GrowthInk) }
