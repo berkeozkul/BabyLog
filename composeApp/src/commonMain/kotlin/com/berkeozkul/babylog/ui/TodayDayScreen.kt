@@ -226,6 +226,8 @@ fun TodayDayScreen(
     var wakeOffset by remember { mutableStateOf(0) }
     var explainWake by remember { mutableStateOf(false) }
     var wwShow by remember { mutableStateOf(true) }
+    var stripList by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { stripList = repo.getSetting("home_strip_list") == "true" }
     LaunchedEffect(explainWake, LiveBackground.tick) { wwShow = repo.wakeWindowShown() }
     var switchingBaby by remember { mutableStateOf(false) }
     val ageMonths = runCatching { LocalDate.parse(baby.birthDate).monthsUntil(today) }.getOrDefault(0)
@@ -657,7 +659,8 @@ fun TodayDayScreen(
                         })
                     }
                 }
-                item {
+                if (insightDays < PATTERN_DAYS) item { PatternProgressRow(insightDays) }
+                else item {
                     InsightsCard(insights, insightDays, onAsk = { ins ->
                         scope.launch {
                             addDoctorQuestion(repo, "${ins.title} — normal mi?", when (ins.icon) { "sleep", "day" -> "Uyku"; "feed" -> "Beslenme"; else -> "Gelişim" }, "Fark ettiklerimiz — ${ins.body}")
@@ -671,6 +674,15 @@ fun TodayDayScreen(
                             if (hiddenInsight == ins) hiddenInsight = null
                         }
                     }
+                }
+                birth?.let { b ->
+                    item { WeekPager(b, today, com.berkeozkul.babylog.model.currentOrSoonPhase(b, today), onDev = { showDev = true }, onPhase = { showPhases = true }) }
+                }
+                item { DayStripHeader(stripList) { stripList = !stripList; scope.launch { repo.setSetting("home_strip_list", "$stripList") } } }
+                item {
+                    val nowMin = now.hour * 60 + now.minute
+                    if (stripList) FlowList(events.sortedByDescending { it.at }, now) { editEvent = it }
+                    else DayStripCard(stripData(events, nowMin), nowMin, Modifier.padding(horizontal = 20.dp))
                 }
                 item {
                     val todayAll = events + growthAsEvents(growthAll, today)
@@ -687,13 +699,6 @@ fun TodayDayScreen(
                         )
                     }
                 }
-                birth?.let { b ->
-                    val wk = (com.berkeozkul.babylog.model.ageInDays(b, today) / 7 + 1).coerceIn(1, 53)
-                    item { HomeSectionHeader("Bu hafta", "$wk. hafta") }
-                    item { WeekDevCard(b, today, baby.name.uppercase()) { showDev = true } }
-                    com.berkeozkul.babylog.model.currentOrSoonPhase(b, today)?.let { ph -> item { GrowthPhaseCard(b, today, ph) { showPhases = true } } }
-                }
-                item { DayActivityRail(events, now) { editEvent = it } }
             }
         }
 
