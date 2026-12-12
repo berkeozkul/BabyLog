@@ -400,7 +400,7 @@ private struct LockCard: View {
                 }
             }
             HStack(alignment: .bottom) {
-                ElapsedText(state: s).font(.system(size: 40, weight: .semibold)).monospacedDigit().foregroundStyle(LA.ink)
+                ElapsedText(state: s).font(.system(size: 34, weight: .semibold)).monospacedDigit().foregroundStyle(LA.ink)
                 Spacer()
                 if s.kind == "AWAKE", !s.windowStart.isEmpty {
                     VStack(alignment: .trailing, spacing: 0) {
@@ -413,48 +413,52 @@ private struct LockCard: View {
                     Text(s.since).font(.system(size: 15)).foregroundStyle(LA.muted)
                 }
             }
-            .padding(.top, 8)
-            if s.kind == "PUMP" {
-                TargetBar(state: s).padding(.top, 10)
+            .padding(.top, 4)
+            let hasRows = !(s.rows ?? []).isEmpty
+            if hasRows {
+                EmptyView()
+            } else if s.kind == "PUMP" {
+                TargetBar(state: s).padding(.top, 8)
             } else if s.kind != "NURSE", s.windowTo != nil {
-                WindowBar(state: s).padding(.top, 10)
+                WindowBar(state: s).padding(.top, 8)
             }
             Group {
                 if s.kind == "NURSE" {
                     let other = s.side == "Sol" ? "Sağ" : "Sol"
                     HStack(spacing: 8) {
                         if s.paused {
-                            ActionTile(title: "Devam et", url: "babylog://live/nurse_pause", primary: false)
+                            ActionTile(title: "Devam et", url: "babylog://live/nurse_pause", primary: false, height: 38)
                         } else {
-                            ActionTile(title: other, url: "babylog://live/\(other == "Sol" ? "nurse_left" : "nurse_right")", primary: false)
-                            ActionTile(title: "Duraklat", url: "babylog://live/nurse_pause", primary: false)
+                            ActionTile(title: other, url: "babylog://live/\(other == "Sol" ? "nurse_left" : "nurse_right")", primary: false, height: 38)
+                            ActionTile(title: "Duraklat", url: "babylog://live/nurse_pause", primary: false, height: 38)
                         }
-                        ActionTile(title: "Bitir", url: "babylog://live/nurse_end", primary: true)
+                        ActionTile(title: "Bitir", url: "babylog://live/nurse_end", primary: true, height: 38)
                     }
-                    .padding(.top, 14)
+                    .padding(.top, 10)
                 } else if s.kind == "PUMP" {
                     // Uygulamayı açar: ml girişi gerekir.
-                    ActionTile(title: "Bitir ve ml gir", url: "babylog://live/pump_end", primary: true).padding(.top, 14)
+                    ActionTile(title: "Bitir ve ml gir", url: "babylog://live/pump_end", primary: true, height: 38).padding(.top, 10)
                 } else if s.kind == "SLEEP" {
                     HStack(spacing: 8) {
-                        ActionTile(title: "Uyandı", url: "babylog://live/wake", primary: true)
-                        ActionTile(title: "Başlangıcı düzelt", url: "babylog://live/edit_sleep", primary: false)
+                        ActionTile(title: "Uyandı", url: "babylog://live/wake", primary: true, height: 38)
+                        ActionTile(title: "Başlangıcı düzelt", url: "babylog://live/edit_sleep", primary: false, height: 38)
                     }
-                    .padding(.top, 12)
+                    .padding(.top, 10)
                 } else {
                     HStack(spacing: 8) {
-                        ActionTile(title: "Uyudu", url: "babylog://live/sleep", primary: true)
-                        ActionTile(title: "Emzirme", url: "babylog://add/nurse", primary: false)
+                        ActionTile(title: "Uyudu", url: "babylog://live/sleep", primary: true, height: 38)
+                        ActionTile(title: "Emzirme", url: "babylog://add/nurse", primary: false, height: 38)
                     }
-                    .padding(.top, 12)
+                    .padding(.top, 10)
                 }
             }
             if let rows = s.rows, !rows.isEmpty {
-                Divider().overlay(LA.ink.opacity(0.15)).padding(.top, 12)
-                OtherRows(rows: rows).padding(.top, 10)
+                Divider().overlay(LA.ink.opacity(0.15)).padding(.top, 8)
+                OtherRows(rows: Array(rows.prefix(1))).padding(.top, 6)
             }
         }
-        .padding(16)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 12)
     }
 }
 
