@@ -261,9 +261,13 @@ fun App(
         }
 
         if (onboardingDone == false) {
+            val obState = remember { androidx.compose.animation.core.MutableTransitionState(false) }.apply { targetState = true }
+            val obReduce = com.berkeozkul.babylog.ui.motion.LocalReduceMotion.current
+            androidx.compose.animation.AnimatedVisibility(obState, enter = com.berkeozkul.babylog.ui.motion.Motion.flowEnter(com.berkeozkul.babylog.ui.motion.flowRisePx(), obReduce)) {
             OnboardingScreen(repo, photoPicker, notifier, onInvite = { overlay = Overlay.FAMILY_SYNC }) {
                 onboardingDone = true
                 appScope.launch { repo.setSetting("onboarding_completed", "true") }
+            }
             }
             return@CompositionLocalProvider
         }
@@ -292,7 +296,7 @@ fun App(
             val shiftPx = com.berkeozkul.babylog.ui.motion.maxShiftPx()
             val reduceMotion = com.berkeozkul.babylog.ui.motion.LocalReduceMotion.current
             androidx.compose.animation.AnimatedContent(
-                overlay, Modifier.weight(1f),
+                overlay, Modifier.weight(1f).background(MaterialTheme.colorScheme.background),
                 transitionSpec = { com.berkeozkul.babylog.ui.motion.Motion.detail(this, targetState.ordinal > initialState.ordinal, shiftPx, reduceMotion) },
                 label = "overlay",
             ) { overlayNow ->

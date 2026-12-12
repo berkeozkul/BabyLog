@@ -80,7 +80,7 @@ import kotlinx.datetime.daysUntil
 /** İlk açılışa özel süreler (genel değerler Motion'da). */
 private object ObMotion {
     const val ROCK = 1200
-    const val STAGGER = 150L
+    const val STAGGER = Motion.STAGGER_MS
     const val PROGRESS = 400
     const val DROP = 350
     const val RING = 1200
@@ -442,8 +442,8 @@ private fun ObRise(index: Int, reduce: Boolean, delayMs: Long = index * ObMotion
     val rise = with(androidx.compose.ui.platform.LocalDensity.current) { ObMotion.Rise.roundToPx() }
     androidx.compose.animation.AnimatedVisibility(
         state,
-        enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(Motion.SLOW)) +
-            androidx.compose.animation.slideInVertically(androidx.compose.animation.core.tween(Motion.SLOW, easing = Motion.Emphasized)) { rise },
+        enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(Motion.ITEM_MS)) +
+            androidx.compose.animation.slideInVertically(androidx.compose.animation.core.tween(Motion.ITEM_MS, easing = Motion.EmphasizedDecel)) { rise },
     ) { content() }
 }
 

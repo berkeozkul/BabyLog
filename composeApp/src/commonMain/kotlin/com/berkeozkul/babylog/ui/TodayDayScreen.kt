@@ -750,7 +750,14 @@ fun TodayDayScreen(
                 )
             }
         }
-        if (voiceOpen) VoiceCaptureScreen(
+        run {
+            val rm = com.berkeozkul.babylog.ui.motion.LocalReduceMotion.current
+            val rise = com.berkeozkul.babylog.ui.motion.flowRisePx()
+            androidx.compose.animation.AnimatedVisibility(
+                voiceOpen,
+                enter = com.berkeozkul.babylog.ui.motion.Motion.flowEnter(rise, rm),
+                exit = com.berkeozkul.babylog.ui.motion.Motion.flowExit(rise, rm),
+            ) { VoiceCaptureScreen(
             stage = voiceStage, partial = speech.partial, said = voiceSaid, parse = voiceParse, now = now,
             onClose = { speech.stop(); voiceOpen = false },
             onMic = { voiceStage = VoiceStage.LISTENING; speech.start() },
@@ -785,7 +792,8 @@ fun TodayDayScreen(
                 }
             },
             onManual = { voiceOpen = false; dialogFor = "ALL" },
-        )
+        ) }
+        }
         voiceEdit?.let { i ->
             val r = voiceParse?.records?.getOrNull(i)
             if (r == null) voiceEdit = null else {
@@ -1455,7 +1463,7 @@ private fun DayQuickFab(repo: Repository, types: List<String>, sleepStart: Local
 
         if (rendered) {
             val scrimA = remember { androidx.compose.animation.core.Animatable(0f) }
-            LaunchedEffect(open) { scrimA.animateTo(if (open) 1f else 0f, com.berkeozkul.babylog.ui.motion.Motion.tween(reduceMotion, com.berkeozkul.babylog.ui.motion.Motion.MEDIUM, if (open) com.berkeozkul.babylog.ui.motion.Motion.Emphasized else com.berkeozkul.babylog.ui.motion.Motion.Accelerate)) }
+            LaunchedEffect(open) { scrimA.animateTo(if (open) 1f else 0f, com.berkeozkul.babylog.ui.motion.Motion.tween(reduceMotion, com.berkeozkul.babylog.ui.motion.Motion.Medium, if (open) com.berkeozkul.babylog.ui.motion.Motion.Emphasized else com.berkeozkul.babylog.ui.motion.Motion.EmphasizedAccel)) }
             Box(Modifier.fillMaxSize().graphicsLayer { alpha = scrimA.value }.background(DayBackground.copy(alpha = 0.85f))
                 .clickable(indication = null, interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }) { open = false })
             val up = ay.value > hPx / 2
@@ -1468,7 +1476,7 @@ private fun DayQuickFab(repo: Repository, types: List<String>, sleepStart: Local
                 val anim = remember(t) { androidx.compose.animation.core.Animatable(0f) }
                 LaunchedEffect(t, open) {
                     if (open) { if (!reduceMotion) kotlinx.coroutines.delay(idx * com.berkeozkul.babylog.ui.motion.Motion.DIAL_STAGGER_MS); anim.animateTo(1f, com.berkeozkul.babylog.ui.motion.Motion.tween(reduceMotion, com.berkeozkul.babylog.ui.motion.Motion.DIAL_MS)) }
-                    else { if (!reduceMotion) kotlinx.coroutines.delay((n - 1 - idx) * 20L); anim.animateTo(0f, com.berkeozkul.babylog.ui.motion.Motion.tween(reduceMotion, com.berkeozkul.babylog.ui.motion.Motion.FAST, com.berkeozkul.babylog.ui.motion.Motion.Accelerate)) }
+                    else { if (!reduceMotion) kotlinx.coroutines.delay((n - 1 - idx) * 20L); anim.animateTo(0f, com.berkeozkul.babylog.ui.motion.Motion.tween(reduceMotion, com.berkeozkul.babylog.ui.motion.Motion.Short, com.berkeozkul.babylog.ui.motion.Motion.EmphasizedAccel)) }
                 }
                 val fromY = ay.value - rowY
                 val primary = t == "WAKE"

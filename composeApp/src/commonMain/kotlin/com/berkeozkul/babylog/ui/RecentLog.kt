@@ -171,15 +171,15 @@ private fun SwipeRow(e: Event, r: RecentRow, isLast: Boolean, swipeable: Boolean
     val dismiss = androidx.compose.material3.rememberSwipeToDismissBoxState(
         confirmValueChange = { v -> if (v == androidx.compose.material3.SwipeToDismissBoxValue.EndToStart) { gone = true; true } else false },
     )
-    androidx.compose.runtime.LaunchedEffect(gone) { if (gone) { kotlinx.coroutines.delay(M.MEDIUM.toLong()); onDelete() } }
+    androidx.compose.runtime.LaunchedEffect(gone) { if (gone) { kotlinx.coroutines.delay(M.Medium.toLong()); onDelete() } }
     val vis = remember { androidx.compose.animation.core.MutableTransitionState(!appear) }
     vis.targetState = !gone
     androidx.compose.animation.AnimatedVisibility(
         vis,
         enter = if (reduce) androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(M.REDUCED))
-            else androidx.compose.animation.expandVertically(M.tween(false, M.SLOW)) + androidx.compose.animation.fadeIn(M.tween(false, M.SLOW)),
+            else androidx.compose.animation.expandVertically(M.tween(false, M.ITEM_MS)) + androidx.compose.animation.fadeIn(M.tween(false, M.ITEM_MS)),
         exit = if (reduce) androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(M.REDUCED))
-            else androidx.compose.animation.shrinkVertically(M.tween(false, M.MEDIUM, M.Accelerate)) + androidx.compose.animation.fadeOut(M.tween(false, M.MEDIUM, M.Accelerate)),
+            else androidx.compose.animation.shrinkVertically(M.tween(false, M.Medium, M.EmphasizedAccel)) + androidx.compose.animation.fadeOut(M.tween(false, M.Medium, M.EmphasizedAccel)),
     ) {
     androidx.compose.material3.SwipeToDismissBox(
         dismiss,

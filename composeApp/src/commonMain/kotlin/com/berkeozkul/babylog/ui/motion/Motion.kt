@@ -57,17 +57,27 @@ import kotlinx.coroutines.delay
 
 /** Uygulamanın tek hareket kaynağı: süreler, eğriler ve ortak hareketli parçalar. */
 object Motion {
-    const val FAST = 150
-    const val MEDIUM = 250
-    const val SLOW = 300
-    /** Hareketi azalt açıkken her şey bu sürede yalnızca solar. */
-    const val REDUCED = 100
+    const val Short = 220
+    const val Medium = 350
+    const val Long = 450
+    /** Hareketi azalt açıkken her geçiş bu sürede yalnızca solar. */
+    const val REDUCED = 150
 
+    /** Yavaş biten. */
     val Emphasized: Easing = CubicBezierEasing(0.2f, 0f, 0f, 1f)
-    val Accelerate: Easing = CubicBezierEasing(0.3f, 0f, 0.8f, 0.15f)
+    /** Giriş için. */
+    val EmphasizedDecel: Easing = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1f)
+    /** Çıkış için. */
+    val EmphasizedAccel: Easing = CubicBezierEasing(0.3f, 0f, 0.8f, 0.15f)
 
-    /** En fazla kayma. */
-    val MaxShift: Dp = 30.dp
+    /** Yatay geçiş kayması. */
+    val Shift: Dp = 40.dp
+    /** Tam ekran akışların dikey kayması. */
+    val FlowRise: Dp = 32.dp
+
+    /** Liste/kart öğeleri: aralık ve süre. */
+    const val STAGGER_MS = 60L
+    const val ITEM_MS = Medium
 
     const val SCRIM_ALPHA = 0.32f
     const val SNACK_MS = 8_000L
@@ -77,19 +87,38 @@ object Motion {
     const val CHART_LINE_MS = 600
     const val CHART_POINT_STAGGER_MS = 80
     const val CELEBRATE_MS = 900
-    const val DIAL_MS = 220
-    const val DIAL_STAGGER_MS = 40L
+    const val DIAL_MS = ITEM_MS
+    const val DIAL_STAGGER_MS = STAGGER_MS
 
     fun <T> tween(reduce: Boolean, ms: Int, easing: Easing = Emphasized, delay: Int = 0): FiniteAnimationSpec<T> =
         if (reduce) androidx.compose.animation.core.tween(REDUCED) else androidx.compose.animation.core.tween(ms, delay, easing)
 
-    /** Detay ekranı: ileri giderken sağdan, geri giderken soldan 30dp + fade (giriş 300, çıkış 250 ms). */
+    /**
+     * Detay ekranı. İleri: yeni ekran sağdan [Shift] kayar (Long, EmphasizedDecel) ve 50 ms gecikmeyle solarak belirir;
+     * eski ekran sola yarım kayma ile çıkar (Medium, EmphasizedAccel) ve Short'ta söner. Geri: aynısının tersi.
+     * Giren ekran her zaman üstte çizilir.
+     */
     fun <S> detail(scope: AnimatedContentTransitionScope<S>, forward: Boolean, shiftPx: Int, reduce: Boolean): ContentTransform {
-        if (reduce) return fadeIn(tween(REDUCED)) togetherWith fadeOut(tween(REDUCED))
-        val d = if (forward) 1 else -1
-        return (slideInHorizontally(tween(SLOW, easing = Emphasized)) { d * shiftPx } + fadeIn(tween(SLOW, easing = Emphasized))) togetherWith
-            (slideOutHorizontally(tween(MEDIUM, easing = Accelerate)) { -d * shiftPx / 2 } + fadeOut(tween(MEDIUM, easing = Accelerate)))
+        if (reduce) return (fadeIn(tween(REDUCED)) togetherWith fadeOut(tween(REDUCED))).apply { targetContentZIndex = 1f }
+        val enterFrom = if (forward) shiftPx else -shiftPx / 2
+        val exitTo = if (forward) -shiftPx / 2 else shiftPx
+        return ((slideInHorizontally(tween(Long, easing = EmphasizedDecel)) { enterFrom } + fadeIn(tween(Medium, delayMillis = 50))) togetherWith
+            (slideOutHorizontally(tween(Medium, easing = EmphasizedAccel)) { exitTo } + fadeOut(tween(Short)))).apply { targetContentZIndex = 1f }
     }
+
+    /** Alt sekmeler: önce eski söner, sonra yeni belirir (fade-through). */
+    fun <S> tabs(reduce: Boolean): ContentTransform =
+        if (reduce) fadeIn(tween(REDUCED)) togetherWith fadeOut(tween(REDUCED))
+        else fadeIn(tween(Short, delayMillis = 60)) togetherWith fadeOut(tween(Short - 60))
+
+    /** Tam ekran akış girişi (onboarding, sesle kayıt): 32dp aşağıdan + fade, 450 ms. */
+    fun flowEnter(risePx: Int, reduce: Boolean): androidx.compose.animation.EnterTransition =
+        if (reduce) fadeIn(tween(REDUCED))
+        else androidx.compose.animation.slideInVertically(tween(Long, easing = EmphasizedDecel)) { risePx } + fadeIn(tween(Long))
+
+    fun flowExit(risePx: Int, reduce: Boolean): androidx.compose.animation.ExitTransition =
+        if (reduce) fadeOut(tween(REDUCED))
+        else androidx.compose.animation.slideOutVertically(tween(Medium, easing = EmphasizedAccel)) { risePx } + fadeOut(tween(Short))
 }
 
 /** Sistemin "Hareketi azalt" ayarı; App kökünde sağlanır. */
@@ -99,13 +128,19 @@ val LocalReduceMotion = staticCompositionLocalOf { false }
 expect fun rememberReduceMotion(): Boolean
 
 @Composable
-fun maxShiftPx(): Int = with(LocalDensity.current) { Motion.MaxShift.roundToPx() }
+fun flowRisePx(): Int = with(LocalDensity.current) { Motion.FlowRise.roundToPx() }
 
-/** Sekmeler arası 150 ms fade. */
+@Composable
+fun maxShiftPx(): Int = with(LocalDensity.current) { Motion.Shift.roundToPx() }
+
+/** Sekmeler arası fade-through: eski ekran söner, ardından yenisi belirir; arka plan boş kalmaz. */
 @Composable
 fun <T> TabFade(target: T, modifier: Modifier = Modifier, content: @Composable (T) -> Unit) {
     val reduce = LocalReduceMotion.current
-    Crossfade(target, modifier, animationSpec = tween(if (reduce) Motion.REDUCED else Motion.FAST), label = "tab") { content(it) }
+    androidx.compose.animation.AnimatedContent(
+        target, modifier.background(androidx.compose.material3.MaterialTheme.colorScheme.background),
+        transitionSpec = { Motion.tabs<T>(reduce) }, label = "tab",
+    ) { content(it) }
 }
 
 /** Onay: 0.4 → 1.15 → 1 yaylı büyüme. Seçim true olduğunda bir kez. */
@@ -125,8 +160,8 @@ fun Modifier.shake(trigger: Int): Modifier = composed {
     val px = with(LocalDensity.current) { 6.dp.toPx() }
     LaunchedEffect(trigger) {
         if (trigger > 0 && !reduce) x.animateTo(0f, keyframes {
-            durationMillis = Motion.SLOW
-            px at 25; -px at 75; px at 125; -px at 175; px at 225; -px at 275; 0f at Motion.SLOW
+            durationMillis = Motion.Long
+            px at 25; -px at 75; px at 125; -px at 175; px at 225; -px at 275; 0f at Motion.Long
         })
     }
     graphicsLayer { translationX = x.value }
@@ -173,7 +208,7 @@ fun DelayedVisible(content: @Composable () -> Unit) {
 @Composable
 fun SyncIndicator(syncing: Boolean, color: Color, modifier: Modifier = Modifier, size: Dp = 18.dp) {
     val reduce = LocalReduceMotion.current
-    Crossfade(syncing, modifier, animationSpec = tween(if (reduce) Motion.REDUCED else Motion.MEDIUM), label = "sync") { s ->
+    Crossfade(syncing, modifier, animationSpec = tween(if (reduce) Motion.REDUCED else Motion.Medium), label = "sync") { s ->
         if (s && !reduce) CircularProgressIndicator(Modifier.size(size), color = color, strokeWidth = 2.dp)
         else if (s) Box(Modifier.size(size).clip(CircleShape).background(color.copy(alpha = 0.3f)))
         else Icon(com.berkeozkul.babylog.ui.LineIcons.Check, "Eşitlendi", tint = color, modifier = Modifier.size(size))
@@ -189,7 +224,7 @@ fun TypingDots(color: Color, modifier: Modifier = Modifier, dot: Dp = 7.dp) {
         repeat(3) { i ->
             val a = if (reduce) 0.6f else t.animateFloat(
                 0.3f, 0.3f,
-                infiniteRepeatable(keyframes { durationMillis = 900; 0.3f at 0; 1f at 300; 0.3f at 600 }, initialStartOffset = androidx.compose.animation.core.StartOffset(i * Motion.FAST)),
+                infiniteRepeatable(keyframes { durationMillis = 900; 0.3f at 0; 1f at 300; 0.3f at 600 }, initialStartOffset = androidx.compose.animation.core.StartOffset(i * Motion.Short)),
                 label = "dot$i",
             ).value
             Box(Modifier.size(dot).graphicsLayer { alpha = a; translationY = if (reduce) 0f else -(a - 0.3f) * 6f }.clip(CircleShape).background(color))
@@ -226,13 +261,13 @@ fun CountdownBar(key: Any?, color: Color, modifier: Modifier = Modifier, duratio
  */
 class ChartReveal internal constructor(private val t: Animatable<Float, *>, private val reduce: Boolean) {
     val line: Float get() = if (reduce) 1f else (t.value / Motion.CHART_LINE_MS).coerceIn(0f, 1f)
-    fun point(i: Int): Float = if (reduce) 1f else ((t.value - Motion.CHART_LINE_MS - i * Motion.CHART_POINT_STAGGER_MS) / Motion.FAST).coerceIn(0f, 1f)
+    fun point(i: Int): Float = if (reduce) 1f else ((t.value - Motion.CHART_LINE_MS - i * Motion.CHART_POINT_STAGGER_MS) / Motion.Short).coerceIn(0f, 1f)
 }
 
 @Composable
 fun rememberChartReveal(points: Int): ChartReveal {
     val reduce = LocalReduceMotion.current
-    val total = (Motion.CHART_LINE_MS + points * Motion.CHART_POINT_STAGGER_MS + Motion.FAST).toFloat()
+    val total = (Motion.CHART_LINE_MS + points * Motion.CHART_POINT_STAGGER_MS + Motion.Short).toFloat()
     val t = remember { Animatable(if (reduce) total else 0f) }
     LaunchedEffect(Unit) { if (!reduce) t.animateTo(total, tween(total.toInt(), easing = LinearEasing)) }
     return remember(t, reduce) { ChartReveal(t, reduce) }
