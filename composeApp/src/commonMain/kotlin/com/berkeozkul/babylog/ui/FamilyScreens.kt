@@ -33,6 +33,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -283,7 +285,7 @@ fun FamilySyncScreen(
                 fontSize = 14.sp, lineHeight = 20.sp, color = c.textMuted, modifier = Modifier.padding(top = 4.dp),
             )
             Spacer(Modifier.height(16.dp))
-            CodeBoxes(code, active = -1)
+            CodeBoxes(code, active = -1, w = 40, h = 52)
             InviteQr(code, Modifier.padding(top = 16.dp))
             Text("${info?.expiresAt?.let(::hoursLeft) ?: "48 sa"} geçerli · tek kişi için", fontSize = 13.sp, color = c.textMuted, modifier = Modifier.padding(top = 10.dp).align(Alignment.CenterHorizontally))
             Row(Modifier.padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -319,44 +321,20 @@ private fun CodeActions(code: String, babyNames: String, backupIo: BackupIo, mod
     SecondaryAction("Paylaş", modifier) { backupIo.shareMessage(shareText(babyNames, code)) }
 }
 
+/** Tasarım: 6 kutu, 6dp aralık; etkin kutu 2dp primary, hata halinde tüm kutular 2dp turuncu çerçeve. */
 @Composable
-private fun CodeBoxes(code: String, active: Int, error: Boolean = false) {
+private fun CodeBoxes(code: String, active: Int, error: Boolean = false, w: Int = 44, h: Int = 56) {
     val c = LocalBebekColors.current
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+    val cs = androidx.compose.material3.MaterialTheme.colorScheme
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {
         (0 until 6).forEach { i ->
-            if (i == 3) Spacer(Modifier.width(14.dp))
             val ch = code.getOrNull(i)?.toString().orEmpty()
-            val border = when { error -> c.error; i == active -> c.action; else -> c.border }
+            val border = when { error -> c.warning; i == active -> cs.primary; else -> c.border }
             Box(
-                Modifier.padding(horizontal = 3.dp).size(width = 44.dp, height = 56.dp).clip(RoundedCornerShape(10.dp)).background(c.surface)
-                    .border(if (i == active || error) 1.5.dp else 1.dp, border, RoundedCornerShape(10.dp)),
+                Modifier.size(width = w.dp, height = h.dp).clip(RoundedCornerShape(10.dp)).background(c.surface)
+                    .border(if (i == active || error) 2.dp else 1.dp, border, RoundedCornerShape(10.dp)),
                 contentAlignment = Alignment.Center,
-            ) { Text(ch, fontSize = 26.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong) }
-        }
-    }
-}
-
-@Composable
-private fun NumPad(onDigit: (Char) -> Unit, onDelete: () -> Unit) {
-    val c = LocalBebekColors.current
-    Column(Modifier.fillMaxWidth().background(c.surfaceSubtle).padding(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        listOf("123", "456", "789", " 0<").forEach { row ->
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                row.forEach { k ->
-                    Box(
-                        Modifier.weight(1f).height(48.dp).clip(RoundedCornerShape(8.dp))
-                            .background(if (k == ' ' || k == '<') c.surfaceSubtle else c.surface)
-                            .let { if (k == ' ') it else it.clickable { if (k == '<') onDelete() else onDigit(k) } },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        when (k) {
-                            ' ' -> Unit
-                            '<' -> Text("⌫", fontSize = 20.sp, color = c.textStrong)
-                            else -> Text(k.toString(), fontSize = 22.sp, color = c.textStrong)
-                        }
-                    }
-                }
-            }
+            ) { Text(ch, fontSize = 26.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong, style = com.berkeozkul.babylog.ui.motion.TabularNums) }
         }
     }
 }
@@ -388,27 +366,35 @@ internal fun JoinFamilyPage(
         if (code.isEmpty()) clipboard.getText()?.text?.filter { it.isDigit() }?.takeIf { it.length == 6 }?.let { code = it }
     }
 
-    DetailPage("Aileye katıl", onBack, bottom = {
-        NumPad(onDigit = { if (code.length < 6) { code += it; error = null } }, onDelete = { code = code.dropLast(1); error = null })
-    }) {
-        Column(Modifier.padding(20.dp)) {
-            Text("Size söylenen kodu yazın", fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong)
-            Text(
-                buildAnnotatedString {
-                    append("Kodu, aileyi oluşturan kişinin ")
-                    withStyle(SpanStyle(fontWeight = FontWeight.SemiBold, color = c.textStrong)) { append("Aile ve bakıcılar") }
-                    append(" ekranında bulabilirsiniz.")
-                },
-                fontSize = 14.sp, lineHeight = 20.sp, color = c.textMuted, modifier = Modifier.padding(top = 6.dp),
+    val focus = remember { androidx.compose.ui.focus.FocusRequester() }
+    LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+    DetailPage("Aileye katıl", onBack) {
+        Text("Size gönderilen 6 haneli kodu girin", fontSize = 15.sp, color = c.textMuted, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 12.dp))
+        Box(Modifier.fillMaxWidth().padding(top = 20.dp)) {
+            CodeBoxes(code, active = if (error == null && code.length < 6) code.length else -1, error = error != null)
+            // Sistem klavyesi (rakam) görünmez alanla açılır; kutulara dokununca odaklanır.
+            androidx.compose.foundation.text.BasicTextField(
+                value = code,
+                onValueChange = { v -> code = v.filter { it.isDigit() }.take(6); error = null },
+                singleLine = true,
+                keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.NumberPassword),
+                textStyle = androidx.compose.ui.text.TextStyle(color = androidx.compose.ui.graphics.Color.Transparent),
+                cursorBrush = androidx.compose.ui.graphics.SolidColor(androidx.compose.ui.graphics.Color.Transparent),
+                modifier = Modifier.matchParentSize().alpha(0.01f).focusRequester(focus),
             )
-            FieldLabel("Davet kodu")
-            CodeBoxes(code, active = if (error == null) code.length.coerceAtMost(5) else -1, error = error != null)
-            if (error != null) {
-                Text(error!!.message, fontSize = 14.sp, lineHeight = 20.sp, color = c.error, modifier = Modifier.padding(top = 10.dp))
-            } else {
-                Text("Kod 6 hanelidir; boşluk gerekmez. Panodan otomatik yapıştırılır.", fontSize = 13.sp, color = c.textMuted, modifier = Modifier.padding(top = 10.dp))
+        }
+        error?.let { e ->
+            Column(
+                Modifier.padding(start = 20.dp, end = 20.dp, top = 14.dp).fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(c.surface)
+                    .border(1.5.dp, c.warning, RoundedCornerShape(12.dp)).padding(horizontal = 14.dp, vertical = 12.dp),
+            ) {
+                Text(e.title, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = c.textStrong, lineHeight = 20.sp)
+                Text(e.message, fontSize = 14.sp, color = c.textMuted, lineHeight = 20.sp)
             }
-            PrimaryAction(if (busy) "Kontrol ediliyor…" else "Aileye katıl", enabled = code.length == 6 && !busy) {
+        }
+        Box(Modifier.padding(start = 20.dp, end = 20.dp, top = 22.dp)) {
+            PrimaryAction(if (busy) "Kontrol ediliyor…" else "Katıl", top = 0.dp, enabled = code.length == 6 && !busy) {
                 scope.launch {
                     busy = true; error = null
                     runCatching { controller.previewInvite(SyncConfig.SUPABASE_URL, SyncConfig.SUPABASE_ANON_KEY, code) }
@@ -418,6 +404,8 @@ internal fun JoinFamilyPage(
                 }
             }
         }
+        Text("Davet bağlantısıyla geldiyseniz kod zaten yazılıdır.", fontSize = 13.sp, color = c.textMuted, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 12.dp))
     }
 
     preview?.let { p ->
