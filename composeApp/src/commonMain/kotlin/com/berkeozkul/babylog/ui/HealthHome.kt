@@ -108,7 +108,8 @@ internal fun HealthHome(repo: Repository, baby: Baby, modifier: Modifier, onNavi
     val activeMeds = activeMedDoses(meds, now)
     val routines = CARE_ITEMS.filter { !it.forMom }
     val devCount = devDone.count { d -> DEV_ITEMS.any { it.key == d.itemKey } }
-    val recent = (temps + meds + symptoms).sortedByDescending { it.at }.take(3)
+    val recent: List<Pair<String, Any>> = ((temps + meds + symptoms).map { it.at to (it as Any) } +
+        doneVaccines.map { it.doneDate to (it as Any) }).sortedByDescending { it.first }.take(3)
 
     LazyColumn(modifier.fillMaxSize().background(c.background), contentPadding = PaddingValues(bottom = 24.dp)) {
         item { TabTopBar(repo, baby, "Sağlık", extra = listOf(TopBarAction(BtIcons.Rapor, "Doktor raporu") { onNavigate(HealthTab.REPORT) })) }
@@ -118,21 +119,81 @@ internal fun HealthHome(repo: Repository, baby: Baby, modifier: Modifier, onNavi
                 fever != null -> FeverCard(fever.second, fever.third, fever.first.detail, temps.size <= 1, under3m, now,
                     onDoctor = { onNavigate(HealthTab.DOCTOR) }, onMeasure = { record = "Ateş" })
                 newborn -> NewbornCard { scope.launch { repo.setVaccineDone("hepb_0", true) } }
-                else -> StatusCard(
-                    if (overdue) "Geciken aşı var" else "Takipte her şey güncel",
-                    nextPeriod?.let { (m, d, _) -> "Sıradaki: ${periodLabel(m)} aşıları${d?.let { " · ${trShortDate(it)}" }.orEmpty()}" }
-                        ?: "Tüm aşı dönemleri tamamlandı",
-                    warn = overdue,
+                overdue -> StatusCard("Geciken aşı var",
+                    nextPeriod?.let { (m, d, _) -> "${periodLabel(m)} aşıları${d?.let { " · ${trShortDate(it)}" }.orEmpty()}" }.orEmpty(), warn = true,
                 ) { onNavigate(HealthTab.VACCINES) }
+                else -> StatusCard(
+                    "Takipte her şey güncel",
+                    nextAppt?.let { (d, a) -> "Sıradaki: ${a.text} · ${trShortDate(d)}${a.m().time?.let { ", $it" }.orEmpty()}" }
+                        ?: nextPeriod?.let { (m, d, _) -> "Sıradaki: ${periodLabel(m)} aşıları${d?.let { " · ${trShortDate(it)}" }.orEmpty()}" }
+                        ?: "Tüm aşı dönemleri tamamlandı",
+                    warn = false,
+                ) { if (nextAppt != null) onNavigate(HealthTab.DOCTOR) else onNavigate(HealthTab.VACCINES) }
             }
         }
         // Hızlı kayıt
         item {
-            Row(Modifier.padding(start = 20.dp, end = 20.dp, top = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                QuickTile(BtIcons.Ates, "Ateş", Modifier.weight(1f)) { record = "Ateş" }
-                QuickTile(BtIcons.Ilac, "İlaç", Modifier.weight(1f)) { record = "İlaç" }
-                QuickTile(LineIcons.Health, "Belirti", Modifier.weight(1f)) { record = "Belirti" }
-                QuickTile(BtIcons.Asi, "Aşı", Modifier.weight(1f)) { onNavigate(HealthTab.VACCINES) }
+            Row(Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                QuickBtn(BtIcons.Ates, "Ateş ölç", Modifier.weight(1f)) { record = "Ateş" }
+                QuickBtn(LineIcons.Health, "Belirti ekle", Modifier.weight(1f)) { record = "Belirti" }
+            }
+        }
+        // Aşı takvimi
+        if (!newborn) item {
+            HCard(Modifier.padding(top = 14.dp).clickable { onNavigate(HealthTab.VACCINES) }) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(BtIcons.Asi, null, tint = c.textStrong, modifier = Modifier.size(20.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text("Aşılar", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong, modifier = Modifier.weight(1f))
+                    Text("$donePeriods / ${periods.size} dönem", fontSize = 13.sp, color = c.textMuted)
+                }
+                Row(Modifier.padding(top = 12.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    periods.forEach { (_, _, done) ->
+                        Box(Modifier.weight(1f).height(8.dp).clip(RoundedCornerShape(4.dp)).background(if (done) c.action else c.border))
+                    }
+                }
+                Row(Modifier.padding(top = 8.dp).fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text(
+                        periods.filter { it.third }.takeLast(2).joinToString(" · ") { "${periodLabel(it.first)} ✓" }.ifEmpty { "Henüz işaretlenmedi" },
+                        fontSize = 13.sp, color = c.textMuted,
+                    )
+                    nextPeriod?.let { (m, d, _) ->
+                        Text(
+                            buildAnnotatedString {
+                                append("Sıradaki: ")
+                                withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = if (overdue) c.warning else c.textStrong)) {
+                                    append(periodLabel(m) + (d?.let { " · ${trShortDate(it)}" } ?: ""))
+                                }
+                            },
+                            fontSize = 13.sp, color = c.textMuted,
+                        )
+                    }
+                }
+            }
+        }
+        // Bölümler
+        item {
+            val lastMed = meds.maxByOrNull { it.at }
+            val medSub = lastMed?.let { e ->
+                val at = runCatching { LocalDateTime.parse(e.at) }.getOrNull()
+                val name = e.detail?.substringBefore(" · ")?.trim().orEmpty().ifEmpty { "İlaç" }
+                "$name · ${at?.let { (if (it.date == today) "bugün " else trShortDate(it.date) + " ") + sheetTime(it) + " verildi" }.orEmpty()}"
+            } ?: "Henüz kayıt yok"
+            val rows = listOf(
+                Triple(BtIcons.Ilac, "İlaç ve vitaminler", medSub) to HealthTab.ILLNESS,
+                Triple(BtIcons.Doktor, "Doktor", "Randevu, sorular, notlar") to HealthTab.DOCTOR,
+                Triple(BtIcons.Gelisim, "Gelişim", "$devCount / ${DEV_ITEMS.size} adım") to HealthTab.DEV,
+                Triple(BtIcons.Dis, "Dişler", if (teeth.isEmpty()) "Henüz diş yok" else "${teeth.size} diş") to HealthTab.TEETH,
+                Triple(BtIcons.Rapor, "Doktor raporu", "PDF oluştur") to HealthTab.REPORT,
+            )
+            Column(
+                Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp))
+                    .background(c.surface).border(1.dp, c.border, RoundedCornerShape(14.dp)),
+            ) {
+                rows.forEachIndexed { i, (t, tab) ->
+                    if (i > 0) Box(Modifier.padding(start = 64.dp).fillMaxWidth().height(1.dp).background(c.border))
+                    SectionRow(t.first, t.second, t.third) { onNavigate(tab) }
+                }
             }
         }
         // Randevu
@@ -176,57 +237,6 @@ internal fun HealthHome(repo: Repository, baby: Baby, modifier: Modifier, onNavi
                 }
             }
         }
-        // Aşı takvimi
-        if (!newborn) item {
-            HCard(Modifier.padding(top = 14.dp).clickable { onNavigate(HealthTab.VACCINES) }) {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(BtIcons.Asi, null, tint = c.textStrong, modifier = Modifier.size(20.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text("Aşı takvimi", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong, modifier = Modifier.weight(1f))
-                    Text("$donePeriods / ${periods.size} dönem", fontSize = 13.sp, color = c.textMuted)
-                }
-                Row(Modifier.padding(top = 12.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    periods.forEach { (_, _, done) ->
-                        Box(Modifier.weight(1f).height(8.dp).clip(RoundedCornerShape(4.dp)).background(if (done) c.action else c.border))
-                    }
-                }
-                Row(Modifier.padding(top = 8.dp).fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text(
-                        periods.filter { it.third }.takeLast(2).joinToString(" · ") { "${periodLabel(it.first)} ✓" }.ifEmpty { "Henüz işaretlenmedi" },
-                        fontSize = 13.sp, color = c.textMuted,
-                    )
-                    nextPeriod?.let { (m, d, _) ->
-                        Text(
-                            buildAnnotatedString {
-                                append("Sıradaki: ")
-                                withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = if (overdue) c.warning else c.textStrong)) {
-                                    append(periodLabel(m) + (d?.let { " · ${trShortDate(it)}" } ?: ""))
-                                }
-                            },
-                            fontSize = 13.sp, color = c.textMuted,
-                        )
-                    }
-                }
-            }
-        }
-        // Bölümler
-        item {
-            val tiles = listOf(
-                Triple(BtIcons.Doktor, "Doktor", "Randevu, sorular, notlar") to HealthTab.DOCTOR,
-                Triple(BtIcons.Ilac, "İlaçlar", if (activeMeds.isEmpty()) "Aktif ilaç yok" else "${activeMeds.size} aktif ilaç") to HealthTab.ILLNESS,
-                Triple(BtIcons.Gelisim, "Gelişim", "$devCount / ${DEV_ITEMS.size} adım") to HealthTab.DEV,
-                Triple(BtIcons.Dis, "Diş", if (teeth.isEmpty()) "Henüz diş yok" else "${teeth.size} diş") to HealthTab.TEETH,
-                Triple(BtIcons.Rapor, "Doktor raporu", "PDF oluştur") to HealthTab.REPORT,
-                Triple(BtIcons.Vitamin, "Rutinler", routines.firstOrNull()?.let { r -> "${r.name.substringBefore(" ·")} · her gün${r.time.takeIf { it.isNotBlank() }?.let { " $it" }.orEmpty()}" } ?: "Günlük bakım") to HealthTab.CARE,
-            )
-            Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                tiles.chunked(2).forEach { row ->
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        row.forEach { (t, tab) -> SectionTile(t.first, t.second, t.third, Modifier.weight(1f)) { onNavigate(tab) } }
-                    }
-                }
-            }
-        }
         // Son kayıtlar
         if (recent.isNotEmpty()) {
             item {
@@ -235,7 +245,12 @@ internal fun HealthHome(repo: Repository, baby: Baby, modifier: Modifier, onNavi
                     Text("Tümü", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = c.action, modifier = Modifier.clickable { onNavigate(HealthTab.ILLNESS) })
                 }
             }
-            recent.forEach { e -> item(key = "r${e.id}") { RecentRow(e, today) } }
+            recent.forEach { (k, x) ->
+                when (x) {
+                    is Event -> item(key = "r${x.id}") { RecentRow(x, today) }
+                    is com.berkeozkul.babylog.db.VaccineDone -> item(key = "v${x.vaccineKey}$k") { VaccineRow(x, today) }
+                }
+            }
         }
         item {
             Text(
@@ -356,6 +371,37 @@ private fun QuickTile(icon: ImageVector, label: String, modifier: Modifier, onCl
 }
 
 @Composable
+private fun QuickBtn(icon: ImageVector, label: String, modifier: Modifier, onClick: () -> Unit) {
+    val c = LocalBebekColors.current
+    Row(
+        modifier.heightIn(min = 48.dp).clip(RoundedCornerShape(12.dp)).background(c.surface).border(1.dp, c.border, RoundedCornerShape(12.dp))
+            .clickable(onClick = onClick).padding(horizontal = 12.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+    ) {
+        Icon(icon, null, tint = c.textStrong, modifier = Modifier.size(20.dp))
+        Text(label, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong)
+    }
+}
+
+@Composable
+private fun SectionRow(icon: ImageVector, title: String, sub: String, onClick: () -> Unit) {
+    val c = LocalBebekColors.current
+    Row(
+        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        Box(Modifier.size(36.dp).clip(RoundedCornerShape(10.dp)).background(c.surfaceSubtle), contentAlignment = Alignment.Center) {
+            Icon(icon, null, tint = c.textStrong, modifier = Modifier.size(20.dp))
+        }
+        Column(Modifier.weight(1f)) {
+            Text(title, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong)
+            Text(sub, fontSize = 13.sp, color = c.textMuted, maxLines = 1)
+        }
+        Icon(LineIcons.ChevronRight, null, tint = c.textMuted, modifier = Modifier.size(18.dp))
+    }
+}
+
+@Composable
 private fun SectionTile(icon: ImageVector, title: String, sub: String, modifier: Modifier, onClick: () -> Unit) {
     val c = LocalBebekColors.current
     Column(
@@ -405,5 +451,26 @@ private fun RecentRow(e: Event, today: LocalDate) {
             Text(sub, fontSize = 13.sp, color = c.textMuted)
         }
         if (v != null) Text(if (v >= 38.0) "Ateş" else "Normal", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = if (v >= 38.0) c.warning else c.success)
+    }
+}
+
+@Composable
+private fun VaccineRow(v: com.berkeozkul.babylog.db.VaccineDone, today: LocalDate) {
+    val c = LocalBebekColors.current
+    val name = VACCINE_SCHEDULE.firstOrNull { it.key == v.vaccineKey }?.name?.replace(" — ", " ") ?: "Aşı"
+    val d = runCatching { LocalDate.parse(v.doneDate.take(10)) }.getOrNull()
+    Row(
+        Modifier.fillMaxWidth().drawBehind { drawLine(c.border, androidx.compose.ui.geometry.Offset(0f, 0f), androidx.compose.ui.geometry.Offset(size.width, 0f), 1.dp.toPx()) }
+            .padding(horizontal = 20.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Box(Modifier.size(36.dp).clip(RoundedCornerShape(10.dp)).background(c.surfaceSubtle), contentAlignment = Alignment.Center) {
+            Icon(BtIcons.Asi, null, tint = c.textStrong, modifier = Modifier.size(18.dp))
+        }
+        Column(Modifier.weight(1f)) {
+            Text(name, fontSize = 15.sp, fontWeight = FontWeight.Medium, color = c.textStrong, maxLines = 1)
+            Text(d?.let { if (it == today) "Bugün" else trShortDate(it) }.orEmpty(), fontSize = 13.sp, color = c.textMuted)
+        }
+        Text("Yapıldı", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = c.success)
     }
 }
