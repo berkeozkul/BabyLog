@@ -181,6 +181,8 @@ fun GrowthRedesignScreen(repo: Repository, baby: Baby, modifier: Modifier = Modi
     var tab by remember { mutableStateOf(GrowthTab.WEIGHT) }
     var adding by remember { mutableStateOf(false) }
     var sizesSheet by remember { mutableStateOf(false) }
+    var diaperRemind by remember { mutableStateOf(false) }
+    androidx.compose.runtime.LaunchedEffect(sizesSheet) { diaperRemind = repo.getSetting("diaper_size_remind") == "1" }
     var editRow by remember { mutableStateOf<Growth?>(null) }
     var detail by remember { mutableStateOf(false) }
     var questionAdded by remember { mutableStateOf(false) }
@@ -239,6 +241,8 @@ fun GrowthRedesignScreen(repo: Repository, baby: Baby, modifier: Modifier = Modi
                 clothes = latestSize(sizes.mapNotNull { it.detail }, "Kıyafet"),
                 diaper = latestSize(sizes.mapNotNull { it.detail }, "Bez"),
                 shoe = latestSize(sizes.mapNotNull { it.detail }, "Ayakkabı"),
+                weightKg = entries.filter { it.weightKg != null }.maxByOrNull { it.date }?.weightKg,
+                remind = diaperRemind,
                 onEdit = { sizesSheet = true },
             )
         }
@@ -249,10 +253,13 @@ fun GrowthRedesignScreen(repo: Repository, baby: Baby, modifier: Modifier = Modi
     editRow?.let { r -> GrowthEditSheet(r, birth, onDismiss = { editRow = null },
         onSave = { d, h, w, hc, pl -> scope.launch { repo.updateGrowth(r.id, d, h, w, hc, pl); editRow = null } },
         onDelete = { scope.launch { repo.deleteGrowth(r.id); editRow = null } }) }
-    if (sizesSheet) GrowthBottomSheet(
+    if (sizesSheet) SizesSheet(
+        clothes = latestSize(sizes.mapNotNull { it.detail }, "Kıyafet"),
+        diaper = latestSize(sizes.mapNotNull { it.detail }, "Bez"),
+        shoe = latestSize(sizes.mapNotNull { it.detail }, "Ayakkabı"),
+        weightKg = entries.filter { it.weightKg != null }.maxByOrNull { it.date }?.weightKg,
+        repo = repo,
         onDismiss = { sizesSheet = false },
-        onSave = { height, weight, d -> scope.launch { repo.addGrowth(height, weight, d); sizesSheet = false } },
-        onSaveDetails = { detail -> scope.launch { repo.addEvent("SIZE", detail) } },
     )
 }
 
@@ -1203,7 +1210,7 @@ private fun latestSize(details: List<String>, kind: String): String? =
 private fun Modifier.growthStartDivider(): Modifier = background(GrowthOutline).padding(start = 1.dp).background(GrowthBg)
 
 @Composable
-private fun GrowthSizes(clothes: String?, diaper: String?, shoe: String?, onEdit: () -> Unit = {}) {
+private fun GrowthSizes(clothes: String?, diaper: String?, shoe: String?, weightKg: Double?, remind: Boolean = false, onEdit: () -> Unit = {}) {
     val dGrowthOutline = GrowthOutline
     Column(Modifier.padding(top = 24.dp, bottom = 8.dp)) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -1214,9 +1221,13 @@ private fun GrowthSizes(clothes: String?, diaper: String?, shoe: String?, onEdit
             drawLine(dGrowthOutline, Offset(0f, 0.5f), Offset(size.width, 0.5f), 1.dp.toPx())
             drawLine(dGrowthOutline, Offset(0f, size.height - 0.5f), Offset(size.width, size.height - 0.5f), 1.dp.toPx())
         }) {
-            SizeMetric("KIYAFET", clothes ?: "—", if (clothes == null) "Kayıt yok" else "Güncel", Modifier.weight(1f))
-            SizeMetric("BEZ", diaper?.let { "$it numara" } ?: "—", if (diaper == null) "Kayıt yok" else "Güncel", Modifier.weight(1f).growthStartDivider(), warning = diaper == "3")
-            SizeMetric("AYAKKABI", shoe ?: "—", if (shoe == null) "Gerekmiyor" else "Güncel", Modifier.weight(1f).growthStartDivider())
+            SizeMetric("KIYAFET", clothes ?: "—", clothes?.let { CLOTHES_TAG[it] } ?: "Kayıt yok", Modifier.weight(1f))
+            SizeMetric("BEZ", diaper?.let { "$it numara" } ?: "—", if (diaper == null) "Kayıt yok" else "Güncel", Modifier.weight(1f).growthStartDivider(), warning = diaperNearLimit(diaper, weightKg))
+            SizeMetric("AYAKKABI", shoe?.takeIf { it != SHOE_NONE } ?: "—", if (shoe == null || shoe == SHOE_NONE) "Gerekmiyor" else "Güncel", Modifier.weight(1f).growthStartDivider())
+        }
+        if (remind && diaperNearLimit(diaper, weightKg)) {
+            Text("Bez numarasını büyütme zamanı yaklaşıyor: ${weightKg?.let { kgText(it) }} kg, $diaper numaranın üst sınırına yakın.",
+                fontSize = 13.sp, color = GrowthWarning, modifier = Modifier.padding(horizontal = 20.dp).padding(top = 8.dp))
         }
     }
 }
@@ -1230,3 +1241,75 @@ private fun SizeMetric(label: String, value: String, meta: String, modifier: Mod
     }
 }
 
+
+// ---------------------------------------------------------------------------- Bedenler
+
+private val CLOTHES = listOf("0–3 ay", "3–6 ay", "6–9 ay", "9–12 ay", "12–18 ay", "18–24 ay")
+private val CLOTHES_TAG = mapOf(
+    "0–3 ay" to "62 cm etiket", "3–6 ay" to "68 cm etiket", "6–9 ay" to "74 cm etiket",
+    "9–12 ay" to "80 cm etiket", "12–18 ay" to "86 cm etiket", "18–24 ay" to "92 cm etiket",
+)
+/** Bez numaralarının yaygın kilo aralıkları (kg). Markaya göre değişir. */
+private val DIAPER_KG = mapOf("1" to (2.0 to 5.0), "2" to (3.0 to 6.0), "3" to (4.0 to 9.0), "4" to (7.0 to 18.0), "5" to (11.0 to 25.0), "6" to (16.0 to 30.0))
+private const val SHOE_NONE = "Henüz gerekmiyor"
+
+private fun diaperNearLimit(diaper: String?, kg: Double?): Boolean {
+    val r = DIAPER_KG[diaper] ?: return false
+    return kg != null && kg >= r.second - (r.second - r.first) * 0.2
+}
+private fun kgText(v: Double) = if (v % 1.0 == 0.0) v.toInt().toString() else v.toString().replace('.', ',')
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun SizesSheet(clothes: String?, diaper: String?, shoe: String?, weightKg: Double?, repo: Repository, onDismiss: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    val c = LocalBebekColors.current
+    var cl by remember { mutableStateOf(clothes) }
+    var di by remember { mutableStateOf(diaper) }
+    var sh by remember { mutableStateOf(shoe ?: SHOE_NONE) }
+    var remind by remember { mutableStateOf(false) }
+    androidx.compose.runtime.LaunchedEffect(Unit) { remind = repo.getSetting("diaper_size_remind") == "1" }
+    DesignSheet("Bedenler", onDismiss) {
+        FieldLabel("Kıyafet")
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            CLOTHES.forEach { o -> SizeChip(o, cl == o) { cl = o } }
+        }
+        FieldLabel("Bez numarası")
+        ChoiceRow(listOf("1", "2", "3", "4", "5", "6"), di) { di = it }
+        DIAPER_KG[di]?.let { (lo, hi) ->
+            val near = diaperNearLimit(di, weightKg)
+            Text(
+                if (near) "$di numaranın kilo aralığının sonuna yaklaşıyor (${kgText(lo)}–${kgText(hi)} kg)"
+                else "$di numara genelde ${kgText(lo)}–${kgText(hi)} kg için",
+                fontSize = 13.sp, color = if (near) c.warning else c.textMuted, modifier = Modifier.padding(top = 6.dp),
+            )
+        }
+        FieldLabel("Ayakkabı")
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            (listOf(SHOE_NONE) + (16..23).map { it.toString() }).forEach { o -> SizeChip(o, sh == o) { sh = o } }
+        }
+        FieldLabel("Hatırlatma")
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text("Bez değişimi yaklaşınca haber ver", fontSize = 15.sp, color = c.textStrong, modifier = Modifier.weight(1f))
+            DesignSwitch(remind) { remind = it }
+        }
+        PrimaryAction("Kaydet") {
+            scope.launch {
+                if (cl != null && cl != clothes) repo.addEvent("SIZE", "Kıyafet · $cl")
+                if (di != null && di != diaper) repo.addEvent("SIZE", "Bez · $di")
+                if (sh != (shoe ?: SHOE_NONE)) repo.addEvent("SIZE", "Ayakkabı · $sh")
+                repo.setSetting("diaper_size_remind", if (remind) "1" else "0")
+                onDismiss()
+            }
+        }
+    }
+}
+
+@Composable
+private fun SizeChip(text: String, selected: Boolean, onClick: () -> Unit) {
+    val c = LocalBebekColors.current
+    Text(text, fontSize = 14.sp, fontWeight = FontWeight.Medium, color = c.textStrong,
+        modifier = Modifier.clip(RoundedCornerShape(20.dp)).background(if (selected) c.actionContainer else c.surface)
+            .border(1.dp, if (selected) c.action else c.border, RoundedCornerShape(20.dp))
+            .clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 9.dp))
+}
