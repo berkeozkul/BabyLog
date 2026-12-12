@@ -48,6 +48,10 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.layout.offset
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 
 private data class MorePalette(
     val background: Color, val surface: Color, val border: Color, val text: Color,
@@ -79,45 +83,160 @@ fun MoreScreen(
     baby: com.berkeozkul.babylog.db.Baby? = null,
 ) {
     val colors = MoreLight
+    val c = LocalBebekColors.current
+    var settings by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
+    if (settings) {
+        MoreSettingsPage(repo, baby, modifier, onBack = { settings = false }, onBabyProfiles, onFamilySync, onHomeSettings, onNotifications, onVoice, onDataAndBackup, onPrivacy, onHelp)
+        return
+    }
+    val memories = repo?.milestones()?.androidx_collect()
+    androidx.compose.runtime.LaunchedEffect(repo) { if (repo != null) Members.load(repo) }
+    val members = Members.all.values.map { it.name }.filter { it.isNotBlank() }
     LazyColumn(modifier.fillMaxSize().background(colors.background), contentPadding = PaddingValues(bottom = 28.dp)) {
         item {
-            if (repo != null && baby != null) Column(Modifier.padding(bottom = 12.dp)) { TabTopBar(repo, baby, null) }
-            else Text(
-                "Diğer", fontSize = 28.sp, lineHeight = 34.sp, fontWeight = FontWeight.SemiBold,
-                color = colors.text, modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 24.dp, bottom = 16.dp),
+            if (repo != null && baby != null) TabTopBar(repo, baby, null, extra = listOf(TopBarAction(GearIcon, "Ayarlar") { settings = true }))
+        }
+        item {
+            Row(
+                Modifier.padding(start = 20.dp, end = 20.dp, top = 10.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp))
+                    .background(c.actionContainer).clickable(onClick = onAssistant).padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                NiniOwl(40.dp, animate = false)
+                Column(Modifier.weight(1f)) {
+                    Text("Nini’ye sorun", fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = androidx.compose.material3.MaterialTheme.colorScheme.onPrimaryContainer)
+                    Text("“Gece neden sık uyanıyor?”", fontSize = 14.sp, color = androidx.compose.material3.MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = .85f))
+                }
+                Icon(LineIcons.ChevronRight, null, tint = androidx.compose.material3.MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.size(18.dp))
+            }
+        }
+        item {
+            MoreHeader("Araçlar")
+            val tiles = listOf(
+                Triple(BtIcons.Kesfet, "Keşfet", "Haftanın rehberi") to onExplore,
+                Triple(LineIcons.Image, "Anılar", memories?.let { if (it == 0) "Henüz yok" else "$it anı" } ?: "Fotoğraflar") to onMemories,
+                Triple(LineIcons.Sound, "Uyku sesleri", "Beyaz gürültü") to onSounds,
+                Triple(LineIcons.Mic, "Sesle kayıt", "Elleriniz doluyken") to onVoice,
             )
+            Column(Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                tiles.chunked(2).forEach { row ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        row.forEach { (t, action) ->
+                            Column(
+                                Modifier.weight(1f).height(92.dp).clip(RoundedCornerShape(14.dp)).background(c.surface)
+                                    .border(1.dp, c.border, RoundedCornerShape(14.dp)).clickable(onClick = action).padding(14.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                Icon(t.first, null, tint = c.textStrong, modifier = Modifier.size(22.dp))
+                                Text(t.second, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong)
+                                Text(t.third, fontSize = 12.sp, color = c.textMuted, maxLines = 1)
+                            }
+                        }
+                    }
+                }
+            }
         }
         item {
-            MoreSection("AİLE", colors, listOf(
-                MoreItem(LineIcons.Baby, "Bebek profilleri", "", onBabyProfiles),
-                MoreItem(LineIcons.Family, "Aile ve bakıcılar", "", onFamilySync),
-                MoreItem(LineIcons.Moon, "Nöbet planı", "", onShift),
-            ))
+            MoreHeader("Aile")
+            MoreCard {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    if (members.isNotEmpty()) Row {
+                        members.take(4).forEachIndexed { i, n ->
+                            MemberAvatar(n, 40, photo = Members.of(n)?.photo?.takeIf { it.isNotBlank() },
+                                modifier = Modifier.offset(x = (-10 * i).dp))
+                        }
+                    }
+                    Text(if (members.isEmpty()) "Kayıtları eşinizle ve bakıcınızla paylaşın" else members.joinToString(", "),
+                        fontSize = 14.sp, color = c.textMuted, modifier = Modifier.weight(1f), maxLines = 2)
+                    Box(
+                        Modifier.height(36.dp).clip(RoundedCornerShape(18.dp)).border(1.dp, c.action, RoundedCornerShape(18.dp))
+                            .clickable(onClick = onFamilySync).padding(horizontal = 12.dp),
+                        contentAlignment = Alignment.Center,
+                    ) { Text("Davet et", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = c.action) }
+                }
+                MoreDivider()
+                MoreLinkRow(LineIcons.Family, "Aile ve bakıcılar", if (members.isEmpty()) "" else "${members.size} kişi", onFamilySync)
+                MoreDivider()
+                MoreLinkRow(LineIcons.Moon, "Nöbet planı", "", onShift)
+            }
         }
-        item {
-            MoreSection("ARAÇLAR", colors, listOf(
-                MoreItem(BtIcons.Kesfet, "Keşfet", "", onExplore),
-                MoreItem(LineIcons.Image, "Anılar", "", onMemories),
-                MoreItem(LineIcons.Sound, "Uyku sesleri", "", onSounds),
-                MoreItem(LineIcons.Assistant, "Nini", "Sorularınızı kayıtlara bakarak yanıtlar", onAssistant),
-                MoreItem(LineIcons.Mic, "Sesle kayıt", "", onVoice),
-            ))
+    }
+}
+
+@Composable
+private fun kotlinx.coroutines.flow.Flow<List<com.berkeozkul.babylog.db.Milestone>>.androidx_collect(): Int? {
+    val v by collectAsState(initial = null)
+    return v?.size
+}
+
+private val GearIcon: ImageVector get() = BebekIcons.line(
+    "M12 15a3 3 0 100-6 3 3 0 000 6zM19.4 15a1.7 1.7 0 00.3 1.8l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.7 1.7 0 00-1.8-.3 1.7 1.7 0 00-1 1.5V21a2 2 0 11-4 0v-.1a1.7 1.7 0 00-1.1-1.5 1.7 1.7 0 00-1.8.3l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.7 1.7 0 00.3-1.8 1.7 1.7 0 00-1.5-1H3a2 2 0 110-4h.1a1.7 1.7 0 001.5-1.1 1.7 1.7 0 00-.3-1.8l-.1-.1a2 2 0 112.8-2.8l.1.1a1.7 1.7 0 001.8.3H9a1.7 1.7 0 001-1.5V3a2 2 0 114 0v.1a1.7 1.7 0 001 1.5 1.7 1.7 0 001.8-.3l.1-.1a2 2 0 112.8 2.8l-.1.1a1.7 1.7 0 00-.3 1.8V9a1.7 1.7 0 001.5 1H21a2 2 0 110 4h-.1a1.7 1.7 0 00-1.5 1z"
+)
+
+@Composable
+private fun MoreHeader(t: String) = Text(t, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = LocalBebekColors.current.textStrong,
+    modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 22.dp, bottom = 8.dp))
+
+@Composable
+private fun MoreCard(content: @Composable () -> Unit) {
+    val c = LocalBebekColors.current
+    Column(Modifier.padding(horizontal = 20.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(c.surface)
+        .border(1.dp, c.border, RoundedCornerShape(14.dp))) { content() }
+}
+
+@Composable
+private fun MoreDivider() = Box(Modifier.fillMaxWidth().height(1.dp).background(LocalBebekColors.current.border))
+
+@Composable
+private fun MoreLinkRow(icon: ImageVector, label: String, value: String, onClick: () -> Unit) {
+    val c = LocalBebekColors.current
+    Row(
+        Modifier.fillMaxWidth().height(52.dp).clickable(onClick = onClick).padding(horizontal = 16.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Icon(icon, null, tint = c.textStrong, modifier = Modifier.size(20.dp))
+        Text(label, fontSize = 15.sp, color = c.textStrong, modifier = Modifier.weight(1f), maxLines = 1)
+        if (value.isNotEmpty()) Text(value, fontSize = 13.sp, color = c.textMuted, maxLines = 1)
+        Icon(LineIcons.ChevronRight, null, tint = c.textMuted, modifier = Modifier.size(16.dp))
+    }
+}
+
+@Composable
+private fun MoreSettingsPage(
+    repo: com.berkeozkul.babylog.data.Repository?, baby: com.berkeozkul.babylog.db.Baby?, modifier: Modifier, onBack: () -> Unit,
+    onBabyProfiles: () -> Unit, onFamily: () -> Unit, onAppearance: () -> Unit, onNotifications: () -> Unit, onVoice: () -> Unit,
+    onBackup: () -> Unit, onPrivacy: () -> Unit, onHelp: () -> Unit,
+) {
+    val voice = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<Int?>(null) }
+    androidx.compose.runtime.LaunchedEffect(repo) {
+        if (repo != null) { voice.value = repo.getSetting("voice_added")?.split(",")?.count { id -> VOICE_COMMANDS.any { it.first == id } } ?: 0; Members.load(repo) }
+    }
+    val members = Members.all.values.count { it.name.isNotBlank() }
+    DetailPage("Ayarlar", onBack, modifier) {
+        MoreHeader("Hesap")
+        MoreCard {
+            MoreLinkRow(LineIcons.Baby, "Bebek profilleri", baby?.name.orEmpty(), onBabyProfiles)
+            MoreDivider()
+            MoreLinkRow(LineIcons.Family, "Aile ve bakıcılar", if (members == 0) "" else "$members kişi", onFamily)
         }
-        item {
-            MoreAppearanceSection(colors, listOf(
-                MoreItem(LineIcons.Bell, "Bildirimler", "", onNotifications),
-                MoreItem(LineIcons.Grid, "Görünüm", "Renk, hızlı kayıt, widget", onHomeSettings),
-            ))
+        MoreHeader("Uygulama")
+        MoreCard {
+            MoreLinkRow(LineIcons.Grid, "Görünüm", "", onAppearance)
+            MoreDivider()
+            MoreLinkRow(LineIcons.Bell, "Bildirimler", "", onNotifications)
+            MoreDivider()
+            MoreLinkRow(LineIcons.Mic, "Sesli kısayollar", voice.value?.let { "$it / ${VOICE_COMMANDS.size}" }.orEmpty(), onVoice)
         }
-        item {
-            MoreSection("VERİ VE GİZLİLİK", colors, listOf(
-                MoreItem(LineIcons.Cloud, "Yedekleme ve geri yükleme", "", onDataAndBackup),
-                MoreItem(LineIcons.Lock, "Gizlilik ve kilit", "Bu cihazda", onPrivacy),
-                MoreItem(LineIcons.Report, "Verileri dışa aktar", "", onDataAndBackup),
-            ))
+        MoreHeader("Veri ve destek")
+        MoreCard {
+            MoreLinkRow(LineIcons.Cloud, "Yedekleme", "", onBackup)
+            MoreDivider()
+            MoreLinkRow(LineIcons.Lock, "Gizlilik", "", onPrivacy)
+            MoreDivider()
+            MoreLinkRow(LineIcons.Help, "Yardım", "", onHelp)
         }
-        item { MoreSection("YARDIM", colors, listOf(MoreItem(LineIcons.Help, "Yardım ve geri bildirim", "", onHelp))) }
-        item { Text("BabyLog", fontSize = 13.sp, color = colors.muted, modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp)) }
+        Text("BabyLog $APP_VERSION", fontSize = 13.sp, color = LocalBebekColors.current.textMuted,
+            modifier = Modifier.fillMaxWidth().padding(vertical = 20.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
     }
 }
 
