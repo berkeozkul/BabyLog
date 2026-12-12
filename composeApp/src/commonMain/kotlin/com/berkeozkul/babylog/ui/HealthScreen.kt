@@ -98,7 +98,7 @@ fun HealthScreen(repo: Repository, baby: Baby, backupIo: BackupIo, modifier: Mod
     var tab by remember { mutableStateOf(HealthTab.GENERAL) }
     val back = { tab = HealthTab.GENERAL }
     when (tab) {
-        HealthTab.VACCINES -> { VaccineCalendarPage(repo, baby, back, modifier); return }
+        HealthTab.VACCINES -> { VaccineCalendarPage(repo, baby, back, modifier, notifier); return }
         HealthTab.ILLNESS -> { HealthRecordsPage(repo, back, modifier); return }
         HealthTab.DOCTOR -> { DoctorPage(repo, baby, backupIo, back, modifier, notifier, photoPicker = photoPicker, onReport = { tab = HealthTab.REPORT }, onVaccines = { tab = HealthTab.VACCINES }); return }
         HealthTab.TEETH -> { TeethPage(repo, baby, back, modifier); return }

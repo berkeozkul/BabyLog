@@ -238,6 +238,10 @@ class Repository(private val driverFactory: DriverFactory) {
     fun vaccinesDone(): Flow<List<VaccineDone>> =
         activeBabyId.flatMapLatest { q.allVaccinesDone(it).asFlow().mapToList(Dispatchers.Default) }
 
+    suspend fun setVaccineDate(key: String, date: String) = withContext(Dispatchers.Default) {
+        q.markVaccine(key, date, activeBabyId.value)
+    }
+
     suspend fun setVaccineDone(key: String, done: Boolean) = withContext(Dispatchers.Default) {
         if (done) q.markVaccine(key, today().toString(), activeBabyId.value)
         else q.unmarkVaccine(key, activeBabyId.value)
