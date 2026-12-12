@@ -93,26 +93,40 @@ fun NotificationSettingsScreen(repo: Repository, notifier: Notifier, modifier: M
     }
     fun save(key: String, value: String) { notifier.requestPermission(); scope.launch { repo.setSetting(key, value) } }
 
+    val c = LocalBebekColors.current
     DetailPage("Bildirimler", onBack, modifier) {
-        SectionCaps("Hatırlatıcılar", top = 20)
-        SwitchRow("İlaç dozu", "Kayıtta belirttiğiniz aralıkta", med) { med = it; save("notification_med", "$it") }
-        SwitchRow("Aşı ve randevu", "${if (prefs.vaccineLeadDays == 0) "Aynı gün" else "${prefs.vaccineLeadDays} gün önce"}, 09:00", prefs.vaccineEnabled) {
-            prefs = prefs.copy(vaccineEnabled = it); save(NotificationSettingKeys.VACCINE, "$it")
+        SetHeader("Hatırlatıcılar")
+        SetCard {
+            SetRow(LineIcons.Pill, "İlaç dozu", "Kayıttaki saatlerde", sw = med) { med = it; save("notification_med", "$it") }
+            SetDivider()
+            SetRow(LineIcons.Calendar, "Aşı ve randevu", "${if (prefs.vaccineLeadDays == 0) "Aynı gün" else "${prefs.vaccineLeadDays} gün önce"}, 09:00", sw = prefs.vaccineEnabled) {
+                prefs = prefs.copy(vaccineEnabled = it); save(NotificationSettingKeys.VACCINE, "$it")
+            }
+            SetDivider()
+            SetRow(LineIcons.Formula, "Beslenme", "Son beslenmeden 3 sa sonra", sw = feed) { feed = it; save("notification_feed", "$it") }
+            SetDivider()
+            SetRow(LineIcons.Moon, "Uyku penceresi", "Uyanıklık süresine göre", value = if (prefs.sleepEnabled) "Açık" else "Kapalı", onClick = onWakeWindow)
+            SetDivider()
+            SetRow(LineIcons.Fridge, "Süt stoğu", "Son kullanma günü", sw = milk) { milk = it; save("notification_milk", "$it") }
         }
-        ListRow("Uyku penceresi", if (prefs.sleepEnabled) "Açık · hesaplama ve bildirim" else "Kapalı", onClick = onWakeWindow)
-        SwitchRow("Beslenme aralığı", "Son beslenmeden 3 sa sonra", feed) { feed = it; save("notification_feed", "$it") }
-        SwitchRow("Süt stoğu", "Son kullanma günü", milk) { milk = it; save("notification_milk", "$it") }
-        SectionCaps("Aile")
-        SwitchRow("Başkası kayıt eklediğinde", "Aile üyeleri kayıt ekleyince", family) { family = it; save("family_notifications", "$it") }
-        SectionCaps("Sessiz saatler")
-        ListRow(
-            "${prefs.quietStartHour.toString().padStart(2, '0')}:00 – ${prefs.quietEndHour.toString().padStart(2, '0')}:00",
-            "İlaç hatırlatıcıları yine de gelir",
-            chevron = false,
-            end = {
-                Text("Değiştir", fontSize = 14.sp, color = LocalBebekColors.current.action, modifier = Modifier.clickable { editingQuiet = true })
-            },
-        )
+        SetHeader("Aile")
+        SetCard {
+            SetRow(LineIcons.Family, "Başkası kayıt eklediğinde", null, sw = family) { family = it; save("family_notifications", "$it") }
+        }
+        SetHeader("Sessiz saatler")
+        SetCard {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                SetIcon(LineIcons.Clock)
+                Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                    Text("${prefs.quietStartHour.toString().padStart(2, '0')}:00 – ${prefs.quietEndHour.toString().padStart(2, '0')}:00",
+                        fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong)
+                    Text("İlaç hatırlatıcıları yine gelir", fontSize = 13.sp, color = c.textMuted)
+                }
+                Text("Değiştir", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = c.action,
+                    modifier = Modifier.clip(RoundedCornerShape(18.dp)).background(c.actionContainer).clickable { editingQuiet = true }.padding(horizontal = 14.dp, vertical = 8.dp))
+            }
+        }
+        Spacer(Modifier.height(24.dp))
     }
 
     if (editingQuiet) {
@@ -308,31 +322,38 @@ fun DataAndBackupScreen(repo: Repository, backupIo: BackupIo, modifier: Modifier
         repo.setSetting("last_backup_at", at); lastBackup = at
     }
 
-    DetailPage("Yedekleme ve geri yükleme", onBack, modifier) {
+    DetailPage("Yedekleme", onBack, modifier) {
+        val last = lastBackup?.let { runCatching { kotlinx.datetime.LocalDateTime.parse(it) }.getOrNull() }
         Column(
-            Modifier.padding(20.dp).fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(c.surface)
-                .border(1.dp, c.border, RoundedCornerShape(10.dp)).padding(16.dp),
+            Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(c.surface)
+                .border(1.dp, c.border, RoundedCornerShape(16.dp)).padding(18.dp),
         ) {
-            val last = lastBackup?.let { runCatching { kotlinx.datetime.LocalDateTime.parse(it) }.getOrNull() }
             Row(verticalAlignment = Alignment.CenterVertically) {
-                BebekIcon(if (last == null) BebekIcons.Warning else BebekIcons.Check, null, size = 16.dp, tint = if (last == null) c.warning else c.success)
-                Spacer(Modifier.width(8.dp))
-                Text(if (last == null) "HENÜZ YEDEK YOK" else "SON YEDEK", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = if (last == null) c.warning else c.success)
+                Box(Modifier.size(44.dp).clip(CircleShape).background(if (last == null) c.warningContainer else c.actionContainer), contentAlignment = Alignment.Center) {
+                    Icon(if (last == null) LineIcons.Warning else LineIcons.Cloud, null, tint = if (last == null) c.warning else c.action, modifier = Modifier.size(22.dp))
+                }
+                Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                    Text(if (last == null) "Henüz yedek yok" else "Verileriniz güvende", fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong)
+                    Text(last?.let { "Son yedek: ${trShortDate(it.date)} ${sheetTime(it)}" } ?: "Telefon değişirse kayıtlarınız kaybolmasın",
+                        fontSize = 13.sp, color = c.textMuted)
+                }
             }
-            Text(
-                last?.let { "${trShortDate(it.date)} ${sheetTime(it)}" } ?: "Telefon değişir veya bozulursa kayıtlarınız kaybolmasın.",
-                fontSize = 15.sp, color = c.textStrong, modifier = Modifier.padding(top = 6.dp),
-            )
             PrimaryAction("Şimdi yedekle") { backup() }
         }
-        SectionCaps("Ayarlar", top = 4)
-        SwitchRow("Otomatik yedekle", "Her gece, şarjdayken ve Wi-Fi'dayken", autoBackup) { autoBackup = it; scope.launch { repo.setSetting("backup_auto", "$it") } }
-        SwitchRow("Fotoğrafları dahil et", "Anı fotoğrafları yedeğe eklenir", photos) { photos = it; scope.launch { repo.setSetting("backup_photos", "$it") } }
-        SectionCaps("Geri yükle")
-        ListRow("Yedekten geri yükle", "Mevcut kayıtlarla birleştirilir, silinmez", onClick = {
-            backupIo.pickBackup { content -> if (content != null) confirmImport = content else message = "İçe alma iptal edildi." }
-        })
-        ListRow("Dosyaya aktar (.json)", onClick = { backup() })
+        SetHeader("Otomatik")
+        SetCard {
+            SetRow(LineIcons.Moon, "Her gece yedekle", "Şarjdayken ve Wi-Fi’dayken", sw = autoBackup) { autoBackup = it; scope.launch { repo.setSetting("backup_auto", "$it") } }
+            SetDivider()
+            SetRow(LineIcons.Image, "Fotoğrafları dahil et", null, sw = photos) { photos = it; scope.launch { repo.setSetting("backup_photos", "$it") } }
+        }
+        SetHeader("Geri yükle")
+        SetCard {
+            SetRow(LineIcons.Sync, "Yedekten geri yükle", "Mevcut kayıtlar silinmez", onClick = {
+                backupIo.pickBackup { content -> if (content != null) confirmImport = content else message = "İçe alma iptal edildi." }
+            })
+            SetDivider()
+            SetRow(LineIcons.Upload, "Dosyaya aktar", null, value = ".json", onClick = { backup() })
+        }
         message?.let { Text(it, fontSize = 14.sp, color = c.action, modifier = Modifier.padding(20.dp)) }
         FootNote("Yedek dosyası parola ile şifrelenmez; paylaşırken güvenli bir konum seçin.")
     }
@@ -392,21 +413,45 @@ fun PrivacyInfoScreen(repo: Repository, modifier: Modifier = Modifier, onBack: (
             } else lockMsg = "Doğrulama tamamlanmadı; ayar değişmedi."
         }
     }
-    DetailPage("Gizlilik ve kilit", onBack, modifier) {
-        SectionCaps("Kilit", top = 20)
-        SwitchRow("Anne bölümünü kilitle", "Açarken yüz / parmak izi ya da cihaz şifresi istenir", momLock) { v -> toggleLock("privacy_mom_lock", v) { momLock = it } }
-        SwitchRow("Uygulamayı kilitle", "Açılışta ve 1 dakikadan uzun arka planda kalınca", appLock) { v -> toggleLock("privacy_app_lock", v) { appLock = it } }
+    DetailPage("Gizlilik", onBack, modifier) {
+        SetHeader("Kilit")
+        SetCard {
+            SetRow(LineIcons.Lock, "Uygulamayı kilitle", "Face ID / parmak izi", sw = appLock) { v -> toggleLock("privacy_app_lock", v) { appLock = it } }
+            SetDivider()
+            SetRow(LineIcons.Heart, "Yalnızca Anne bölümünü kilitle", null, sw = momLock) { v -> toggleLock("privacy_mom_lock", v) { momLock = it } }
+        }
         lockMsg?.let { Text(it, fontSize = 13.sp, lineHeight = 18.sp, color = c.error, modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp)) }
-        SectionCaps("Paylaşım")
-        SwitchRow("Asistan kayıtlarımı kullansın", "Kapalıyken asistana yalnız sorunuz gider", assistantAccess) { assistantAccess = it; save("privacy_assistant_access", it) }
-        SectionCaps("Verilerim")
-        ListRow("Tüm verileri dışa aktar", onClick = onExport)
-        ListRow("Anne duygu durumu ve EPDS", "Aile eşitlemesine hiçbir zaman dahil edilmez", chevron = false)
-        Text(
-            "Hesabı ve tüm verileri sil", fontSize = 16.sp, color = c.error, fontWeight = FontWeight.Medium,
-            modifier = Modifier.padding(start = 20.dp, top = 24.dp).clickable { confirmDelete = true },
-        )
-        FootNote("Bebek ve anne kayıtları bu cihazdaki uygulama veritabanında tutulur.", top = 8)
+        SetHeader("Nini")
+        SetCard {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                NiniOwl(32.dp, animate = false)
+                Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                    Text("Nini kayıtlarımı kullansın", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong)
+                    Text("Kapalıyken yalnızca sorunuz gider", fontSize = 13.sp, color = c.textMuted)
+                }
+                DesignSwitch(assistantAccess) { assistantAccess = it; save("privacy_assistant_access", it) }
+            }
+        }
+        Row(
+            Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(c.surfaceSubtle).padding(14.dp),
+            verticalAlignment = Alignment.Top,
+        ) {
+            Icon(LineIcons.Info, null, tint = c.textMuted, modifier = Modifier.size(18.dp))
+            Text("Anne bölümündeki ruh hali ve EPDS kayıtları aileyle hiçbir zaman paylaşılmaz.", fontSize = 13.sp, lineHeight = 18.sp,
+                color = c.textMuted, modifier = Modifier.padding(start = 10.dp))
+        }
+        SetHeader("Verilerim")
+        SetCard {
+            SetRow(LineIcons.Upload, "Tüm verileri dışa aktar", "PDF ya da dosya", onClick = onExport)
+            SetDivider()
+            Row(Modifier.fillMaxWidth().clickable { confirmDelete = true }.padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(34.dp).clip(RoundedCornerShape(10.dp)).background(c.error.copy(alpha = 0.1f)), contentAlignment = Alignment.Center) {
+                    Icon(LineIcons.Trash, null, tint = c.error, modifier = Modifier.size(18.dp))
+                }
+                Text("Hesabı ve tüm verileri sil", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = c.error, modifier = Modifier.padding(start = 12.dp))
+            }
+        }
+        Spacer(Modifier.height(24.dp))
     }
     if (confirmDelete) {
         AlertDialog(
@@ -555,5 +600,52 @@ private fun HelpRow(icon: androidx.compose.ui.graphics.vector.ImageVector, title
             Text(sub, fontSize = 13.sp, color = c.textMuted)
         }
         Icon(LineIcons.ChevronRight, null, tint = c.textMuted, modifier = Modifier.size(18.dp))
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Ayar sayfaları ortak parçaları
+// ---------------------------------------------------------------------------
+
+@Composable
+private fun SetHeader(t: String) = Text(t, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = LocalBebekColors.current.textMuted,
+    modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 22.dp, bottom = 8.dp))
+
+@Composable
+private fun SetCard(content: @Composable () -> Unit) {
+    val c = LocalBebekColors.current
+    Column(Modifier.padding(horizontal = 20.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(c.surface)
+        .border(1.dp, c.border, RoundedCornerShape(14.dp))) { content() }
+}
+
+@Composable
+private fun SetDivider() = Box(Modifier.padding(start = 62.dp).fillMaxWidth().height(1.dp).background(LocalBebekColors.current.border))
+
+@Composable
+private fun SetIcon(icon: androidx.compose.ui.graphics.vector.ImageVector) {
+    val c = LocalBebekColors.current
+    Box(Modifier.size(34.dp).clip(RoundedCornerShape(10.dp)).background(c.actionContainer), contentAlignment = Alignment.Center) {
+        Icon(icon, null, tint = c.action, modifier = Modifier.size(18.dp))
+    }
+}
+
+@Composable
+private fun SetRow(
+    icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, sub: String?,
+    value: String? = null, sw: Boolean? = null, onClick: (() -> Unit)? = null, onSwitch: (Boolean) -> Unit = {},
+) {
+    val c = LocalBebekColors.current
+    Row(
+        Modifier.fillMaxWidth().then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .padding(horizontal = 16.dp, vertical = if (sw != null) 8.dp else 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        SetIcon(icon)
+        Column(Modifier.weight(1f).padding(start = 12.dp)) {
+            Text(title, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong)
+            if (sub != null) Text(sub, fontSize = 13.sp, color = c.textMuted)
+        }
+        if (value != null) Text(value, fontSize = 14.sp, color = c.textMuted, modifier = Modifier.padding(end = 4.dp))
+        if (sw != null) DesignSwitch(sw, onSwitch) else if (onClick != null) Icon(LineIcons.ChevronRight, null, tint = c.textMuted, modifier = Modifier.size(18.dp))
     }
 }
