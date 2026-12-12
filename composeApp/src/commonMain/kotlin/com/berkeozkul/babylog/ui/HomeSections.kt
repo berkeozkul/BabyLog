@@ -87,26 +87,26 @@ internal fun WeekPager(birth: LocalDate, today: LocalDate, phase: GrowthPhase?, 
     val state = rememberPagerState { pages }
     HomeSectionHeader("Bu hafta", "$week. hafta")
     HorizontalPager(
-        state, contentPadding = PaddingValues(horizontal = 20.dp), pageSpacing = 10.dp,
-        pageSize = if (pages > 1) PageSize.Fixed(280.dp) else PageSize.Fill,
+        state, contentPadding = PaddingValues(start = 20.dp, end = if (pages > 1) 44.dp else 20.dp), pageSpacing = 10.dp,
+        pageSize = PageSize.Fill, verticalAlignment = Alignment.Top,
     ) { i ->
         if (i == 0) {
-            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(cs.primaryContainer).clickable(onClick = onDev).padding(14.dp)) {
+            Column(Modifier.fillMaxWidth().height(168.dp).clip(RoundedCornerShape(14.dp)).background(cs.primaryContainer).clickable(onClick = onDev).padding(14.dp)) {
                 Text("GELİŞİM", fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.5.sp, color = cs.onPrimaryContainer)
                 Text(stage.headline, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = cs.onPrimaryContainer, modifier = Modifier.padding(top = 4.dp))
-                stage.notes.firstOrNull()?.let { Text(it.text, fontSize = 14.sp, lineHeight = 20.sp, color = cs.onPrimaryContainer, maxLines = 3, modifier = Modifier.padding(top = 4.dp)) }
+                stage.notes.firstOrNull()?.let { Text(it.text, fontSize = 14.sp, lineHeight = 20.sp, color = cs.onPrimaryContainer, maxLines = 3, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp)) }
                 if (stage.games.isNotEmpty()) Text("${stage.games.size} oyun önerisi ›", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = cs.onPrimaryContainer, modifier = Modifier.padding(top = 8.dp))
             }
         } else if (phase != null) {
             val nowIn = ageInDays(birth, today) >= phase.startDay
-            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(c.surface).border(1.dp, c.border, RoundedCornerShape(14.dp)).clickable(onClick = onPhase).padding(14.dp)) {
+            Column(Modifier.fillMaxWidth().height(168.dp).clip(RoundedCornerShape(14.dp)).background(c.surface).border(1.dp, c.border, RoundedCornerShape(14.dp)).clickable(onClick = onPhase).padding(14.dp)) {
                 Text("${if (nowIn) "ŞU AN" else "YAKLAŞAN"} · ${phaseDates(birth, phase)}", fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.5.sp, color = c.textMuted)
                 Text(phase.title, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong, modifier = Modifier.padding(top = 4.dp))
-                Text(phase.body, fontSize = 14.sp, lineHeight = 20.sp, color = c.textMuted, modifier = Modifier.padding(top = 4.dp))
+                Text(phase.body, fontSize = 14.sp, lineHeight = 20.sp, color = c.textMuted, maxLines = 4, modifier = Modifier.padding(top = 4.dp))
             }
         }
     }
-    if (pages > 1) Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally)) {
+    if (pages > 1) Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally)) {
         repeat(pages) { i ->
             val sel = state.currentPage == i
             Box(Modifier.width(if (sel) 16.dp else 6.dp).height(6.dp).clip(RoundedCornerShape(3.dp)).background(if (sel) cs.primary else c.border))

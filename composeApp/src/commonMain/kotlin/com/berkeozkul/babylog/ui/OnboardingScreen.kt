@@ -250,9 +250,11 @@ fun OnboardingScreen(
                         if (AccentStore.current !in accentsFor(g)) AccentStore.preview(AppAccent.Green)
                     }
                     Text("Büyüme eğrileri buna göre seçilir.", fontSize = 13.sp, color = OnboardingMuted, modifier = Modifier.padding(top = 6.dp))
-                    ObLabel("Uygulama rengi")
-                    AccentPicker(accentsFor(gender), AccentStore.current, Modifier.padding(top = 4.dp)) { AccentStore.preview(it) }
-                    Text("Düğmeler, kartlar ve logo bu renkte olur.", fontSize = 13.sp, color = OnboardingMuted, modifier = Modifier.padding(top = 6.dp))
+                    if (accentsFor(gender).size >= 2) {
+                        ObLabel("Uygulama rengi")
+                        AccentPicker(accentsFor(gender), AccentStore.current, Modifier.padding(top = 4.dp), showTitle = false) { AccentStore.preview(it) }
+                        Text("Düğmeler, kartlar ve logo bu renkte olur.", fontSize = 13.sp, color = OnboardingMuted, modifier = Modifier.padding(top = 6.dp))
+                    }
                 }
                 5 -> ObStep(5, reduce, "Doğum ölçüleri", "Büyüme grafiğinin ilk noktası olur. Bilmiyorsanız atlayın.", onBack = { go(4) },
                     primary = "Devam", onPrimary = { go(6) }, secondary = "Atla", onSecondary = { weight = ""; height = ""; head = ""; go(6) }) {

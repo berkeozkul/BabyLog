@@ -95,12 +95,14 @@ val LocalAppAccent = staticCompositionLocalOf { AppAccent.Green }
 
 /** "Uygulama rengi" satırı: 40dp daireler, altında ad; seçili dairede çerçeve + onay ikonu. */
 @Composable
-fun AccentPicker(options: List<AppAccent>, selected: AppAccent, modifier: Modifier = Modifier, onSelect: (AppAccent) -> Unit) {
+fun AccentPicker(options: List<AppAccent>, selected: AppAccent, modifier: Modifier = Modifier, showTitle: Boolean = true, onSelect: (AppAccent) -> Unit) {
     if (options.size < 2) return
     val c = LocalBebekColors.current
     Column(modifier.fillMaxWidth()) {
-        Text("Uygulama rengi", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong)
-        Spacer(Modifier.height(8.dp))
+        if (showTitle) {
+            Text("Uygulama rengi", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong)
+            Spacer(Modifier.height(8.dp))
+        }
         Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             options.forEach { a ->
                 val isSel = a == selected
