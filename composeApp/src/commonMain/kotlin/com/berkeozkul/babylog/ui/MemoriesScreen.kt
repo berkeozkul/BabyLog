@@ -165,7 +165,7 @@ fun MemoriesScreen(
                             .border(if (sel) 2.dp else 1.dp, if (sel) c.action else c.border, RoundedCornerShape(10.dp)).clickable { filter = f },
                         horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        if (sel) Icon(LineIcons.Check, null, Modifier.padding(end = 4.dp).size(14.dp), tint = c.textStrong)
+                        if (sel) Icon(LineIcons.Check, null, com.berkeozkul.babylog.ui.motion.popOn(true).padding(end = 4.dp).size(14.dp), tint = c.textStrong)
                         Text(f, fontSize = 15.sp, fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Normal, color = c.textStrong, maxLines = 1)
                     }
                 }

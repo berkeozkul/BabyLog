@@ -8,6 +8,12 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.graphicsLayer
 import kotlinx.coroutines.flow.first
+import com.berkeozkul.babylog.ui.motion.LocalReduceMotion
+import com.berkeozkul.babylog.ui.motion.Motion
+import com.berkeozkul.babylog.ui.motion.maxShiftPx
+import com.berkeozkul.babylog.ui.motion.popOnSelect
+import com.berkeozkul.babylog.ui.motion.shake
+
 
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -71,6 +77,17 @@ import kotlinx.coroutines.launch
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.daysUntil
 
+/** İlk açılışa özel süreler (genel değerler Motion'da). */
+private object ObMotion {
+    const val ROCK = 1200
+    const val STAGGER = 150L
+    const val PROGRESS = 400
+    const val DROP = 350
+    const val RING = 1200
+    val Rise = 12.dp
+    val Drop = 24.dp
+}
+
 private val OnboardingBg: Color
     @Composable @androidx.compose.runtime.ReadOnlyComposable get() = MaterialTheme.colorScheme.background
 private val OnboardingSurface: Color
@@ -98,8 +115,9 @@ fun OnboardingScreen(
     onComplete: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
-    val reduce = rememberReduceMotion()
-    val density = androidx.compose.ui.platform.LocalDensity.current
+    val reduce = LocalReduceMotion.current
+    val shift = maxShiftPx()
+    var nameShake by remember { mutableIntStateOf(0) }
     var page by remember { mutableIntStateOf(0) }
     var role by remember { mutableStateOf(ObRole.MOM) }
     var myName by remember { mutableStateOf("") }
@@ -153,7 +171,7 @@ fun OnboardingScreen(
     Box(Modifier.fillMaxSize().background(OnboardingBg).windowInsetsPadding(androidx.compose.foundation.layout.WindowInsets.Companion.safeDrawing).dismissKeyboardOnTap()) {
         androidx.compose.animation.AnimatedContent(
             targetState = page,
-            transitionSpec = { Motion.page(this, targetState > initialState, density, reduce) },
+            transitionSpec = { Motion.detail(this, targetState > initialState, shift, reduce) },
             label = "onboarding",
         ) { p ->
             when (p) {
@@ -195,6 +213,7 @@ fun OnboardingScreen(
                         !born && date < Repository.today() -> "Tahmini doğum tarihi geçmişte olamaz."
                         else -> null
                     }
+                    if (nameError) nameShake++
                     if (!nameError && dateError == null) go(4)
                 }) {
                     Column(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -213,7 +232,7 @@ fun OnboardingScreen(
                     }
                     ObSegment(listOf(true to "Doğdu", false to "Henüz doğmadı"), born, Modifier.padding(top = 16.dp)) { born = it; dateError = null }
                     ObLabel("Adı")
-                    OnboardingField(name, { name = it; nameError = false }, "Bebeğin adı", error = nameError)
+                    Box(Modifier.shake(nameShake)) { OnboardingField(name, { name = it; nameError = false }, "Bebeğin adı", error = nameError) }
                     if (nameError) ObError("Bebeğin adını yazın")
                     ObLabel(if (born) "Doğum tarihi" else "Tahmini doğum tarihi")
                     BirthDateField(birthDate, future = !born, error = dateError != null) { birthDate = it; dateError = null }
@@ -265,11 +284,11 @@ private fun ObWelcome(reduce: Boolean, onNext: () -> Unit, onCode: () -> Unit) {
     val rock = remember { androidx.compose.animation.core.Animatable(0f) }
     androidx.compose.runtime.LaunchedEffect(reduce) {
         if (!reduce) rock.animateTo(0f, androidx.compose.animation.core.keyframes {
-            durationMillis = Motion.LONG
+            durationMillis = ObMotion.ROCK
             0f at 0 using Motion.Emphasized
             5f at 300 using Motion.Emphasized
             -5f at 700 using Motion.Emphasized
-            0f at Motion.LONG
+            0f at ObMotion.ROCK
         })
     }
     val primary = OnboardingTeal
@@ -305,11 +324,11 @@ private fun ObNotify(reduce: Boolean, babyName: String, onAllow: () -> Unit, onL
             }
             val state = remember { androidx.compose.animation.core.MutableTransitionState(reduce) }
             androidx.compose.runtime.LaunchedEffect(Unit) { state.targetState = true }
-            val drop = with(androidx.compose.ui.platform.LocalDensity.current) { Motion.Drop.roundToPx() }
+            val drop = with(androidx.compose.ui.platform.LocalDensity.current) { ObMotion.Drop.roundToPx() }
             androidx.compose.animation.AnimatedVisibility(
                 state,
-                enter = androidx.compose.animation.slideInVertically(androidx.compose.animation.core.tween(Motion.DROP, easing = Motion.Emphasized)) { -drop } +
-                    androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(Motion.DROP)),
+                enter = androidx.compose.animation.slideInVertically(androidx.compose.animation.core.tween(ObMotion.DROP, easing = Motion.Emphasized)) { -drop } +
+                    androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(ObMotion.DROP)),
             ) {
                 Row(
                     Modifier.padding(start = 24.dp, end = 24.dp, top = 30.dp).fillMaxWidth()
@@ -338,7 +357,7 @@ private fun Modifier.androidxShadow() = this.then(Modifier.shadow(12.dp, Rounded
 private fun ObReady(reduce: Boolean, myName: String, babyName: String, photo: String?, saving: Boolean, onFirst: () -> Unit, onInvite: () -> Unit) {
     val ring = remember { androidx.compose.animation.core.Animatable(0f) }
     androidx.compose.runtime.LaunchedEffect(reduce) {
-        if (!reduce) repeat(2) { ring.snapTo(0f); ring.animateTo(1f, androidx.compose.animation.core.tween(Motion.LONG, easing = androidx.compose.animation.core.LinearOutSlowInEasing)) }
+        if (!reduce) repeat(2) { ring.snapTo(0f); ring.animateTo(1f, androidx.compose.animation.core.tween(ObMotion.RING, easing = androidx.compose.animation.core.LinearOutSlowInEasing)) }
         ring.snapTo(0f)
     }
     val ringColor = OnboardingTeal
@@ -404,7 +423,7 @@ private fun ObStep(
 private fun ObProgress(step: Int, reduce: Boolean, modifier: Modifier) {
     var target by remember(step) { mutableStateOf(if (reduce) 1f else 0f) }
     androidx.compose.runtime.LaunchedEffect(step) { target = 1f }
-    val active by androidx.compose.animation.core.animateFloatAsState(target, if (reduce) androidx.compose.animation.core.snap() else androidx.compose.animation.core.tween(Motion.PROGRESS, easing = Motion.Emphasized), label = "progress")
+    val active by androidx.compose.animation.core.animateFloatAsState(target, if (reduce) androidx.compose.animation.core.snap() else androidx.compose.animation.core.tween(ObMotion.PROGRESS, easing = Motion.Emphasized), label = "progress")
     Row(modifier, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         (1..5).forEach { i ->
             val f = when { i < step -> 1f; i == step -> active; else -> 0f }
@@ -417,27 +436,23 @@ private fun ObProgress(step: Int, reduce: Boolean, modifier: Modifier) {
 
 /** Gecikmeli görünme: fadeIn + 12dp yukarı kayma. */
 @Composable
-private fun ObRise(index: Int, reduce: Boolean, delayMs: Long = index * Motion.STAGGER, content: @Composable () -> Unit) {
+private fun ObRise(index: Int, reduce: Boolean, delayMs: Long = index * ObMotion.STAGGER, content: @Composable () -> Unit) {
     val state = remember { androidx.compose.animation.core.MutableTransitionState(reduce) }
     androidx.compose.runtime.LaunchedEffect(Unit) { if (!reduce) { kotlinx.coroutines.delay(delayMs); state.targetState = true } }
-    val rise = with(androidx.compose.ui.platform.LocalDensity.current) { Motion.Rise.roundToPx() }
+    val rise = with(androidx.compose.ui.platform.LocalDensity.current) { ObMotion.Rise.roundToPx() }
     androidx.compose.animation.AnimatedVisibility(
         state,
-        enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(Motion.MEDIUM)) +
-            androidx.compose.animation.slideInVertically(androidx.compose.animation.core.tween(Motion.MEDIUM, easing = Motion.EmphasizedDecelerate)) { rise },
+        enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(Motion.SLOW)) +
+            androidx.compose.animation.slideInVertically(androidx.compose.animation.core.tween(Motion.SLOW, easing = Motion.Emphasized)) { rise },
     ) { content() }
 }
 
-/** Seçim onayı: 0.4 → 1.15 → 1 yaylı büyüme. */
+/** Seçim onayı: Motion.popOnSelect ile 0.4 → 1.15 → 1. */
 @Composable
-private fun ObPop(selected: Boolean, reduce: Boolean, checkbox: Boolean = false) {
-    val scale = remember { androidx.compose.animation.core.Animatable(1f) }
-    androidx.compose.runtime.LaunchedEffect(selected) {
-        if (selected && !reduce) { scale.snapTo(0.4f); scale.animateTo(1f, androidx.compose.animation.core.spring(dampingRatio = 0.5f, stiffness = 400f)) }
-    }
+private fun ObPop(selected: Boolean, checkbox: Boolean = false) {
     val shape = if (checkbox) RoundedCornerShape(6.dp) else CircleShape
     if (selected) Box(
-        Modifier.size(24.dp).graphicsLayer { scaleX = scale.value; scaleY = scale.value }.clip(shape).background(OnboardingTeal),
+        Modifier.size(24.dp).popOnSelect(true).clip(shape).background(OnboardingTeal),
         contentAlignment = Alignment.Center,
     ) { Icon(LineIcons.Check, null, tint = Color.White, modifier = Modifier.size(14.dp)) }
     else Box(Modifier.size(24.dp).clip(shape).border(2.dp, OnboardingOutline, shape))
@@ -445,7 +460,6 @@ private fun ObPop(selected: Boolean, reduce: Boolean, checkbox: Boolean = false)
 
 @Composable
 private fun ObChoice(title: String, sub: String?, selected: Boolean, icon: androidx.compose.ui.graphics.vector.ImageVector?, onClick: () -> Unit) {
-    val reduce = rememberReduceMotion()
     Row(
         Modifier.padding(top = 10.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(if (selected) OnboardingTealSoft else OnboardingSurface)
             .border(if (selected) 2.dp else 1.dp, if (selected) OnboardingTeal else OnboardingOutline, RoundedCornerShape(14.dp))
@@ -457,7 +471,7 @@ private fun ObChoice(title: String, sub: String?, selected: Boolean, icon: andro
             Text(title, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = OnboardingInk)
             sub?.let { Text(it, fontSize = 14.sp, color = OnboardingMuted) }
         }
-        ObPop(selected, reduce)
+        ObPop(selected)
     }
 }
 

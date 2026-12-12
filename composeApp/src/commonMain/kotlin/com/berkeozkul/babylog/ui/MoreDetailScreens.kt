@@ -186,7 +186,7 @@ fun HomeSettingsScreen(
                                 .border(if (sel) 2.5.dp else 1.dp, if (sel) a.primary else c.border, CircleShape),
                             contentAlignment = Alignment.Center,
                         ) {
-                            if (sel) Icon(LineIcons.Check, null, tint = a.primary, modifier = Modifier.size(20.dp))
+                            if (sel) Icon(LineIcons.Check, null, tint = a.primary, modifier = com.berkeozkul.babylog.ui.motion.popOn(true).size(20.dp))
                             else Box(Modifier.size(16.dp).clip(CircleShape).background(a.primary))
                         }
                         Text(a.label, fontSize = 13.sp, fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Medium, color = c.textStrong)

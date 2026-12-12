@@ -801,9 +801,9 @@ fun TodayDayScreen(
             }
         }
         voiceToast?.let { t ->
+            Column(Modifier.align(Alignment.BottomCenter).padding(horizontal = 20.dp, vertical = 96.dp).fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(DayInk)) {
             Row(
-                Modifier.align(Alignment.BottomCenter).padding(horizontal = 20.dp, vertical = 96.dp)
-                    .fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(DayInk).padding(start = 14.dp, top = 4.dp, bottom = 4.dp, end = 4.dp),
+                Modifier.padding(start = 14.dp, top = 4.dp, bottom = 4.dp, end = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 androidx.compose.material3.Icon(if (t.bold.isNotEmpty()) LineIcons.Check else LineIcons.Info, null, tint = DaySurface, modifier = Modifier.size(18.dp))
@@ -820,11 +820,13 @@ fun TodayDayScreen(
                     modifier = Modifier.clickable { t.run() }.padding(horizontal = 14.dp, vertical = 14.dp),
                 )
             }
+            com.berkeozkul.babylog.ui.motion.CountdownBar(t, Color(0xFF9FD3C9), durationMs = 8_000L)
+            }
         }
         hiddenInsight?.let { ins ->
+            Column(Modifier.align(Alignment.BottomCenter).padding(horizontal = 20.dp, vertical = 96.dp).fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(DayInk)) {
             Row(
-                Modifier.align(Alignment.BottomCenter).padding(horizontal = 20.dp, vertical = 96.dp)
-                    .fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(DayInk).padding(start = 14.dp, top = 4.dp, bottom = 4.dp, end = 4.dp),
+                Modifier.padding(start = 14.dp, top = 4.dp, bottom = 4.dp, end = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 androidx.compose.material3.Icon(LineIcons.Check, null, tint = DaySurface, modifier = Modifier.size(18.dp))
@@ -837,11 +839,13 @@ fun TodayDayScreen(
                     }.padding(horizontal = 14.dp, vertical = 14.dp),
                 )
             }
+            com.berkeozkul.babylog.ui.motion.CountdownBar(ins, Color(0xFF9FD3C9), durationMs = 6_000L)
+            }
         }
         deletedEvent?.let { deleted ->
+            Column(Modifier.align(Alignment.BottomCenter).padding(horizontal = 20.dp, vertical = 96.dp).fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(DayInk)) {
             Row(
-                Modifier.align(Alignment.BottomCenter).padding(horizontal = 20.dp, vertical = 96.dp)
-                    .fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(DayInk).padding(start = 14.dp, top = 4.dp, bottom = 4.dp, end = 4.dp),
+                Modifier.padding(start = 14.dp, top = 4.dp, bottom = 4.dp, end = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 androidx.compose.material3.Icon(LineIcons.Check, null, tint = DaySurface, modifier = Modifier.size(18.dp))
@@ -851,6 +855,8 @@ fun TodayDayScreen(
                     "Geri al", color = Color(0xFF9FD3C9), fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.clickable { scope.launch { repo.restoreEvent(deleted); deletedEvent = null } }.padding(horizontal = 14.dp, vertical = 14.dp),
                 )
+            }
+            com.berkeozkul.babylog.ui.motion.CountdownBar(deleted.id, Color(0xFF9FD3C9), durationMs = 8_000L)
             }
         }
     }
@@ -1022,6 +1028,8 @@ private fun DayActiveTimer(
             .semantics { contentDescription = "$label, $start saatinden beri, süre $elapsed" },
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
+            com.berkeozkul.babylog.ui.motion.PulseDot(accent)
+            Spacer(Modifier.width(8.dp))
             Icon(icon, contentDescription = null, tint = accent, modifier = Modifier.size(16.dp))
             Spacer(Modifier.width(8.dp))
             Text("$label · $start${trAblative(start)} beri", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = accent, letterSpacing = 0.25.sp)
@@ -1035,7 +1043,7 @@ private fun DayActiveTimer(
                     withStyle(SpanStyle(fontSize = 22.sp, fontWeight = FontWeight.Medium, color = DayMuted)) { append(":$seconds") }
                 },
                 fontSize = 36.sp, lineHeight = 40.sp, fontWeight = FontWeight.SemiBold, color = DayInk,
-                style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum"),
+                style = com.berkeozkul.babylog.ui.motion.TabularNums,
                 modifier = Modifier.weight(1f),
             )
             Column(horizontalAlignment = Alignment.End) {
@@ -1441,12 +1449,13 @@ private fun DayQuickFab(repo: Repository, types: List<String>, sleepStart: Local
                 launch { ay.animateTo(targetY, androidx.compose.animation.core.spring(0.8f, 500f)) }
             }
         }
-        val rot by androidx.compose.animation.core.animateFloatAsState(if (open) 45f else 0f, androidx.compose.animation.core.tween(240))
+        val reduceMotion = com.berkeozkul.babylog.ui.motion.LocalReduceMotion.current
+        val rot by androidx.compose.animation.core.animateFloatAsState(if (open) 45f else 0f, com.berkeozkul.babylog.ui.motion.Motion.tween(reduceMotion, com.berkeozkul.babylog.ui.motion.Motion.DIAL_MS))
         val press by androidx.compose.animation.core.animateFloatAsState(if (dragging) 1.08f else 1f)
 
         if (rendered) {
             val scrimA = remember { androidx.compose.animation.core.Animatable(0f) }
-            LaunchedEffect(open) { scrimA.animateTo(if (open) 1f else 0f, androidx.compose.animation.core.tween(if (open) 180 else 200)) }
+            LaunchedEffect(open) { scrimA.animateTo(if (open) 1f else 0f, com.berkeozkul.babylog.ui.motion.Motion.tween(reduceMotion, com.berkeozkul.babylog.ui.motion.Motion.MEDIUM, if (open) com.berkeozkul.babylog.ui.motion.Motion.Emphasized else com.berkeozkul.babylog.ui.motion.Motion.Accelerate)) }
             Box(Modifier.fillMaxSize().graphicsLayer { alpha = scrimA.value }.background(DayBackground.copy(alpha = 0.85f))
                 .clickable(indication = null, interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }) { open = false })
             val up = ay.value > hPx / 2
@@ -1458,8 +1467,8 @@ private fun DayQuickFab(repo: Repository, types: List<String>, sleepStart: Local
                            else ay.value + fabPx + with(density) { 6.dp.toPx() } + k * rowH
                 val anim = remember(t) { androidx.compose.animation.core.Animatable(0f) }
                 LaunchedEffect(t, open) {
-                    if (open) { kotlinx.coroutines.delay(idx * 28L); anim.animateTo(1f, androidx.compose.animation.core.tween(260, easing = androidx.compose.animation.core.CubicBezierEasing(.16f, 1f, .3f, 1f))) }
-                    else { kotlinx.coroutines.delay((n - 1 - idx) * 18L); anim.animateTo(0f, androidx.compose.animation.core.tween(180, easing = androidx.compose.animation.core.CubicBezierEasing(.7f, 0f, .84f, 0f))) }
+                    if (open) { if (!reduceMotion) kotlinx.coroutines.delay(idx * com.berkeozkul.babylog.ui.motion.Motion.DIAL_STAGGER_MS); anim.animateTo(1f, com.berkeozkul.babylog.ui.motion.Motion.tween(reduceMotion, com.berkeozkul.babylog.ui.motion.Motion.DIAL_MS)) }
+                    else { if (!reduceMotion) kotlinx.coroutines.delay((n - 1 - idx) * 20L); anim.animateTo(0f, com.berkeozkul.babylog.ui.motion.Motion.tween(reduceMotion, com.berkeozkul.babylog.ui.motion.Motion.FAST, com.berkeozkul.babylog.ui.motion.Motion.Accelerate)) }
                 }
                 val fromY = ay.value - rowY
                 val primary = t == "WAKE"
@@ -1470,8 +1479,10 @@ private fun DayQuickFab(repo: Repository, types: List<String>, sleepStart: Local
                         .padding(horizontal = m + 4.dp)
                         .graphicsLayer {
                             alpha = anim.value
-                            translationY = fromY * (1 - anim.value)
-                            val sc = 0.4f + 0.6f * anim.value; scaleX = sc; scaleY = sc
+                            if (!reduceMotion) {
+                                translationY = fromY * (1 - anim.value) * 0.25f
+                                val sc = 0.6f + 0.4f * anim.value; scaleX = sc; scaleY = sc
+                            }
                         },
                     horizontalArrangement = if (right) Arrangement.End else Arrangement.Start,
                     verticalAlignment = Alignment.CenterVertically,

@@ -1109,7 +1109,7 @@ private fun GrowthFormSheet(
                         .clickable { place = if (sel) null else p }.padding(horizontal = 14.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    if (sel) Icon(LineIcons.Check, null, tint = cs.onPrimaryContainer, modifier = Modifier.size(16.dp))
+                    if (sel) Icon(LineIcons.Check, null, tint = cs.onPrimaryContainer, modifier = com.berkeozkul.babylog.ui.motion.popOn(true).size(16.dp))
                     Text(p, fontSize = 15.sp, fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Normal, color = if (sel) cs.onPrimaryContainer else GrowthInk)
                 }
             }

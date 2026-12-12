@@ -317,7 +317,7 @@ private fun SelChip(text: String, selected: Boolean, modifier: Modifier = Modifi
             .clickable(onClick = onClick).padding(horizontal = 8.dp),
         horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (selected) { Icon(LineIcons.Check, null, tint = c.action, modifier = Modifier.size(16.dp)); Spacer(Modifier.width(6.dp)) }
+        if (selected) { Icon(LineIcons.Check, null, tint = c.action, modifier = com.berkeozkul.babylog.ui.motion.popOn(true).size(16.dp)); Spacer(Modifier.width(6.dp)) }
         Text(text, fontSize = 15.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal, color = c.textStrong, maxLines = 1, textAlign = TextAlign.Center)
     }
 }

@@ -340,7 +340,7 @@ private fun HealthRoutineRow(title: String, time: String, checked: Boolean, onCl
                 .border(if (checked) 0.dp else 1.5.dp, HealthInk, RoundedCornerShape(6.dp)),
             contentAlignment = Alignment.Center,
         ) {
-            if (checked) Icon(LineIcons.Check, contentDescription = null, tint = LocalBebekColors.current.actionContent, modifier = Modifier.size(14.dp))
+            if (checked) Icon(LineIcons.Check, contentDescription = null, tint = LocalBebekColors.current.actionContent, modifier = com.berkeozkul.babylog.ui.motion.popOn(true).size(14.dp))
         }
         Spacer(Modifier.width(12.dp))
         Text(title, fontSize = 16.sp, color = HealthInk, modifier = Modifier.weight(1f))
@@ -402,7 +402,7 @@ private fun ReportSection(repo: Repository, baby: Baby, backupIo: BackupIo) {
                     Text("Rapora dahil edilecekler", fontWeight = FontWeight.SemiBold, color = HealthInk)
                     listOf("Bakım kayıtları" to includeCare, "Sağlık kayıtları" to includeHealth, "Anne bölümü" to includeMom).forEachIndexed { index, item ->
                         Row(Modifier.fillMaxWidth().clickable { when (index) { 0 -> includeCare = !includeCare; 1 -> includeHealth = !includeHealth; else -> includeMom = !includeMom } }, verticalAlignment = Alignment.CenterVertically) {
-                            Checkbox(item.second, onCheckedChange = { checked -> when (index) { 0 -> includeCare = checked; 1 -> includeHealth = checked; else -> includeMom = checked } })
+                            Checkbox(item.second, modifier = com.berkeozkul.babylog.ui.motion.popOn(item.second), onCheckedChange = { checked -> when (index) { 0 -> includeCare = checked; 1 -> includeHealth = checked; else -> includeMom = checked } })
                             Text(item.first, color = HealthInk)
                         }
                     }
@@ -523,7 +523,7 @@ private fun CareSection(repo: Repository, baby: Baby) {
                         }
                     }
                     Checkbox(
-                        checked = doneToday,
+                        checked = doneToday, modifier = com.berkeozkul.babylog.ui.motion.popOn(doneToday),
                         onCheckedChange = { checked ->
                             scope.launch { repo.setCare(item.key, today.toString(), checked) }
                         }
@@ -970,7 +970,7 @@ private fun DevSection(repo: Repository, baby: Baby) {
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Checkbox(
-                        checked = isDone,
+                        checked = isDone, modifier = com.berkeozkul.babylog.ui.motion.popOn(isDone),
                         onCheckedChange = { checked ->
                             scope.launch { repo.setDev(item.key, checked) }
                         }

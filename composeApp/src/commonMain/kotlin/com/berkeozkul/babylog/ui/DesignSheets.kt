@@ -77,6 +77,7 @@ internal fun DesignSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = c.surface,
+        scrimColor = Color.Black.copy(alpha = com.berkeozkul.babylog.ui.motion.Motion.SCRIM_ALPHA),
         shape = RoundedCornerShape(topStart = 14.dp, topEnd = 14.dp),
         dragHandle = {
             Box(Modifier.padding(top = 8.dp, bottom = 4.dp).width(36.dp).height(4.dp).clip(RoundedCornerShape(2.dp)).background(c.border))

@@ -442,7 +442,7 @@ private fun AccentChoice(a: AppAccent, selected: Boolean, onClick: () -> Unit) {
                 .border(if (selected) 2.5.dp else 1.dp, if (selected) a.primary else c.border, CircleShape),
             contentAlignment = Alignment.Center,
         ) {
-            if (selected) BebekIcon(BebekIcons.Check, null, size = 18.dp, tint = a.primary)
+            if (selected) BebekIcon(BebekIcons.Check, null, modifier = com.berkeozkul.babylog.ui.motion.popIn(), size = 18.dp, tint = a.primary)
             else Box(Modifier.size(16.dp).clip(CircleShape).background(a.primary))
         }
         Text(a.label, fontSize = 13.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium, color = c.textStrong)

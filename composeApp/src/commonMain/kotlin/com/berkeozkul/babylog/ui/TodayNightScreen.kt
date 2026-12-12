@@ -129,10 +129,10 @@ internal fun NightMiniTimer(side: String, elapsed: String, modifier: Modifier = 
         modifier.fillMaxWidth().height(48.dp).clip(RoundedCornerShape(10.dp)).background(NightSurface).border(1.dp, NightOutline, RoundedCornerShape(10.dp)).padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.size(8.dp).clip(CircleShape).background(NightNurse))
+        com.berkeozkul.babylog.ui.motion.PulseDot(NightNurse)
         Spacer(Modifier.width(8.dp))
         Text("Emzirme sürüyor · $side", fontSize = 14.sp, color = NightText, modifier = Modifier.weight(1f))
-        Text(elapsed, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = NightText)
+        Text(elapsed, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = NightText, style = com.berkeozkul.babylog.ui.motion.TabularNums)
     }
 }
 

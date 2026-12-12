@@ -340,7 +340,7 @@ fun MomScreen(repo: Repository, modifier: Modifier = Modifier) {
                         modifier = Modifier.weight(1f)
                     )
                     Checkbox(
-                        checked = vitDone,
+                        checked = vitDone, modifier = com.berkeozkul.babylog.ui.motion.popOn(vitDone),
                         onCheckedChange = { checked ->
                             scope.launch { repo.setCare(MOM_VIT_KEY, today.toString(), checked) }
                         }

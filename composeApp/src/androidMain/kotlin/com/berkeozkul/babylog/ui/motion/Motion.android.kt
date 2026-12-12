@@ -1,4 +1,4 @@
-package com.berkeozkul.babylog.ui
+package com.berkeozkul.babylog.ui.motion
 
 import android.provider.Settings
 import androidx.compose.runtime.Composable

@@ -237,7 +237,7 @@ private fun RoleChip(text: String, selected: Boolean, onClick: () -> Unit) {
             .clickable(onClick = onClick).padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        if (selected) Icon(LineIcons.Check, null, tint = c.action, modifier = Modifier.size(16.dp))
+        if (selected) Icon(LineIcons.Check, null, tint = c.action, modifier = com.berkeozkul.babylog.ui.motion.popOn(true).size(16.dp))
         Text(text, fontSize = 15.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal, color = c.textStrong)
     }
 }

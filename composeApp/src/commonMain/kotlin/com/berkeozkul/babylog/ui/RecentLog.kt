@@ -1,5 +1,9 @@
 package com.berkeozkul.babylog.ui
 
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -139,6 +143,10 @@ internal fun RecentLogSection(
             .border(1.dp, c.border, RoundedCornerShape(16.dp)).padding(start = 16.dp, end = 16.dp, top = 16.dp),
     ) {
         var lastPart: String? = null
+        // Yeni eklenen kayıtlar kayarak belirir; ilk açılıştakiler olduğu gibi gelir.
+        val known = remember { mutableStateOf<Set<Long>?>(null) }
+        val fresh = known.value?.let { k -> sorted.map { it.id }.filter { it !in k }.toSet() }.orEmpty()
+        androidx.compose.runtime.SideEffect { known.value = sorted.map { it.id }.toSet() + (known.value ?: emptySet()) }
         sorted.forEachIndexed { i, e ->
             val part = partOfDay(e.at)
             if (lastPart != null && part != lastPart) {
@@ -146,42 +154,46 @@ internal fun RecentLogSection(
             }
             lastPart = part
             androidx.compose.runtime.key(e.id) {
-                SwipeRow(e, recentRow(e, now), isLast = i == sorted.lastIndex, swipeable = e.type != "GROWTH", onEdit = { onEdit(e) }, onDelete = { onDelete(e) })
+                SwipeRow(e, recentRow(e, now), isLast = i == sorted.lastIndex, swipeable = e.type != "GROWTH", appear = e.id in fresh, onEdit = { onEdit(e) }, onDelete = { onDelete(e) })
             }
         }
     }
     Text("Düzenlemek için dokunun, silmek için sola kaydırın.", fontSize = 12.sp, color = c.textMuted, modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 10.dp))
 }
 
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
-private fun SwipeRow(e: Event, r: RecentRow, isLast: Boolean, swipeable: Boolean, onEdit: () -> Unit, onDelete: () -> Unit) {
+private fun SwipeRow(e: Event, r: RecentRow, isLast: Boolean, swipeable: Boolean, appear: Boolean, onEdit: () -> Unit, onDelete: () -> Unit) {
     val c = LocalBebekColors.current
-    val scope = rememberCoroutineScope()
-    val revealPx = with(LocalDensity.current) { 96.dp.toPx() }
-    val offset = remember { Animatable(0f) }
-    fun settle(open: Boolean) = scope.launch { offset.animateTo(if (open) -revealPx else 0f) }
-
-    Box(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
-        if (swipeable && offset.value < 0f) Row(Modifier.align(Alignment.TopEnd).fillMaxHeight().padding(bottom = 16.dp)) {
-            Box(Modifier.width(48.dp).fillMaxHeight().background(c.surfaceSubtle).clickable { settle(false); onEdit() }, contentAlignment = Alignment.Center) {
-                BebekIcon(BebekIcons.Edit, "Düzenle", size = 20.dp, tint = c.textStrong)
+    val reduce = com.berkeozkul.babylog.ui.motion.LocalReduceMotion.current
+    val M = com.berkeozkul.babylog.ui.motion.Motion
+    var gone by remember { mutableStateOf(false) }
+    val dismiss = androidx.compose.material3.rememberSwipeToDismissBoxState(
+        confirmValueChange = { v -> if (v == androidx.compose.material3.SwipeToDismissBoxValue.EndToStart) { gone = true; true } else false },
+    )
+    androidx.compose.runtime.LaunchedEffect(gone) { if (gone) { kotlinx.coroutines.delay(M.MEDIUM.toLong()); onDelete() } }
+    val vis = remember { androidx.compose.animation.core.MutableTransitionState(!appear) }
+    vis.targetState = !gone
+    androidx.compose.animation.AnimatedVisibility(
+        vis,
+        enter = if (reduce) androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(M.REDUCED))
+            else androidx.compose.animation.expandVertically(M.tween(false, M.SLOW)) + androidx.compose.animation.fadeIn(M.tween(false, M.SLOW)),
+        exit = if (reduce) androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(M.REDUCED))
+            else androidx.compose.animation.shrinkVertically(M.tween(false, M.MEDIUM, M.Accelerate)) + androidx.compose.animation.fadeOut(M.tween(false, M.MEDIUM, M.Accelerate)),
+    ) {
+    androidx.compose.material3.SwipeToDismissBox(
+        dismiss,
+        enableDismissFromStartToEnd = false,
+        enableDismissFromEndToStart = swipeable,
+        backgroundContent = {
+            Box(Modifier.fillMaxWidth().fillMaxHeight().padding(bottom = 16.dp).clip(RoundedCornerShape(10.dp)).background(c.warning).padding(end = 18.dp), contentAlignment = Alignment.CenterEnd) {
+                BebekIcon(BebekIcons.Trash, "Sil", size = 20.dp, tint = Color.White)
             }
-            Box(
-                Modifier.width(48.dp).fillMaxHeight().clip(RoundedCornerShape(topEnd = 10.dp, bottomEnd = 10.dp)).background(c.warning)
-                    .clickable { scope.launch { offset.snapTo(0f) }; onDelete() },
-                contentAlignment = Alignment.Center,
-            ) { BebekIcon(BebekIcons.Trash, "Sil", size = 20.dp, tint = Color.White) }
-        }
+        },
+    ) {
         Row(
-            Modifier.fillMaxWidth().offset { IntOffset(offset.value.roundToInt(), 0) }.background(c.surface)
-                .then(
-                    if (swipeable) Modifier.draggable(
-                        rememberDraggableState { d -> scope.launch { offset.snapTo((offset.value + d).coerceIn(-revealPx, 0f)) } },
-                        Orientation.Horizontal,
-                        onDragStopped = { v -> settle(offset.value < -revealPx / 2 || v < -600f) },
-                    ) else Modifier,
-                )
-                .clickable { if (offset.value < 0f) settle(false) else onEdit() }
+            Modifier.fillMaxWidth().background(c.surface)
+                .clickable { onEdit() }
                 .height(IntrinsicSize.Min),
             horizontalArrangement = Arrangement.spacedBy(14.dp),
         ) {
@@ -211,13 +223,14 @@ private fun SwipeRow(e: Event, r: RecentRow, isLast: Boolean, swipeable: Boolean
                             Modifier.clip(RoundedCornerShape(12.dp)).background(c.actionContainer).padding(horizontal = 10.dp, vertical = 4.dp),
                             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
-                            Box(Modifier.size(8.dp).clip(CircleShape).background(c.action))
+                            com.berkeozkul.babylog.ui.motion.PulseDot(c.action)
                             Text("Sürüyor", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = androidx.compose.material3.MaterialTheme.colorScheme.onPrimaryContainer)
                         }
                     } else r.value?.let { Text(it, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong) }
                 }
             }
         }
+    }
     }
 }
 private fun rlTime(at: String) = at.substringAfter('T').take(5)

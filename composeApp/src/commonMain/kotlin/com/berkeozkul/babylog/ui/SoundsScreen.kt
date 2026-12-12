@@ -251,7 +251,7 @@ private fun SoundTile(s: SoundDef, selected: Boolean, modifier: Modifier, onClic
             .border(if (selected) 2.dp else 1.dp, if (selected) c.action else c.border, RoundedCornerShape(12.dp))
             .clickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 10.dp),
     ) {
-        if (selected) Icon(LineIcons.Check, "Çalıyor", Modifier.align(Alignment.TopEnd).size(16.dp), tint = c.action)
+        if (selected) Icon(LineIcons.Check, "Çalıyor", Modifier.align(Alignment.TopEnd).then(com.berkeozkul.babylog.ui.motion.popIn()).size(16.dp), tint = c.action)
         Column(Modifier.heightIn(min = 72.dp), verticalArrangement = Arrangement.SpaceBetween) {
             Icon(s.icon, null, Modifier.padding(top = 2.dp).size(22.dp), tint = c.textStrong)
             Column {
@@ -432,7 +432,7 @@ private fun OptionGrid(options: List<Pair<Int, String>>, selected: Int, onSelect
                             .border(if (sel) 2.dp else 1.dp, if (sel) c.action else c.border, RoundedCornerShape(10.dp)).clickable { onSelect(v) }.padding(horizontal = 6.dp),
                         horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        if (sel) Icon(LineIcons.Check, null, Modifier.padding(end = 4.dp).size(14.dp), tint = c.textStrong)
+                        if (sel) Icon(LineIcons.Check, null, com.berkeozkul.babylog.ui.motion.popOn(true).padding(end = 4.dp).size(14.dp), tint = c.textStrong)
                         Text(label, fontSize = 15.sp, fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Normal, color = c.textStrong, textAlign = TextAlign.Center, maxLines = 1)
                     }
                 }

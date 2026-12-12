@@ -195,7 +195,7 @@ internal fun BabySwitcherSheet(
                     Text(b.name, fontSize = 16.sp, fontWeight = FontWeight.Medium, color = c.textStrong)
                     Text(listOfNotNull(age, if (sel) currentStatus else null).joinToString(" · "), fontSize = 13.sp, color = c.textMuted)
                 }
-                if (sel) BebekIcon(BebekIcons.Check, "Seçili", size = 20.dp, tint = c.action)
+                if (sel) BebekIcon(BebekIcons.Check, "Seçili", modifier = com.berkeozkul.babylog.ui.motion.popIn(), size = 20.dp, tint = c.action)
             }
             Box(Modifier.fillMaxWidth().height(1.dp).background(c.border))
         }

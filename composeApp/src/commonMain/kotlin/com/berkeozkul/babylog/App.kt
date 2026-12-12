@@ -220,11 +220,12 @@ fun App(
     }
 
     AppTheme(com.berkeozkul.babylog.ui.AccentStore.current) {
+    androidx.compose.runtime.CompositionLocalProvider(com.berkeozkul.babylog.ui.motion.LocalReduceMotion provides com.berkeozkul.babylog.ui.motion.rememberReduceMotion()) {
       // Paint the whole window, including the areas under the status and home bars.
       Box(Modifier.fillMaxSize().background(if (showsBrandSplash) com.berkeozkul.babylog.ui.SplashStart else MaterialTheme.colorScheme.background)) {
         if (showsBrandSplash) {
             if (com.berkeozkul.babylog.ui.AccentStore.ready) BrandSplashScreen()
-            return@AppTheme
+            return@CompositionLocalProvider
         }
 
         if (startupError != null) {
@@ -233,12 +234,12 @@ fun App(
                 onboardingDone = null
                 startupRevision++
             })
-            return@AppTheme
+            return@CompositionLocalProvider
         }
 
         if (onboardingDone == null) {
             AppLoadingState(baby?.name, Modifier.windowInsetsPadding(androidx.compose.foundation.layout.WindowInsets.Companion.safeDrawing))
-            return@AppTheme
+            return@CompositionLocalProvider
         }
 
         val appLockOn by androidx.compose.runtime.produceState<Boolean?>(null, overlay) { value = repo.getSetting("privacy_app_lock") == "true" }
@@ -247,14 +248,14 @@ fun App(
         val momUnlocked by com.berkeozkul.babylog.security.AppLock.momUnlocked.collectAsState()
         if (onboardingDone == true && appLockOn == null) {
             AppLoadingState(baby?.name, Modifier.windowInsetsPadding(androidx.compose.foundation.layout.WindowInsets.Companion.safeDrawing))
-            return@AppTheme
+            return@CompositionLocalProvider
         }
         if (onboardingDone == true && appLockOn == true && appLocked) {
             com.berkeozkul.babylog.ui.LockGate(
                 "BabyLog kilitli", "Devam etmek için kimliğinizi doğrulayın.", "Uygulamanın kilidini aç",
                 Modifier.windowInsetsPadding(androidx.compose.foundation.layout.WindowInsets.Companion.safeDrawing),
             ) { com.berkeozkul.babylog.security.AppLock.locked.value = false; com.berkeozkul.babylog.security.AppLock.momUnlocked.value = true }
-            return@AppTheme
+            return@CompositionLocalProvider
         }
 
         if (onboardingDone == false) {
@@ -262,13 +263,13 @@ fun App(
                 onboardingDone = true
                 appScope.launch { repo.setSetting("onboarding_completed", "true") }
             }
-            return@AppTheme
+            return@CompositionLocalProvider
         }
 
         if (baby == null) {
             // İlk açılış: bebek profili oluşturulmadan diğer ekranların anlamı yok
             Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).windowInsetsPadding(androidx.compose.foundation.layout.WindowInsets.Companion.safeDrawing).dismissKeyboardOnTap()) { ProfileScreen(repo = repo, baby = null) }
-            return@AppTheme
+            return@CompositionLocalProvider
         }
         com.berkeozkul.babylog.ui.HideKeyboardOn(overlay, tab)
         Scaffold(
@@ -286,8 +287,15 @@ fun App(
         ) { padding ->
             Column(Modifier.padding(padding).consumeWindowInsets(padding).fillMaxSize()) {
             if (syncError) OfflineStatusBanner(onRetry = { syncError = false })
-            val mod = Modifier.weight(1f)
-            when (overlay) {
+            val shiftPx = com.berkeozkul.babylog.ui.motion.maxShiftPx()
+            val reduceMotion = com.berkeozkul.babylog.ui.motion.LocalReduceMotion.current
+            androidx.compose.animation.AnimatedContent(
+                overlay, Modifier.weight(1f),
+                transitionSpec = { com.berkeozkul.babylog.ui.motion.Motion.detail(this, targetState.ordinal > initialState.ordinal, shiftPx, reduceMotion) },
+                label = "overlay",
+            ) { overlayNow ->
+            val mod = Modifier.fillMaxSize()
+            when (overlayNow) {
                 Overlay.PROFILE -> BabyProfilesScreen(repo, photoPicker, mod, onBack = { overlay = Overlay.NONE })
 
                 Overlay.ASSISTANT -> AssistantScreen(repo, baby!!, mod, onBack = { overlay = Overlay.NONE })
@@ -321,7 +329,7 @@ fun App(
                         onNotifications = { overlay = Overlay.NOTIFICATIONS },
                         onAssistant = { overlay = Overlay.ASSISTANT },
                     ),
-                ) { when (tab) {
+                ) { com.berkeozkul.babylog.ui.motion.TabFade(tab, mod) { tabNow -> when (tabNow) {
                     Tab.TODAY -> TodayAdaptiveScreen(
                         repo, baby!!, notifier, mod,
                         onOpenProfile = { overlay = Overlay.PROFILE },
@@ -353,12 +361,14 @@ fun App(
                         onShift = { overlay = Overlay.SHIFT },
                         onVoice = { overlay = Overlay.VOICE },
                     )
-                } }
+                } } }
+            }
             }
             }
         }
     }
   }
+    }
     }
 
 @Composable
