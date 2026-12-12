@@ -57,6 +57,7 @@ import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.daysUntil
+import kotlinx.datetime.minus
 import kotlinx.datetime.plus
 import kotlinx.datetime.toInstant
 
@@ -108,8 +109,13 @@ internal fun HealthHome(repo: Repository, baby: Baby, modifier: Modifier, onNavi
     val activeMeds = activeMedDoses(meds, now)
     val routines = CARE_ITEMS.filter { !it.forMom }
     val devCount = devDone.count { d -> DEV_ITEMS.any { it.key == d.itemKey } }
+    val careDone by repo.careSince(today.minus(DatePeriod(days = 14)).toString()).collectAsState(initial = emptyList())
+    val babyCare = careDone.mapNotNull { d -> CARE_ITEMS.firstOrNull { it.key == d.itemKey && !it.forMom }?.let { item ->
+        val t = item.time.takeIf { it.matches(Regex("\\d{2}:\\d{2}")) } ?: "00:00"
+        "${d.date}T$t" to (item to d.date)
+    } }
     val recent: List<Pair<String, Any>> = ((temps + meds + symptoms).map { it.at to (it as Any) } +
-        doneVaccines.map { it.doneDate to (it as Any) }).sortedByDescending { it.first }.take(3)
+        doneVaccines.map { it.doneDate to (it as Any) } + babyCare).sortedByDescending { it.first }.take(3)
 
     LazyColumn(modifier.fillMaxSize().background(c.background), contentPadding = PaddingValues(bottom = 24.dp)) {
         item { TabTopBar(repo, baby, "Sağlık", extra = listOf(TopBarAction(BtIcons.Rapor, "Doktor raporu") { onNavigate(HealthTab.REPORT) })) }
@@ -221,7 +227,18 @@ internal fun HealthHome(repo: Repository, baby: Baby, modifier: Modifier, onNavi
                         Icon(LineIcons.ChevronRight, null, tint = c.textMuted, modifier = Modifier.size(18.dp))
                     }
                 }
-            } else if (!hasDoctor) {
+            } else if (hasDoctor) {
+                HCard(Modifier.padding(top = 14.dp).clickable { onNavigate(HealthTab.DOCTOR) }) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                        Icon(BtIcons.Doktor, null, tint = c.textMuted, modifier = Modifier.size(22.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text("Yaklaşan randevu yok", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong)
+                            Text(if (openQuestions > 0) "$openQuestions soru hazır · randevu ekleyin" else "Randevu ekleyin", fontSize = 14.sp, color = c.textMuted)
+                        }
+                        Icon(LineIcons.ChevronRight, null, tint = c.textMuted, modifier = Modifier.size(18.dp))
+                    }
+                }
+            } else {
                 Column(
                     Modifier.padding(start = 20.dp, end = 20.dp, top = 20.dp).fillMaxWidth()
                         .drawBehind {
@@ -238,15 +255,25 @@ internal fun HealthHome(repo: Repository, baby: Baby, modifier: Modifier, onNavi
             }
         }
         // Son kayıtlar
-        if (recent.isNotEmpty()) {
+        run {
             item {
                 Row(Modifier.padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 6.dp).fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
                     Text("Son sağlık kayıtları", fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong, modifier = Modifier.weight(1f))
                     Text("Tümü", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = c.action, modifier = Modifier.clickable { onNavigate(HealthTab.ILLNESS) })
                 }
             }
+            if (recent.isEmpty()) item {
+                Text("Henüz sağlık kaydı yok. Ateş, ilaç ya da aşı eklediğinizde burada görünür.", fontSize = 14.sp, color = c.textMuted,
+                    modifier = Modifier.fillMaxWidth().drawBehind { drawLine(c.border, androidx.compose.ui.geometry.Offset(0f, 0f), androidx.compose.ui.geometry.Offset(size.width, 0f), 1.dp.toPx()) }
+                        .padding(horizontal = 20.dp, vertical = 14.dp))
+            }
             recent.forEach { (k, x) ->
                 when (x) {
+                    is Pair<*, *> -> item(key = "c$k") {
+                        val item = x.first as com.berkeozkul.babylog.model.CareItem
+                        val d = runCatching { LocalDate.parse(x.second as String) }.getOrNull()
+                        CareRecentRow(item.name.substringBefore(" ·"), listOfNotNull(d?.let { if (it == today) "Bugün" else trShortDate(it) }, item.time.takeIf { it.isNotBlank() }).joinToString(" "))
+                    }
                     is Event -> item(key = "r${x.id}") { RecentRow(x, today) }
                     is com.berkeozkul.babylog.db.VaccineDone -> item(key = "v${x.vaccineKey}$k") { VaccineRow(x, today) }
                 }
@@ -472,5 +499,23 @@ private fun VaccineRow(v: com.berkeozkul.babylog.db.VaccineDone, today: LocalDat
             Text(d?.let { if (it == today) "Bugün" else trShortDate(it) }.orEmpty(), fontSize = 13.sp, color = c.textMuted)
         }
         Text("Yapıldı", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = c.success)
+    }
+}
+
+@Composable
+private fun CareRecentRow(title: String, sub: String) {
+    val c = LocalBebekColors.current
+    Row(
+        Modifier.fillMaxWidth().drawBehind { drawLine(c.border, androidx.compose.ui.geometry.Offset(0f, 0f), androidx.compose.ui.geometry.Offset(size.width, 0f), 1.dp.toPx()) }
+            .padding(horizontal = 20.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Box(Modifier.size(36.dp).clip(RoundedCornerShape(10.dp)).background(c.surfaceSubtle), contentAlignment = Alignment.Center) {
+            Icon(BtIcons.Vitamin, null, tint = c.textStrong, modifier = Modifier.size(18.dp))
+        }
+        Column(Modifier.weight(1f)) {
+            Text(title, fontSize = 15.sp, fontWeight = FontWeight.Medium, color = c.textStrong, maxLines = 1)
+            Text(sub, fontSize = 13.sp, color = c.textMuted)
+        }
     }
 }
