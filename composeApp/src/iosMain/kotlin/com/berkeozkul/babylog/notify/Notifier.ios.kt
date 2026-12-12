@@ -51,7 +51,7 @@ private object NotifySetup {
         if (delegate != null) return
         delegate = NotifyActionDelegate().also { center.delegate = it }
         center.setNotificationCategories(
-            listOf(NotifyCategory.WAKE_WINDOW, NotifyCategory.MED).map { cat ->
+            listOf(NotifyCategory.WAKE_WINDOW, NotifyCategory.MED, NotifyCategory.FEED).map { cat ->
                 UNNotificationCategory.categoryWithIdentifier(
                     cat,
                     NotifyCategory.buttons(cat).map { UNNotificationAction.actionWithIdentifier(it.id, it.title, 0u) },

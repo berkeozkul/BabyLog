@@ -20,6 +20,7 @@ object NotifyIds {
 object NotifyCategory {
     const val WAKE_WINDOW = "wake_window"
     const val MED = "med_dose"
+    const val FEED = "feed_due"
     const val SNOOZE_MS = 15 * 60_000L
 
     data class Button(val id: String, val title: String)
@@ -27,6 +28,7 @@ object NotifyCategory {
     fun buttons(category: String?): List<Button> = when (category) {
         WAKE_WINDOW -> listOf(Button("slept", "Uyuttum"), Button("snooze", "15 dk sonra"))
         MED -> listOf(Button("given", "Verildi"), Button("snooze", "Ertele"))
+        FEED -> listOf(Button("nurse_left", "Sol başlat"), Button("nurse_right", "Sağ başlat"), Button("snooze", "15 dk sonra"))
         else -> emptyList()
     }
 
@@ -37,6 +39,7 @@ object NotifyCategory {
     suspend fun handle(repo: Repository, category: String?, button: String, payload: String?) {
         when (category to button) {
             WAKE_WINDOW to "slept" -> LiveBackground.handle(repo, "sleep")
+            FEED to "nurse_left", FEED to "nurse_right" -> LiveBackground.handle(repo, button)
             MED to "given" -> if (!payload.isNullOrBlank()) repo.addEvent("MED", payload)
         }
     }

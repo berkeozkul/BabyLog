@@ -346,8 +346,13 @@ fun TodayDayScreen(
         }
         medSkips = repo.getSetting("med_skips")?.split("\n")?.filter { it.isNotBlank() }?.toSet() ?: emptySet()
     }
+    // Beslenme hatırlatması: her beslenme kaydında / emzirme bitince yeniden planlanır
+    LaunchedEffect(allEvents.size, nursing) {
+        com.berkeozkul.babylog.notify.FeedReminder.reschedule(repo, notifier, baby.name)
+    }
     // Sonraki doz hatırlatması
     LaunchedEffect(medEvents.firstOrNull()?.id) {
+        if (repo.getSetting("notification_med")?.toBooleanStrictOrNull() == false) return@LaunchedEffect
         com.berkeozkul.babylog.model.activeMedDoses(medEvents, Repository.now()).forEach { d ->
             val id = "med_${d.name.lowercase().filter { it.isLetterOrDigit() }}"
             if (!d.remind || d.nextAt <= Repository.now()) return@forEach
