@@ -271,7 +271,7 @@ fun TodayDayScreen(
     }
     LaunchedEffect(dialogFor) {
         if (dialogFor == "NURSE") {
-            lastNurseSide = repo.lastEventOfType("NURSE")?.detail?.substringBefore("·")?.trim()
+            lastNurseSide = com.berkeozkul.babylog.live.nurseEndSide(repo.lastEventOfType("NURSE")?.detail)
         }
         if (dialogFor == "FOOD") {
             recentFoods = repo.eventsSince(today.minus(DatePeriod(days = 3)).toString())
@@ -506,7 +506,7 @@ fun TodayDayScreen(
     val quickRecent by produceState<Pair<Int?, String?>>(null to null, events.size) {
         val ev = repo.eventsSince(today.minus(DatePeriod(days = 30)).toString()).sortedByDescending { it.at }
         val ml = ev.firstOrNull { it.type == "FEED" }?.detail?.let { Regex("(\\d+)\\s*ml").find(it)?.groupValues?.get(1)?.toIntOrNull() }
-        val side = ev.firstOrNull { it.type == "NURSE" }?.detail?.let { d -> when { d.contains("Sağ") -> "Sağ"; d.contains("Sol") -> "Sol"; else -> null } }
+        val side = com.berkeozkul.babylog.live.nurseEndSide(ev.firstOrNull { it.type == "NURSE" }?.detail)
         value = ml to side
     }
     val pendingLink = DeepLinks.pending
@@ -1217,7 +1217,7 @@ private fun DayRecentAndNext(events: List<Event>, sleepingEvent: Event?, wake: W
     val feeds = setOf("NURSE", "FEED", "FOOD")
     val lastFeed = events.firstOrNull { it.type in feeds }
     val lastSide = events.firstOrNull { it.type == "NURSE" }?.detail?.let { d ->
-        when { d.contains("Sağ") -> "Sağ"; d.contains("Sol") -> "Sol"; else -> null }
+        com.berkeozkul.babylog.live.nurseEndSide(d)
     }
     val nextSide = when (lastSide) { "Sağ" -> "Sol"; "Sol" -> "Sağ"; else -> null }
     // Sıradaki tahmin: (başlık, zaman, açıklama, ikon)

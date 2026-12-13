@@ -32,6 +32,18 @@ data class NursingSides(val sol: Long, val sag: Long, val segStart: LocalDateTim
 }
 
 /** "Sol 8 · Sağ 5 dakika" — "dk" kullanılmaz ki toplam süre ayrıştırması bozulmasın. */
+/**
+ * Emzirmenin hangi memeden bittiği: "… · Sağ memeden bitti" ifadesi, yoksa kaydın başındaki taraf,
+ * o da yoksa metinde geçen taraf. Bir sonraki emzirme diğer memeden önerilir.
+ */
+fun nurseEndSide(detail: String?): String? {
+    val d = detail ?: return null
+    Regex("(Sol|Sağ) memeden bitti").find(d)?.let { return it.groupValues[1] }
+    val first = d.substringBefore("·").trim()
+    if (first == "Sol" || first == "Sağ") return first
+    return when { d.contains("Sağ") -> "Sağ"; d.contains("Sol") -> "Sol"; else -> null }
+}
+
 fun nursingSplitText(sol: Long, sag: Long): String? {
     val a = (sol / 60).toInt(); val b = (sag / 60).toInt()
     return if (a == 0 || b == 0) null else "Sol $a · Sağ $b dakika"
@@ -129,7 +141,7 @@ object LiveBackground {
                 val sd = NursingSides.read(repo, start).let { it.plus(side, secs(it.segStart, end)) }
                 repo.setSetting(NURSING_SIDES_KEY, "")
                 val detail = "$side · ${formatMinutes((secs(start, end) / 60).toInt().coerceAtLeast(1))}" +
-                    (nursingSplitText(sd.sol, sd.sag)?.let { " · $it" } ?: "")
+                    (nursingSplitText(sd.sol, sd.sag)?.let { " · $it" } ?: "") + " · $side memeden bitti"
                 repo.addEvent("NURSE", detail)
                 val id = repo.lastEventOfType("NURSE")?.id
                 repo.setSetting(UNDO_KEY, "NURSE|${id ?: ""}|$start~$side|")

@@ -657,7 +657,8 @@ fun EditEventSheet(
             val newDetail = when {
                 isSleep -> formatMinutes(((en - st + 1440) % 1440).coerceAtLeast(1))
                 isNurse -> (listOfNotNull(left.takeIf { it > 0 }?.let { "Sol $it dk" }, right.takeIf { it > 0 }?.let { "Sağ $it dk" }) +
-                    listOfNotNull(detail.trim().ifBlank { null })).joinToString(" · ").ifBlank { null }
+                    listOfNotNull(detail.trim().ifBlank { null }) +
+                    listOfNotNull(Regex("(Sol|Sağ) memeden bitti").find(event.detail.orEmpty())?.value)).joinToString(" · ").ifBlank { null }
                 else -> detail.ifBlank { null }
             }
             onSave(atIso, newDetail)
