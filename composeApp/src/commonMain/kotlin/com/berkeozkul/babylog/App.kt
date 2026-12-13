@@ -132,6 +132,7 @@ fun App(
     }.collectAsState(initial = null)
     var tab by remember { mutableStateOf(initialTab) }
     var overlay by remember { mutableStateOf(Overlay.NONE) }
+    var moreSettings by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     var wakeFromHome by remember { mutableStateOf(false) }
     androidx.compose.runtime.LaunchedEffect(com.berkeozkul.babylog.ui.FamilyInviteLink.pendingCode) {
         if (com.berkeozkul.babylog.ui.FamilyInviteLink.pendingCode != null) overlay = Overlay.FAMILY_SYNC
@@ -292,6 +293,7 @@ fun App(
                 BabyLogBottomNavigation(
                     selected = if (overlay == Overlay.NONE) tab else null,
                     onSelect = {
+                        if (it != tab || overlay == Overlay.NONE) moreSettings = false
                         overlay = Overlay.NONE
                         tab = it
                     },
@@ -361,6 +363,7 @@ fun App(
                     Tab.MORE -> MoreScreen(
                         modifier = mod,
                         repo = repo, baby = baby,
+                        settings = moreSettings, onSettings = { moreSettings = it },
                         onMemories = { overlay = Overlay.MEMORIES },
                         onSounds = { overlay = Overlay.SOUNDS },
                         onExplore = { overlay = Overlay.EXPLORE },

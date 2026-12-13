@@ -81,12 +81,13 @@ fun MoreScreen(
     onExplore: () -> Unit = {},
     repo: com.berkeozkul.babylog.data.Repository? = null,
     baby: com.berkeozkul.babylog.db.Baby? = null,
+    settings: Boolean = false,
+    onSettings: (Boolean) -> Unit = {},
 ) {
     val colors = MoreLight
     val c = LocalBebekColors.current
-    var settings by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
     if (settings) {
-        MoreSettingsPage(repo, baby, modifier, onBack = { settings = false }, onBabyProfiles, onFamilySync, onHomeSettings, onNotifications, onVoice, onDataAndBackup, onPrivacy, onHelp)
+        MoreSettingsPage(repo, baby, modifier, onBack = { onSettings(false) }, onBabyProfiles, onFamilySync, onHomeSettings, onNotifications, onVoice, onDataAndBackup, onPrivacy, onHelp)
         return
     }
     val memories = repo?.milestones()?.androidx_collect()
@@ -94,7 +95,7 @@ fun MoreScreen(
     val members = Members.all.values.map { it.name }.filter { it.isNotBlank() }
     LazyColumn(modifier.fillMaxSize().background(colors.background), contentPadding = PaddingValues(bottom = 12.dp)) {
         item {
-            if (repo != null && baby != null) TabTopBar(repo, baby, null, extra = listOf(TopBarAction(GearIcon, "Ayarlar") { settings = true }))
+            if (repo != null && baby != null) TabTopBar(repo, baby, null, extra = listOf(TopBarAction(GearIcon, "Ayarlar") { onSettings(true) }))
         }
         item {
             MoreHeader("Araçlar")
