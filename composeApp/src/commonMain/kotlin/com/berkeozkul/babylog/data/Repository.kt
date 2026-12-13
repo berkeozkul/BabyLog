@@ -175,6 +175,10 @@ class Repository(private val driverFactory: DriverFactory) {
         if (done) q.markDev(itemKey, today().toString(), activeBabyId.value) else q.unmarkDev(itemKey, activeBabyId.value)
     }
 
+    suspend fun setDevDate(itemKey: String, date: String) = withContext(Dispatchers.Default) {
+        q.markDev(itemKey, date, activeBabyId.value)
+    }
+
     fun eventsOfType(type: String, limit: Long = 50): Flow<List<Event>> =
         activeBabyId.flatMapLatest { q.eventsOfType(it, type, limit).asFlow().mapToList(Dispatchers.Default) }
 

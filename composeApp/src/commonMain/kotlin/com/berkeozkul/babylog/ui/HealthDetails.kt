@@ -257,53 +257,5 @@ private fun devCategory(key: String) = when (key) {
 }
 
 @Composable
-internal fun DevelopmentPage(repo: Repository, baby: Baby, onBack: () -> Unit, modifier: Modifier = Modifier) {
-    val c = LocalBebekColors.current
-    val scope = rememberCoroutineScope()
-    val done by repo.devDone().collectAsState(initial = emptyList())
-    val doneKeys = done.associate { it.itemKey to it.date }
-    val ageMonths = runCatching { LocalDate.parse(baby.birthDate).monthsUntil(Repository.today()) }.getOrNull() ?: 0
-    var cat by remember { mutableStateOf("Hareket") }
-    var mode by remember { mutableStateOf(0) }
-    val doneSteps = doneKeys.keys.count { k -> DEV_ITEMS.any { it.key == k } }
-
-    DetailPage("Gelişim", onBack, modifier, subtitle = "$ageMonths ay · $doneSteps / ${DEV_ITEMS.size} adım") {
-        DevSegment(listOf("Yolculuk", "Adımlar"), mode, Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp)) { mode = it }
-        if (mode == 0) { DevJourney(repo, baby, doneKeys.keys); return@DetailPage }
-        Row(Modifier.padding(20.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf("Hareket", "Dil", "Sosyal", "Bilişsel").forEach { k ->
-                val sel = k == cat
-                Text(k, fontSize = 14.sp, fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Medium,
-                    color = if (sel) c.textStrong else c.textMuted,
-                    modifier = Modifier.clip(RoundedCornerShape(20.dp)).background(if (sel) c.actionContainer else c.surface)
-                        .border(1.dp, if (sel) c.action else c.border, RoundedCornerShape(20.dp))
-                        .clickable { cat = k }.padding(horizontal = 14.dp, vertical = 9.dp))
-            }
-        }
-        RowDivider()
-        DEV_ITEMS.filter { devCategory(it.key) == cat }.forEach { item ->
-            val isDone = item.key in doneKeys
-            Row(
-                Modifier.fillMaxWidth().clickable { scope.launch { repo.setDev(item.key, !isDone) } }.padding(horizontal = 20.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Box(
-                    Modifier.size(22.dp).clip(RoundedCornerShape(4.dp)).background(if (isDone) c.action else c.surface)
-                        .border(1.5.dp, if (isDone) c.action else c.textMuted, RoundedCornerShape(4.dp)),
-                    contentAlignment = Alignment.Center,
-                ) { if (isDone) BebekIcon(BebekIcons.Check, null, size = 14.dp, tint = c.actionContent, strokeWidth = 2.25f) }
-                Spacer(Modifier.width(14.dp))
-                Column {
-                    Text(item.text, fontSize = 15.sp, color = c.textStrong)
-                    Text("Genellikle ${item.monthFrom}–${item.monthTo} ay", fontSize = 13.sp, color = c.textMuted)
-                }
-            }
-            RowDivider()
-        }
-        NoteBox(
-            "Her bebek kendi hızında gelişir. Bir adımın gecikmesinden endişe ediyorsanız kontrolde doktorunuza sorun; soruyu doktor listenize ekleyebilirsiniz.",
-            modifier = Modifier.padding(horizontal = 20.dp),
-        )
-        Spacer(Modifier.height(20.dp))
-    }
-}
+internal fun DevelopmentPage(repo: Repository, baby: Baby, onBack: () -> Unit, modifier: Modifier = Modifier, picker: com.berkeozkul.babylog.photo.PhotoPicker? = null) =
+    DevelopmentScreen(repo, baby, onBack, modifier, picker)

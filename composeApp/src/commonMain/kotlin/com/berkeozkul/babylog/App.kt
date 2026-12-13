@@ -318,7 +318,7 @@ fun App(
                 Overlay.MEMORIES -> MemoriesScreen(repo, photoPicker, mod, onBack = { overlay = Overlay.NONE }, birthDate = baby?.birthDate, babyName = baby?.name.orEmpty(), backupIo = backupIo)
 
                 Overlay.EXPLORE -> ExploreScreen(repo, baby!!, backupIo, mod, onBack = { overlay = Overlay.NONE }, onAskAssistant = { overlay = Overlay.ASSISTANT })
-                Overlay.DEV -> com.berkeozkul.babylog.ui.DevelopmentPage(repo, baby!!, onBack = { overlay = Overlay.EXPLORE }, modifier = mod)
+                Overlay.DEV -> com.berkeozkul.babylog.ui.DevelopmentPage(repo, baby!!, onBack = { overlay = Overlay.EXPLORE }, modifier = mod, picker = photoPicker)
                 Overlay.SOUNDS -> SoundsScreen(noisePlayer, mod, onBack = { overlay = Overlay.NONE }, repo = repo, babyName = baby?.name.orEmpty())
 
                 Overlay.FAMILY_SYNC -> FamilySyncScreen(repo, backupIo, mod, picker = photoPicker, onBack = { overlay = Overlay.NONE })
