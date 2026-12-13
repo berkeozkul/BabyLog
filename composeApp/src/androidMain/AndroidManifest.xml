@@ -83,6 +83,13 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="https" android:host="babylog.app" android:pathPrefix="/aile/" />
             </intent-filter>
+            <!-- QR kod: babylog://aile/{kod} — doğrulanmış alan adı gerektirmeden uygulamayı açar. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="babylog" android:host="aile" />
+            </intent-filter>
         </activity-alias>
 
         <receiver

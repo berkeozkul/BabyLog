@@ -63,10 +63,15 @@ private const val KEY_DISPLAY_NAME = com.berkeozkul.babylog.sync.SYNC_DISPLAY_NA
 object FamilyInviteLink {
     const val HOST = "babylog.app"
     fun of(code: String) = "https://$HOST/aile/$code"
+    /**
+     * QR'a yazılan adres. Uygulamanın kendi şeması olduğu için kamerayla okutulunca tarayıcıya
+     * değil doğrudan uygulamaya gider (https bağlantısı alan adında doğrulama dosyaları olmadan siteye düşer).
+     */
+    fun qr(code: String) = "babylog://aile/$code"
     /** Bağlantıdan gelen, Katıl ekranında doldurulacak kod. */
     var pendingCode by mutableStateOf<String?>(null)
     fun consume(url: String): Boolean {
-        val m = Regex("^https?://${HOST.replace(".", "\\.")}/aile/([A-Za-z0-9]{6})").find(url.trim()) ?: return false
+        val m = Regex("^(?:https?://${HOST.replace(".", "\\.")}/aile/|babylog://aile/)([A-Za-z0-9]{6})").find(url.trim()) ?: return false
         pendingCode = normalizeInviteCode(m.groupValues[1]); return true
     }
 }
@@ -74,7 +79,7 @@ object FamilyInviteLink {
 @Composable
 private fun InviteQr(code: String, modifier: Modifier = Modifier) {
     val ink = androidx.compose.material3.MaterialTheme.colorScheme.onSurface
-    val link = FamilyInviteLink.of(code)
+    val link = FamilyInviteLink.qr(code)
     val painter = io.github.alexzhirkevich.qrose.rememberQrCodePainter(link)
     Column(modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
         Box(Modifier.size(150.dp).clip(RoundedCornerShape(12.dp)).background(androidx.compose.ui.graphics.Color.White).padding(10.dp)) {
@@ -188,7 +193,7 @@ fun FamilySyncScreen(
                 val ink = cs.onSurface
                 Box(Modifier.padding(top = 20.dp).size(150.dp).clip(RoundedCornerShape(14.dp)).background(androidx.compose.ui.graphics.Color.White)
                     .border(1.dp, c.border, RoundedCornerShape(14.dp)).padding(10.dp)) {
-                    androidx.compose.foundation.Image(io.github.alexzhirkevich.qrose.rememberQrCodePainter(FamilyInviteLink.of(code)), "Davet bağlantısı QR kodu", Modifier.fillMaxSize(),
+                    androidx.compose.foundation.Image(io.github.alexzhirkevich.qrose.rememberQrCodePainter(FamilyInviteLink.qr(code)), "Davet bağlantısı QR kodu", Modifier.fillMaxSize(),
                         colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(ink, androidx.compose.ui.graphics.BlendMode.SrcIn))
                 }
                 Text("Yanınızdaysa telefonunun kamerasıyla okutsun,\nuygulama kod yazılı açılır.", fontSize = 13.sp, lineHeight = 19.sp, color = c.textMuted,
