@@ -135,9 +135,14 @@ fun OnboardingScreen(
     var joining by remember { mutableStateOf(false) }
     val familyController = remember(repo) { com.berkeozkul.babylog.sync.FamilySyncController(repo) }
 
+    // QR / davet bağlantısıyla gelindiyse doğrudan Aileye katıl'a geç, kod yazılı gelsin
+    var linkCode by remember { mutableStateOf<String?>(null) }
+    androidx.compose.runtime.LaunchedEffect(FamilyInviteLink.pendingCode) {
+        FamilyInviteLink.pendingCode?.let { linkCode = it; joining = true; FamilyInviteLink.pendingCode = null }
+    }
     if (joining) {
         Box(Modifier.fillMaxSize().background(OnboardingBg).windowInsetsPadding(androidx.compose.foundation.layout.WindowInsets.Companion.safeDrawing).dismissKeyboardOnTap()) {
-            JoinFamilyPage(familyController, myName, "", onBack = { joining = false }, onJoined = {
+            JoinFamilyPage(familyController, myName, "", initialCode = linkCode, onBack = { joining = false; linkCode = null }, onJoined = {
                 scope.launch { repo.setSetting("onboarding_completed", "true"); onComplete() }
             })
         }

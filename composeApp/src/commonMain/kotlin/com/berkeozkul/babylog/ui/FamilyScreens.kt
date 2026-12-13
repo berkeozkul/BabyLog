@@ -388,7 +388,16 @@ internal fun JoinFamilyPage(
     }
 
     val focus = remember { androidx.compose.ui.focus.FocusRequester() }
-    LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+    // Bağlantı / QR ile gelen kod: elle "Katıl"a basmadan kontrol edilir ve davet sheet'i açılır
+    LaunchedEffect(initialCode) {
+        if (initialCode != null && normalizeInviteCode(initialCode).length == 6 && preview == null) {
+            busy = true; error = null
+            runCatching { controller.previewInvite(SyncConfig.SUPABASE_URL, SyncConfig.SUPABASE_ANON_KEY, code) }
+                .onSuccess { preview = it }
+                .onFailure { error = it.toFamilyError(); lockedUntil = controller.lockedUntil() }
+            busy = false
+        } else runCatching { focus.requestFocus() }
+    }
     DetailPage("Aileye katıl", onBack) {
         Text("Size gönderilen 6 haneli kodu girin", fontSize = 15.sp, color = c.textMuted, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
             modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 12.dp))
