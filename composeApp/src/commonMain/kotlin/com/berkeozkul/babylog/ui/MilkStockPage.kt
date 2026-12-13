@@ -227,6 +227,7 @@ internal fun MilkFeedSheet(
     LaunchedEffect(Unit) { EventClock.set(null) }
     val picked = EventClock.pending
     var pickTime by remember { mutableStateOf(false) }
+    var addBag by remember { mutableStateOf(false) }
     val bag = ordered.firstOrNull { it.id == bagId } ?: ordered.firstOrNull()
     var showAll by remember { mutableStateOf(false) }
     var formulaMl by remember { mutableStateOf((lastFormulaMl ?: 90).toLong()) }
@@ -240,9 +241,13 @@ internal fun MilkFeedSheet(
         FieldLabel("Saat", top = 14)
         TimeField(picked?.let { (if (it.date == now.date) "Bugün · " else "Dün · ") + hm(it) } ?: "Şimdi · ${hm(now)}") { pickTime = true }
         if (breast) {
-            Text("Hangi poşet?", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong, modifier = Modifier.padding(top = 14.dp))
+            Row(Modifier.fillMaxWidth().padding(top = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("Hangi poşet?", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong, modifier = Modifier.weight(1f))
+                Text("+ Poşet ekle", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = c.action,
+                    modifier = Modifier.heightIn(min = 40.dp).clickable { addBag = true }.padding(horizontal = 4.dp).wrapContentHeight(Alignment.CenterVertically))
+            }
             if (ordered.isEmpty()) {
-                Text("Stokta poşet yok. Süt stoğundan poşet ekleyebilir ya da formül kaydedebilirsiniz.", fontSize = 14.sp, lineHeight = 20.sp, color = c.textMuted, modifier = Modifier.padding(top = 8.dp))
+                Text("Stokta poşet yok. “+ Poşet ekle” ile sağdığınız sütü ekleyin ya da formül kaydedin.", fontSize = 14.sp, lineHeight = 20.sp, color = c.textMuted, modifier = Modifier.padding(top = 8.dp))
             } else {
                 val shown = if (showAll) ordered else ordered.take(2)
                 shown.forEachIndexed { i, b ->
@@ -259,13 +264,10 @@ internal fun MilkFeedSheet(
         }
         Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(if (breast) "Verilen miktar" else "Miktar", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong, modifier = Modifier.weight(1f))
-            val value = if (breast) given else formulaMl
-            RoundStep("−", "10 ml azalt") { if (breast) milkMl = (given - 10).coerceAtLeast(10) else formulaMl = (formulaMl - 10).coerceAtLeast(10) }
-            Text("$value ml", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = c.textStrong, style = TabularNums, modifier = Modifier.padding(horizontal = 10.dp))
-            RoundStep("+", "10 ml artır") {
-                if (breast) milkMl = (given + 10).coerceAtMost(bag?.ml ?: 999) else formulaMl = (formulaMl + 10).coerceAtMost(400)
-            }
+            if (breast) MlAmount(given, max = bag?.ml ?: 999) { milkMl = it }
+            else MlAmount(formulaMl, max = 400) { formulaMl = it }
         }
+        Text("Tam miktar için sayıya dokunun.", fontSize = 12.sp, color = c.textMuted, modifier = Modifier.align(Alignment.End))
         PrimaryAction("Kaydet", enabled = !saving && (!breast || bag != null), top = 16.dp) {
             saving = true
             scope.launch {
@@ -280,6 +282,57 @@ internal fun MilkFeedSheet(
         }
     }
     if (pickTime) TimePickerSheet("Saat", picked ?: now, { pickTime = false }, { EventClock.set(it); pickTime = false })
+    if (addBag) AddMilkBagWithPump(repo, scope, onDismiss = { addBag = false }) { mode = "Anne sütü" }
+}
+
+/** Poşet ekleme (sağım kaydı seçeneğiyle); ana sayfadan ve stok ekranından aynı sheet. */
+@Composable
+internal fun AddMilkBagWithPump(repo: Repository, pageScope: kotlinx.coroutines.CoroutineScope, onDismiss: () -> Unit, onAdded: () -> Unit = {}) {
+    // Kapsam çağırandan gelir: sheet kapanınca kayıt yarıda kesilmesin.
+    CompositionLocalProvider(LocalRepoForPump provides repo, LocalPumpScope provides pageScope) {
+        AddMilkBagSheet(FRIDGE, onDismiss = onDismiss, askPump = true) { ml, at, l ->
+            pageScope.launch { repo.addMilkBagAt(ml, at, l); onAdded() }
+            onDismiss()
+        }
+    }
+}
+
+/** − [ 90 ml ] + ; sayıya dokununca tam miktar yazılır. */
+@Composable
+internal fun MlAmount(value: Long, min: Long = 1, max: Long = 999, onChange: (Long) -> Unit) {
+    val c = LocalBebekColors.current
+    var editing by remember { mutableStateOf(false) }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        RoundStep("−", "10 ml azalt") { onChange((value - 10).coerceIn(min, max)) }
+        Text(
+            "$value ml", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = c.textStrong, style = TabularNums,
+            modifier = Modifier.padding(horizontal = 6.dp).clip(RoundedCornerShape(8.dp))
+                .clickable(onClickLabel = "Miktarı yaz") { editing = true }.padding(horizontal = 6.dp, vertical = 4.dp),
+        )
+        RoundStep("+", "10 ml artır") { onChange((value + 10).coerceIn(min, max)) }
+    }
+    if (editing) {
+        var text by remember { mutableStateOf(value.toString()) }
+        val n = text.toLongOrNull()
+        val ok = n != null && n in min..max
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { editing = false },
+            containerColor = c.surface,
+            title = { Text("Miktar (ml)", color = c.textStrong) },
+            text = {
+                Column {
+                    androidx.compose.material3.OutlinedTextField(
+                        text, { v -> text = v.filter(Char::isDigit).take(3) }, singleLine = true,
+                        suffix = { Text("ml") },
+                        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number),
+                    )
+                    if (n != null && n > max) Text("En fazla $max ml", fontSize = 13.sp, color = c.error, modifier = Modifier.padding(top = 6.dp))
+                }
+            },
+            confirmButton = { androidx.compose.material3.TextButton({ onChange(n!!); editing = false }, enabled = ok) { Text("Tamam") } },
+            dismissButton = { androidx.compose.material3.TextButton({ editing = false }) { Text("Vazgeç") } },
+        )
+    }
 }
 
 /** Kalan süt: buzdolabında sakla / atıldı. */
@@ -323,6 +376,9 @@ internal fun HomeMilkCard(repo: Repository, onOpen: () -> Unit, modifier: Modifi
     val c = LocalBebekColors.current
     val bags by repo.milkBags().collectAsState(initial = emptyList())
     val total = bags.sumOf { it.ml }
+    var adding by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    if (adding) AddMilkBagWithPump(repo, scope, onDismiss = { adding = false })
     if (total <= 0) return
     val soon = expiringSoon(bags, Repository.now())
     Row(
@@ -346,6 +402,10 @@ internal fun HomeMilkCard(repo: Repository, onOpen: () -> Unit, modifier: Modifi
                 fontSize = 13.sp, color = c.textMuted,
             )
         }
+        Box(
+            Modifier.size(40.dp).clip(CircleShape).background(c.actionContainer).clickable(onClickLabel = "Poşet ekle") { adding = true },
+            contentAlignment = Alignment.Center,
+        ) { Text("+", fontSize = 22.sp, fontWeight = FontWeight.SemiBold, color = c.actionContent) }
         BebekIcon(BebekIcons.ChevronRight, null, size = 18.dp, tint = c.textMuted)
     }
 }
@@ -493,10 +553,7 @@ private fun MilkStockContent(repo: Repository, onBack: () -> Unit, modifier: Mod
         }
     }
 
-    if (adding) AddMilkBagSheet(FRIDGE, onDismiss = { adding = false }, askPump = true) { ml, at, l ->
-        scope.launch { repo.addMilkBagAt(ml, at, l) }
-        adding = false
-    }
+    if (adding) AddMilkBagWithPump(repo, scope, onDismiss = { adding = false })
     manage?.let { b ->
         DesignSheet("${bagLabel(b)} · ${b.ml} ml", { manage = null }, subtitle = bagStatus(b, now).first) {
             PrimaryAction("Bebeğe ver", top = 12.dp) { giveFrom = b; manage = null }
@@ -534,7 +591,7 @@ private fun AddMilkBagSheet(initialLoc: String, onDismiss: () -> Unit, askPump: 
 
     DesignSheet("Poşet ekle", onDismiss) {
         FieldLabel("Miktar")
-        Stepper("$ml", "ml", onMinus = { ml = (ml - 10).coerceAtLeast(10) }, onPlus = { ml = (ml + 10).coerceAtMost(400) })
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) { MlAmount(ml, max = 500) { ml = it } }
         Spacer(Modifier.height(8.dp))
         ChoiceRow(listOf("60", "90", "120", "150"), ml.toString(), height = 44) { ml = it.toLong() }
         FieldLabel("Sağım tarihi ve saati")
