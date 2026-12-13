@@ -161,14 +161,19 @@ internal fun FormulaSheet(
         }
 
         Text("Saat", fontSize = 13.sp, fontWeight = FontWeight.Medium, color = NightMuted, modifier = Modifier.padding(top = 8.dp))
+        var pickTime by remember { mutableStateOf(false) }
+        LaunchedEffect(Unit) { EventClock.set(null) }
+        val picked = EventClock.pending
         Row(
             Modifier.padding(top = 4.dp).fillMaxWidth().height(52.dp).clip(RoundedCornerShape(10.dp)).background(NightSurface)
-                .border(1.dp, NightOutline, RoundedCornerShape(10.dp)).padding(horizontal = 16.dp),
+                .border(1.dp, NightOutline, RoundedCornerShape(10.dp)).clickable { pickTime = true }.padding(horizontal = 16.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text("Şimdi · ${nightTime(now)}", fontSize = 16.sp, color = NightText, modifier = Modifier.weight(1f))
+            Text(picked?.let { (if (it.date == now.date) "Bugün · " else "Dün · ") + nightTime(it) } ?: "Şimdi · ${nightTime(now)}",
+                fontSize = 16.sp, color = NightText, modifier = Modifier.weight(1f))
             Text("Değiştir", fontSize = 14.sp, color = NightTeal)
         }
+        if (pickTime) TimePickerSheet("Saat", picked ?: com.berkeozkul.babylog.data.Repository.now(), { pickTime = false }, { EventClock.set(it); pickTime = false })
 
         Text("Miktar", fontSize = 13.sp, fontWeight = FontWeight.Medium, color = NightMuted, modifier = Modifier.padding(top = 16.dp))
         Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {

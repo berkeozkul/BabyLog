@@ -9,7 +9,7 @@ import androidx.compose.ui.unit.dp
 /** Bugün · hızlı başlatma satırı: uyanık, uyku sürüyor, emzirme sürüyor. */
 @Composable
 private fun QuickPreview(running: QuickKind?) = AppTheme(AppAccent.Green) {
-    QuickStartRow(running, nurseSide = "Sağ", lastMl = 120, onTap = {}, onLong = {}, modifier = Modifier.padding(20.dp))
+    QuickStartRow(setOfNotNull(running), nurseSide = "Sağ", lastMl = 120, onTap = {}, onLong = {}, modifier = Modifier.padding(20.dp))
 }
 
 @Preview(name = "Bugün · uyanık", widthDp = 390, showBackground = true)

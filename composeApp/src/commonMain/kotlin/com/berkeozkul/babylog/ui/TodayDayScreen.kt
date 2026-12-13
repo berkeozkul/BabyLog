@@ -637,7 +637,7 @@ fun TodayDayScreen(
                 // Üstteki tek durum kartı
                 item {
                     when {
-                        sleepingEvent != null -> {
+                        sleepingEvent != null && nursing == null -> {
                             val start = runCatching { LocalDateTime.parse(sleepingEvent.at) }.getOrNull()
                             HeroSleeping(
                                 elapsed = dayTimer(start?.let { daySecondsBetween(it, now) } ?: 0),
@@ -663,6 +663,11 @@ fun TodayDayScreen(
                                 onSwitch = { switchNursingSide(if (active.second == "Sol") "Sağ" else "Sol") },
                                 onPause = ::toggleNursingPause, onEnd = ::endNursing,
                             )
+                            // Uykuda emzirme: uyku sürmeye devam eder, altında kısa uyku satırı
+                            sleepingEvent?.let { se ->
+                                val start = runCatching { LocalDateTime.parse(se.at) }.getOrNull()
+                                SleepStrip(dayTimer(start?.let { daySecondsBetween(it, now) } ?: 0), start?.let(::dayTimeFromDate).orEmpty(), ::endSleep)
+                            }
                         }
                         pump != null -> HeroPump(dayTimer(daySecondsBetween(pump!!.first, now)), formatMinutes(pump!!.second), ::endPump)
                         emptyDay -> HeroWelcome(baby.name, onSleep = { dialogFor = "SLEEP" }, onNurse = { dialogFor = "NURSE" }, onDiaper = { dialogFor = "DIAPER" })
@@ -688,7 +693,7 @@ fun TodayDayScreen(
                     val (lastMl, lastSide) = quickRecent
                     val startSide = if (lastSide == "Sol") "Sağ" else "Sol"
                     QuickStartRow(
-                        running = when { sleepingEvent != null -> QuickKind.SLEEP; nursing != null -> QuickKind.NURSE; else -> null },
+                        running = setOfNotNull(sleepingEvent?.let { QuickKind.SLEEP }, nursing?.let { QuickKind.NURSE }),
                         nurseSide = if (lastSide == null) null else startSide,
                         lastMl = lastMl,
                         onTap = { k ->
@@ -1666,7 +1671,7 @@ internal enum class QuickKind { SLEEP, NURSE, FORMULA, DIAPER }
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 internal fun QuickStartRow(
-    running: QuickKind?,
+    running: Set<QuickKind>,
     nurseSide: String?,          // önerilen taraf; kayıt yoksa null
     lastMl: Int?,
     onTap: (QuickKind) -> Unit,
@@ -1683,7 +1688,7 @@ internal fun QuickStartRow(
                 QuickKind.FORMULA -> BtIcons.Biberon
                 QuickKind.DIAPER -> BtIcons.Bez
             }
-            val isRunning = running == k
+            val isRunning = k in running
             val hint = if (isRunning) "Sürüyor" else when (k) {
                 QuickKind.SLEEP -> "Başlat"
                 QuickKind.NURSE -> if (nurseSide == "Sağ") "Sağdan başla" else "Soldan başla"
@@ -1693,7 +1698,6 @@ internal fun QuickStartRow(
             val shape = RoundedCornerShape(14.dp)
             Column(
                 Modifier.weight(1f).heightIn(min = 72.dp)
-                    .graphicsLayer { alpha = if (running != null && !isRunning) 0.45f else 1f }
                     .clip(shape)
                     .background(if (isRunning) cs.primaryContainer else DaySurface)
                     .border(if (isRunning) 2.dp else 1.dp, if (isRunning) cs.primary else DayOutline, shape)
@@ -1713,6 +1717,28 @@ internal fun QuickStartRow(
                 Text(name, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = DayInk, maxLines = 1, modifier = Modifier.padding(top = 4.dp).clearAndSetSemantics { })
                 Text(hint, fontSize = 10.sp, color = cs.onSurfaceVariant, maxLines = 1, modifier = Modifier.clearAndSetSemantics { })
             }
+        }
+    }
+}
+
+
+/** Uyku sürerken emzirme kartının altında: uyku süresi ve "Uyandı". */
+@Composable
+private fun SleepStrip(elapsed: String, since: String, onWake: () -> Unit) {
+    val cs = androidx.compose.material3.MaterialTheme.colorScheme
+    Row(
+        Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(DaySurface)
+            .border(1.dp, DayOutline, RoundedCornerShape(14.dp)).padding(start = 14.dp, end = 6.dp, top = 6.dp, bottom = 6.dp)
+            .semantics(mergeDescendants = true) { },
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Icon(LineIcons.Moon, null, tint = cs.primary, modifier = Modifier.size(20.dp))
+        Column(Modifier.weight(1f)) {
+            Text("Uyuyor · $elapsed", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = DayInk, style = com.berkeozkul.babylog.ui.motion.TabularNums)
+            Text("$since’den beri · emzirme uykuyu bölmez", fontSize = 12.sp, color = cs.onSurfaceVariant)
+        }
+        Box(Modifier.heightIn(min = 44.dp).clip(RoundedCornerShape(10.dp)).clickable(onClick = onWake).padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
+            Text("Uyandı", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = cs.primary)
         }
     }
 }
