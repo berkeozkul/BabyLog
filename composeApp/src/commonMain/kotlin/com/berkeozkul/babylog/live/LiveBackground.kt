@@ -96,9 +96,9 @@ object LiveBackground {
                     }
                 }
                 lastState = state
+                tick++
                 LiveHub.undo(name, state)
                 runCatching { LivePush.broadcast(repo, state, false) }
-                tick++
                 return true
             }
             "nurse_pause" -> {
@@ -177,10 +177,11 @@ object LiveBackground {
             }
         }
         lastState = state
+        // Ekran hemen güncellensin; kilit ekranı ve diğer cihazlara bildirim (ağ) arkadan gelir.
+        tick++
         val sm = summary
         if (sm != null) LiveHub.ended(name, sm.first, summaryStart, sm.second) else LiveHub.publish(name, state)
         runCatching { LivePush.broadcast(repo, state, false) }
-        tick++
         return true
     }
 

@@ -128,9 +128,10 @@ internal fun feedTitle(detail: String?): String {
 /** Ana sayfadaki "Süt" kaydı: poşetten düşer, kayıt ekler; kalan varsa kalan bilgisini döndürür. */
 internal suspend fun saveBreastMilkFeed(repo: Repository, bag: MilkBag, given: Long): MilkUse {
     val left = (bag.ml - given).coerceAtLeast(0)
+    val at = EventClock.pending ?: Repository.now()
     val id = repo.addEventReturningId("FEED", formulaDetail(given.toInt(), "Anne sütü · ${bagLabel(bag)} poşeti"))
     if (left == 0L) repo.deleteMilkBag(bag.id) else repo.updateMilkBag(bag.id, left, bag.location)
-    val use = MilkUse(Repository.now().toString(), bag.id, bagLabel(bag), bag.ml, given, left, null, id, bag.location.startsWith(OPEN))
+    val use = MilkUse(at.toString(), bag.id, bagLabel(bag), bag.ml, given, left, null, id, bag.location.startsWith(OPEN))
     writeMilkLog(repo, readMilkLog(repo) + use)
     return use
 }
@@ -212,6 +213,7 @@ internal fun MilkFeedSheet(
     repo: Repository,
     lastFormulaMl: Int?,
     onDismiss: () -> Unit,
+    initialBagId: Long? = null,
     onSaved: (MilkUse?) -> Unit,
 ) {
     val c = LocalBebekColors.current
@@ -219,9 +221,12 @@ internal fun MilkFeedSheet(
     val now = Repository.now()
     val bags by repo.milkBags().collectAsState(initial = emptyList())
     val ordered = remember(bags) { fifo(bags) }
-    var mode by remember { mutableStateOf<String?>(null) }
+    var mode by remember { mutableStateOf<String?>(if (initialBagId != null) "Anne sütü" else null) }
     val breast = (mode ?: if (bags.isNotEmpty()) "Anne sütü" else "Formül") == "Anne sütü"
-    var bagId by remember { mutableStateOf<Long?>(null) }
+    var bagId by remember { mutableStateOf(initialBagId) }
+    LaunchedEffect(Unit) { EventClock.set(null) }
+    val picked = EventClock.pending
+    var pickTime by remember { mutableStateOf(false) }
     val bag = ordered.firstOrNull { it.id == bagId } ?: ordered.firstOrNull()
     var showAll by remember { mutableStateOf(false) }
     var formulaMl by remember { mutableStateOf((lastFormulaMl ?: 90).toLong()) }
@@ -232,6 +237,8 @@ internal fun MilkFeedSheet(
     DesignSheet("Süt", onDismiss) {
         Spacer(Modifier.height(4.dp))
         MilkSegment(listOf("Formül", "Anne sütü"), if (breast) "Anne sütü" else "Formül") { mode = it }
+        FieldLabel("Saat", top = 14)
+        TimeField(picked?.let { (if (it.date == now.date) "Bugün · " else "Dün · ") + hm(it) } ?: "Şimdi · ${hm(now)}") { pickTime = true }
         if (breast) {
             Text("Hangi poşet?", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong, modifier = Modifier.padding(top = 14.dp))
             if (ordered.isEmpty()) {
@@ -241,6 +248,7 @@ internal fun MilkFeedSheet(
                 shown.forEachIndexed { i, b ->
                     BagRow(b, now, selected = b.id == bag?.id, badge = if (i == 0) "EN ESKİ" else null) { bagId = b.id; milkMl = null }
                 }
+                if (!showAll && bag != null && shown.none { it.id == bag.id }) BagRow(bag, now, selected = true) {}
                 if (!showAll && ordered.size > 2) {
                     Text(
                         "Tüm poşetler (${ordered.size}) ›", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = c.action,
@@ -271,6 +279,7 @@ internal fun MilkFeedSheet(
             }
         }
     }
+    if (pickTime) TimePickerSheet("Saat", picked ?: now, { pickTime = false }, { EventClock.set(it); pickTime = false })
 }
 
 /** Kalan süt: buzdolabında sakla / atıldı. */
@@ -399,6 +408,15 @@ private fun relDay(t: LocalDateTime): String {
 /** Süt stoğu: özet, Stok / Kullanılanlar. Ana sayfadan ve Anne sekmesinden aynı ekran açılır. */
 @Composable
 internal fun MilkStockPage(repo: Repository, onBack: () -> Unit, modifier: Modifier = Modifier) {
+    val pageScope = rememberCoroutineScope()
+    CompositionLocalProvider(LocalRepoForPump provides repo, LocalPumpScope provides pageScope) { MilkStockContent(repo, onBack, modifier) }
+}
+
+private val LocalRepoForPump = staticCompositionLocalOf<Repository?> { null }
+private val LocalPumpScope = staticCompositionLocalOf<kotlinx.coroutines.CoroutineScope?> { null }
+
+@Composable
+private fun MilkStockContent(repo: Repository, onBack: () -> Unit, modifier: Modifier) {
     val c = LocalBebekColors.current
     val scope = rememberCoroutineScope()
     val now = Repository.now()
@@ -409,6 +427,8 @@ internal fun MilkStockPage(repo: Repository, onBack: () -> Unit, modifier: Modif
     var tab by remember { mutableStateOf("Stok") }
     var adding by remember { mutableStateOf(false) }
     var manage by remember { mutableStateOf<MilkBag?>(null) }
+    var giveFrom by remember { mutableStateOf<MilkBag?>(null) }
+    var leftover by remember { mutableStateOf<MilkUse?>(null) }
 
     val weekAgo = now.date.plus(DatePeriod(days = -6))
     fun inWeek(at: String) = runCatching { LocalDate.parse(at.take(10)) >= weekAgo }.getOrDefault(false)
@@ -473,27 +493,36 @@ internal fun MilkStockPage(repo: Repository, onBack: () -> Unit, modifier: Modif
         }
     }
 
-    if (adding) AddMilkBagSheet(FRIDGE, onDismiss = { adding = false }) { ml, at, l ->
+    if (adding) AddMilkBagSheet(FRIDGE, onDismiss = { adding = false }, askPump = true) { ml, at, l ->
         scope.launch { repo.addMilkBagAt(ml, at, l) }
         adding = false
     }
     manage?.let { b ->
         DesignSheet("${bagLabel(b)} · ${b.ml} ml", { manage = null }, subtitle = bagStatus(b, now).first) {
-            PrimaryAction("Atıldı olarak işaretle", top = 12.dp) {
+            PrimaryAction("Bebeğe ver", top = 12.dp) { giveFrom = b; manage = null }
+            SecondaryAction("Atıldı olarak işaretle", Modifier.padding(top = 8.dp)) {
                 scope.launch {
                     repo.deleteMilkBag(b.id)
                     writeMilkLog(repo, readMilkLog(repo) + MilkUse(Repository.now().toString(), b.id, bagLabel(b), b.ml, 0, 0, "discard", null, b.location.startsWith(OPEN)))
                     log = readMilkLog(repo); manage = null
                 }
             }
-            SecondaryAction("Vazgeç", Modifier.padding(top = 8.dp)) { manage = null }
         }
     }
+    giveFrom?.let { b ->
+        MilkFeedSheet(repo, null, onDismiss = { giveFrom = null }, initialBagId = b.id) { use ->
+            giveFrom = null; leftover = use; scope.launch { log = readMilkLog(repo) }
+        }
+    }
+    leftover?.let { use -> LeftoverSheet(use) { keep -> leftover = null; scope.launch { resolveLeftover(repo, use, keep); log = readMilkLog(repo) } } }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun AddMilkBagSheet(initialLoc: String, onDismiss: () -> Unit, onSave: (Long, String, String) -> Unit) {
+private fun AddMilkBagSheet(initialLoc: String, onDismiss: () -> Unit, askPump: Boolean = false, onSave: (Long, String, String) -> Unit) {
+    val repo = LocalRepoForPump.current
+    val pumpScope = LocalPumpScope.current
+    var alsoPump by remember { mutableStateOf(true) }
     val c = LocalBebekColors.current
     val now = Repository.now()
     var ml by remember { mutableStateOf(120L) }
@@ -516,7 +545,24 @@ private fun AddMilkBagSheet(initialLoc: String, onDismiss: () -> Unit, onSave: (
             "Son kullanma: ${trShortDate(exp)}${if (loc == FREEZER) " ${exp.year}" else ""} (${if (loc == FREEZER) "6 ay" else "4 gün"})",
             fontSize = 14.sp, color = c.textMuted, modifier = Modifier.padding(top = 10.dp),
         )
+        if (askPump && repo != null) {
+            Row(
+                Modifier.padding(top = 14.dp).fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable(role = Role.Checkbox) { alsoPump = !alsoPump }.padding(vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                androidx.compose.material3.Checkbox(alsoPump, null)
+                Column {
+                    Text("Sağım kaydı olarak da ekle", fontSize = 15.sp, color = c.textStrong)
+                    Text("Sağımı zaten sayaçla kaydettiyseniz kapatın.", fontSize = 13.sp, color = c.textMuted)
+                }
+            }
+        }
         PrimaryAction("Stoğa ekle", top = 20.dp) {
+            if (askPump && alsoPump && repo != null) {
+                val t = LocalDateTime(today, time)
+                // Sayfanın kapsamında çalışsın diye sheet kapanmadan önce ekleniyor.
+                pumpScope?.launch { EventClock.set(t); repo.addEvent("PUMP", "$ml ml") }
+            }
             onSave(ml, LocalDateTime(today, time).toString(), loc)
         }
     }

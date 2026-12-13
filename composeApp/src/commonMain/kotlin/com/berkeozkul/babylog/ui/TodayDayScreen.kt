@@ -328,8 +328,9 @@ fun TodayDayScreen(
         }
     }
 
-    fun endNursing() { scope.launch { LiveBackground.handle(repo, "nurse_end") } }
-    fun switchNursingSide(side: String) { scope.launch { LiveBackground.handle(repo, if (side == "Sol") "nurse_left" else "nurse_right") } }
+    // Ekranı anında güncelle; kayıt ve kilit ekranı arkadan gelir.
+    fun endNursing() { nursing = null; nursingPausedAt = null; scope.launch { LiveBackground.handle(repo, "nurse_end") } }
+    fun switchNursingSide(side: String) { nursing = nursing?.let { it.first to side }; scope.launch { LiveBackground.handle(repo, if (side == "Sol") "nurse_left" else "nurse_right") } }
     fun toggleNursingPause() { scope.launch { LiveBackground.handle(repo, "nurse_pause") } }
 
     // Yeni özellikler: ilaç sayacı, fark ettiklerimiz, gelişim dönemi
