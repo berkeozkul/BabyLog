@@ -27,7 +27,13 @@ fun guideAgeLabel(g: Guide): String = when {
     else -> "${g.minAgeMonths}–${g.maxAgeMonths} AY"
 }
 
-val GUIDES = listOf(
+/** Kısa temel rehberler + ayrıntılı rehberler; aynı kimlikte ayrıntılı sürüm kullanılır. */
+val GUIDES: List<Guide> by lazy {
+    val more = GUIDES_MORE.associateBy { it.id }
+    GUIDES_BASE.map { more[it.id] ?: it } + GUIDES_MORE.filter { m -> GUIDES_BASE.none { it.id == m.id } }
+}
+
+private val GUIDES_BASE = listOf(
     Guide("g_week1", "Bakım", "İlk hafta: beslenme, uyku ve göbek bakımı", 0, 1, 6,
         "İlk hafta sık beslenme, kısa uykular ve kordon bakımıyla geçer; çoğu zorluk geçicidir.",
         listOf(
