@@ -77,6 +77,10 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -154,6 +158,7 @@ private const val DAY_NURSING_KEY = "nursing_active"
 internal object QuickAddRequest { var tick by mutableStateOf(0) }
 private fun medDetail(d: com.berkeozkul.babylog.model.MedDose) =
     listOfNotNull(d.name, d.dose.ifBlank { null }, "her ${d.intervalHours} sa", if (d.remind) null else "sessiz").joinToString(" · ")
+private val FAB_TYPES = listOf("TEMP", "MED", "GROWTH", "PUMP", "FOOD", "NOTE")
 private val DAY_EVENT_TYPES = setOf("WAKE", "SLEEP", "NURSE", "FEED", "FOOD", "DIAPER", "TEMP", "PUMP", "MED", "SYMPTOM", "NOTE", "GROWTH", "MEMORY")
 private val DAY_MONTHS = listOf("Oca", "Şub", "Mar", "Nis", "May", "Haz", "Tem", "Ağu", "Eyl", "Eki", "Kas", "Ara")
 
@@ -467,6 +472,14 @@ fun TodayDayScreen(
         else showVoice(VoiceToast("", "Ses anlaşılamadı · mikrofon/konuşma izni açık mı?", "Tamam") { voiceToast = null })
     }
     fun openVoice() { voiceOpen = true; voiceParse = null; voiceSaid = ""; voiceStage = VoiceStage.LISTENING; speech.start() }
+    LaunchedEffect(VoiceRequest.pending) { if (VoiceRequest.pending) { VoiceRequest.pending = false; openVoice() } }
+    // Hızlı satır: son formül miktarı ve son emzirme tarafı (bugünle sınırlı değil)
+    val quickRecent by produceState<Pair<Int?, String?>>(null to null, events.size) {
+        val ev = repo.eventsSince(today.minus(DatePeriod(days = 30)).toString()).sortedByDescending { it.at }
+        val ml = ev.firstOrNull { it.type == "FEED" }?.detail?.let { Regex("(\\d+)\\s*ml").find(it)?.groupValues?.get(1)?.toIntOrNull() }
+        val side = ev.firstOrNull { it.type == "NURSE" }?.detail?.let { d -> when { d.contains("Sağ") -> "Sağ"; d.contains("Sol") -> "Sol"; else -> null } }
+        value = ml to side
+    }
     val pendingLink = DeepLinks.pending
     LaunchedEffect(pendingLink) {
         val link = pendingLink ?: return@LaunchedEffect
@@ -642,6 +655,32 @@ fun TodayDayScreen(
                         else -> {}
                     }
                 }
+                item {
+                    val (lastMl, lastSide) = quickRecent
+                    val startSide = if (lastSide == "Sol") "Sağ" else "Sol"
+                    QuickStartRow(
+                        running = when { sleepingEvent != null -> QuickKind.SLEEP; nursing != null -> QuickKind.NURSE; else -> null },
+                        nurseSide = if (lastSide == null) null else startSide,
+                        lastMl = lastMl,
+                        onTap = { k ->
+                            when (k) {
+                                QuickKind.SLEEP -> if (sleepingEvent != null) endSleep() else scope.launch { repo.addEvent("SLEEP", null); notifier.cancel(NotifyIds.SLEEP_WINDOW) }
+                                QuickKind.NURSE -> if (nursing != null) endNursing() else startNursing(startSide)
+                                QuickKind.FORMULA -> if (lastMl == null) dialogFor = "FEED" else scope.launch { addAndConfirm("FEED", "$lastMl ml", "Formül $lastMl ml") }
+                                QuickKind.DIAPER -> dialogFor = "DIAPER"
+                            }
+                        },
+                        onLong = { k ->
+                            when (k) {
+                                QuickKind.SLEEP -> dialogFor = "SLEEP"
+                                QuickKind.NURSE -> dialogFor = "NURSE"
+                                QuickKind.FORMULA -> dialogFor = "FEED"
+                                QuickKind.DIAPER -> {}
+                            }
+                        },
+                        modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp),
+                    )
+                }
                 // Üç özet kutusu
                 item {
                     var sleepMin = events.filter { it.type == "SLEEP" }.sumOf { parseMinutes(it.detail) }
@@ -721,8 +760,9 @@ fun TodayDayScreen(
             val sleepStart = sleepingEvent?.let { runCatching { LocalDateTime.parse(it.at) }.getOrNull() }
             DayQuickFab(
                 repo = repo,
-                types = quickBarTypes,
+                types = FAB_TYPES,
                 sleepStart = sleepStart,
+                onLongPress = ::openVoice,
                 onAction = { type ->
                     if (type == "VOICE") { openVoice(); return@DayQuickFab }
                     if (viewDay != null && type != "MORE" && type != "ALL") { pastType = if (type == "PEE" || type == "POOP") "DIAPER" else if (type == "WAKE") "SLEEP" else type; addToPast = true; return@DayQuickFab }
@@ -1460,7 +1500,8 @@ private fun DayRecordRow(event: Event, active: Boolean, onClick: () -> Unit) {
 
 /** Hızlı ekle: sürüklenebilir tek düğme. Dokun: menü açılır; sürükle: taşı, kenara yapışır. */
 @Composable
-private fun DayQuickFab(repo: Repository, types: List<String>, sleepStart: LocalDateTime?, onAction: (String) -> Unit) {
+private fun DayQuickFab(repo: Repository, types: List<String>, sleepStart: LocalDateTime?, onLongPress: () -> Unit, onAction: (String) -> Unit) {
+    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
     // Uyku sayacı kendi saatiyle ilerler (ekranın genel saati uyurken durabiliyor).
     var tickNow by remember { mutableStateOf(Repository.now()) }
     LaunchedEffect(sleepStart) { while (sleepStart != null) { tickNow = Repository.now(); delay(15_000) } }
@@ -1478,14 +1519,9 @@ private fun DayQuickFab(repo: Repository, types: List<String>, sleepStart: Local
         hint = repo.getSetting("fab_hint_seen") == null
     }
     val sleeping = sleepingFor != null
-    val items = buildList {
-        if (sleeping) add("WAKE")
-        types.filter { it != "SLEEP" && it != "WAKE" }.forEach { add(it) }
-        if (!sleeping) add("SLEEP")
-        if ("MED" !in this) add("MED")
-        add("ALL")
-    }.distinct().take(8)
-    fun label(t: String) = when (t) { "SLEEP" -> "Uyudu"; "WAKE" -> "Uyandı"; "ALL" -> "Tümü"; "MED" -> "İlaç"; else -> quickBarLabel(t) }
+    // Uyku, emzirme, formül ve bez Bugün'deki hızlı satırda; FAB yalnız diğerlerini açar.
+    val items = types
+    fun label(t: String) = when (t) { "TEMP" -> "Ateş"; "MED" -> "İlaç"; "GROWTH" -> "Ölçüm"; "PUMP" -> "Süt sağma"; "FOOD" -> "Ek gıda"; "NOTE" -> "Not"; "ALL" -> "Tümü"; else -> quickBarLabel(t) }
     @Composable fun icon(t: String) = when (t) { "ALL" -> BtIcons.Tumu; "MED" -> LineIcons.Pill; "SLEEP" -> LineIcons.Moon; else -> dayEventStyle(t).icon }
     @Composable fun color(t: String) = when (t) { "ALL" -> DayMuted; "MED" -> DayHealth; else -> dayEventStyle(t).color }
 
@@ -1601,7 +1637,10 @@ private fun DayQuickFab(repo: Repository, types: List<String>, sleepStart: Local
                         onDragCancel = { dragging = false },
                     )
                 }
-                .clickable {
+                .combinedClickable(
+                    onLongClickLabel = "Sesle kaydet",
+                    onLongClick = { open = false; haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress); onLongPress() },
+                ) {
                     open = !open
                     if (hint) { hint = false; scope.launch { repo.setSetting("fab_hint_seen", "1") } }
                 },
@@ -1620,6 +1659,63 @@ private fun DayQuickFab(repo: Repository, types: List<String>, sleepStart: Local
                 Icon(LineIcons.Moon, null, tint = Color.White, modifier = Modifier.size(11.dp))
                 Spacer(Modifier.width(3.dp))
                 Text("${mins / 60}:${(mins % 60).toString().padStart(2, '0')}", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color.White)
+            }
+        }
+    }
+}
+
+internal enum class QuickKind { SLEEP, NURSE, FORMULA, DIAPER }
+
+/** Durum kartının altındaki dört hızlı başlatma kutusu. */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable
+internal fun QuickStartRow(
+    running: QuickKind?,
+    nurseSide: String?,          // önerilen taraf; kayıt yoksa null
+    lastMl: Int?,
+    onTap: (QuickKind) -> Unit,
+    onLong: (QuickKind) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val cs = androidx.compose.material3.MaterialTheme.colorScheme
+    Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        QuickKind.entries.forEach { k ->
+            val name = when (k) { QuickKind.SLEEP -> "Uyku"; QuickKind.NURSE -> "Emzirme"; QuickKind.FORMULA -> "Formül"; QuickKind.DIAPER -> "Bez" }
+            val icon = when (k) {
+                QuickKind.SLEEP -> BtIcons.Uyku
+                QuickKind.NURSE -> if (nurseSide == "Sağ") BtIcons.EmzirmeSag else BtIcons.EmzirmeSol
+                QuickKind.FORMULA -> BtIcons.Biberon
+                QuickKind.DIAPER -> BtIcons.Bez
+            }
+            val isRunning = running == k
+            val hint = if (isRunning) "Sürüyor" else when (k) {
+                QuickKind.SLEEP -> "Başlat"
+                QuickKind.NURSE -> if (nurseSide == "Sağ") "Sağdan başla" else "Soldan başla"
+                QuickKind.FORMULA -> lastMl?.let { "$it ml" } ?: "Formül"
+                QuickKind.DIAPER -> "Kaydet"
+            }
+            val shape = RoundedCornerShape(14.dp)
+            Column(
+                Modifier.weight(1f).heightIn(min = 72.dp)
+                    .graphicsLayer { alpha = if (running != null && !isRunning) 0.45f else 1f }
+                    .clip(shape)
+                    .background(if (isRunning) cs.primaryContainer else DaySurface)
+                    .border(if (isRunning) 2.dp else 1.dp, if (isRunning) cs.primary else DayOutline, shape)
+                    .combinedClickable(
+                        onClickLabel = hint,
+                        onLongClick = if (k == QuickKind.DIAPER) null else ({ onLong(k) }),
+                    ) { onTap(k) }
+                    .semantics(mergeDescendants = true) {
+                        contentDescription = "$name, ${hint.lowercase()}"
+                        if (isRunning) stateDescription = "sürüyor"
+                    }
+                    .padding(horizontal = 6.dp, vertical = 10.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
+            ) {
+                Icon(icon, null, tint = cs.primary, modifier = Modifier.size(22.dp))
+                Text(name, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = DayInk, maxLines = 1, modifier = Modifier.padding(top = 4.dp).clearAndSetSemantics { })
+                Text(hint, fontSize = 10.sp, color = cs.onSurfaceVariant, maxLines = 1, modifier = Modifier.clearAndSetSemantics { })
             }
         }
     }

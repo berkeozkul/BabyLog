@@ -223,6 +223,7 @@ object LineIcons {
 
 /** Tasarımdaki ikon seti (91 ikon, tek çizim dili). Yol verisi tasarım dosyasından birebir alınmıştır. */
 object BtIcons {
+    val Mikrofon: ImageVector get() = BebekIcons.line("M12 3 a3 3 0 0 0 -3 3 v6 a3 3 0 0 0 6 0 V6 a3 3 0 0 0 -3 -3zM5.5 11.5 a6.5 6.5 0 0 0 13 0M12 18 v3M9 21 h6")
     val NavBugun: ImageVector get() = BebekIcons.line("M3 18.5 h18M6.5 18.5 a5.5 5.5 0 0 1 11 0M12 6.5 v3M5.4 10.7 l2 1.4M18.6 10.7 l-2 1.4")
     val NavSaglik: ImageVector get() = BebekIcons.line("M12 20.5 s-8 -4.7 -8 -10.6 A4.6 4.6 0 0 1 12 7 a4.6 4.6 0 0 1 8 2.9 c0 5.9 -8 10.6 -8 10.6zM7.5 12.5 h2.3 l1.2 -2 2 4 1.2 -2 h2.3")
     val NavAnne: ImageVector get() = BebekIcons.line("M12 10.5 a3.5 3.5 0 1 0 0 -7 3.5 3.5 0 0 0 0 7zM8.5 7 c0 3.2 -.6 5 -2 6.3M15.5 7 c0 3.2 .6 5 2 6.3M5 21 a7 7 0 0 1 14 0z")

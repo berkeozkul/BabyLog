@@ -44,7 +44,11 @@ internal data class TabBarActions(
     val onBaby: () -> Unit = {},
     val onNotifications: () -> Unit = {},
     val onAssistant: () -> Unit = {},
+    val onVoice: () -> Unit = {},
 )
+
+/** Üst bardaki mikrofon düğmesinden Bugün'deki sesle kayıt ekranını açma isteği. */
+internal object VoiceRequest { var pending by mutableStateOf(false) }
 
 /** Sayfaya özel ek üst bar düğmesi (Nini düğmesinin yanına eklenir). */
 internal class TopBarAction(val icon: ImageVector, val label: String, val onClick: () -> Unit)
@@ -94,6 +98,15 @@ internal fun TabTopBar(
                     .semantics { contentDescription = "Nini'ye sor" },
                 contentAlignment = Alignment.Center,
             ) { NiniOwl(34.dp, animate = false, modifier = Modifier.clearAndSetSemantics { }) }
+            Box(
+                Modifier.size(48.dp).clip(CircleShape).clickable(onClickLabel = "Sesle kaydet", onClick = actions.onVoice)
+                    .semantics { contentDescription = "Sesle kaydet" },
+                contentAlignment = Alignment.Center,
+            ) {
+                Box(Modifier.size(44.dp).clip(CircleShape).background(c.surface).border(1.dp, androidx.compose.material3.MaterialTheme.colorScheme.outlineVariant, CircleShape), contentAlignment = Alignment.Center) {
+                    Icon(BtIcons.Mikrofon, null, tint = c.textStrong, modifier = Modifier.size(20.dp))
+                }
+            }
             extra.forEach { RoundIconButton(it.icon, it.label, it.onClick) }
         }
         // Sekme sayfalarında büyük başlık gösterilmez; yalnızca varsa küçük bilgi satırı.

@@ -343,6 +343,7 @@ fun App(
                         onBaby = { overlay = Overlay.BABY_PROFILES },
                         onNotifications = { overlay = Overlay.NOTIFICATIONS },
                         onAssistant = { overlay = Overlay.ASSISTANT },
+                        onVoice = { tab = Tab.TODAY; com.berkeozkul.babylog.ui.VoiceRequest.pending = true },
                     ),
                 ) { com.berkeozkul.babylog.ui.motion.TabFade(tab, mod) { tabNow -> when (tabNow) {
                     Tab.TODAY -> TodayAdaptiveScreen(
