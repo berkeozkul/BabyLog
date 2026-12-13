@@ -588,6 +588,8 @@ fun EditEventSheet(
     var detail by remember { mutableStateOf(if (isNurse) nurseNote else if (isSleep) "" else event.detail ?: "") }
     var error by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
+    var pickStart by remember { mutableStateOf(false) }
+    var pickRange by remember { mutableStateOf(false) }
     fun parse(t: String): Int? {
         val m = Regex("""^(\d{1,2}):(\d{2})$""").find(t.trim()) ?: return null
         val h = m.groupValues[1].toInt(); val mi = m.groupValues[2].toInt()
@@ -612,15 +614,19 @@ fun EditEventSheet(
             Spacer(Modifier.width(8.dp))
             Text(style.label, fontSize = 15.sp, color = c.textStrong)
         }
-        if (isNurse || isSleep) {
+        val day = at?.date ?: Repository.today()
+        fun dt(t: String) = parse(t)?.let { LocalDateTime(day, kotlinx.datetime.LocalTime(it / 60, it % 60)) } ?: (at ?: Repository.now())
+        if (isSleep) {
             FieldLabel("Başlangıç – bitiş")
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Box(Modifier.weight(1f)) { DesignInput(time, { time = it; error = false }, "SS:DD", focused = true) }
-                Box(Modifier.weight(1f)) { DesignInput(endTime, { endTime = it; error = false }, "SS:DD") }
-            }
+            TimeField("$time – $endTime") { pickRange = true }
         } else {
-            FieldLabel("Saat")
-            DesignInput(time, { time = it; error = false }, "SS:DD", focused = true)
+            FieldLabel(if (isNurse) "Başlangıç" else "Saat")
+            TimeField(time) { pickStart = true }
+        }
+        if (pickStart) TimePickerSheet(if (isNurse) "Başlangıç saati" else "Saat", dt(time), { pickStart = false },
+            { time = sheetTime(it); error = false; pickStart = false }, dayPicker = false)
+        if (pickRange) TimeRangeSheet("Uyku saatleri", dt(time), dt(endTime), { pickRange = false }) { s, e ->
+            time = sheetTime(s); endTime = sheetTime(e); error = false; pickRange = false
         }
         if (error) Text("Saati 13:20 biçiminde yazın.", fontSize = 13.sp, color = c.error, modifier = Modifier.padding(top = 4.dp))
         if (isNurse) {

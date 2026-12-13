@@ -663,13 +663,9 @@ private fun AppointmentSheet(repo: Repository, onDismiss: () -> Unit) {
     }
     if (pickDate) FutureDatePicker(date, { pickDate = false }) { date = it }
     if (pickTime) {
-        val st = rememberTimePickerState(time.take(2).toIntOrNull() ?: 10, time.takeLast(2).toIntOrNull() ?: 0, is24Hour = true)
-        AlertDialog(
-            onDismissRequest = { pickTime = false },
-            confirmButton = { TextButton(onClick = { time = "${st.hour.toString().padStart(2, '0')}:${st.minute.toString().padStart(2, '0')}"; pickTime = false }) { Text("Tamam") } },
-            dismissButton = { TextButton(onClick = { pickTime = false }) { Text("Vazgeç") } },
-            text = { TimePicker(st) },
-        )
+        TimePickerSheet("Randevu saati", kotlinx.datetime.LocalDateTime(date, kotlinx.datetime.LocalTime(time.take(2).toIntOrNull() ?: 10, time.takeLast(2).toIntOrNull() ?: 0)),
+            { pickTime = false }, { time = "${it.hour.toString().padStart(2, '0')}:${it.minute.toString().padStart(2, '0')}"; pickTime = false },
+            allowFuture = true, dayPicker = false, quickChips = false)
     }
 }
 

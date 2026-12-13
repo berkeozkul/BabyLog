@@ -47,24 +47,7 @@ internal fun NowTimeField() {
         else -> "Dün · ${sheetTime(picked)}"
     }
     TimeField(text) { open = true }
-    if (open) {
-        val base = picked ?: now
-        val st = rememberTimePickerState(base.hour, base.minute, is24Hour = true)
-        AlertDialog(
-            onDismissRequest = { open = false },
-            confirmButton = {
-                TextButton(onClick = {
-                    val n = Repository.now()
-                    var t = LocalDateTime(n.date, LocalTime(st.hour, st.minute))
-                    if (t > n) t = LocalDateTime(n.date.minus(1, DateTimeUnit.DAY), LocalTime(st.hour, st.minute))
-                    EventClock.set(t)
-                    open = false
-                }) { Text("Tamam") }
-            },
-            dismissButton = { TextButton(onClick = { EventClock.set(null); open = false }) { Text("Şimdi") } },
-            text = { TimePicker(st) },
-        )
-    }
+    if (open) TimePickerSheet("Saat", picked ?: now, { open = false }, { EventClock.set(it); open = false })
 }
 
 /** "Şimdi" / "Saat seç" çipleri; seçilen saat EventClock'a yazılır. */
@@ -82,21 +65,5 @@ internal fun TimeChips() {
         SheetChip("Şimdi", picked == null) { EventClock.set(null) }
         SheetChip(picked?.let { (if (it.date == now.date) "Bugün " else "Dün ") + sheetTime(it) } ?: "Saat seç", picked != null) { open = true }
     }
-    if (open) {
-        val base = picked ?: now
-        val st = rememberTimePickerState(base.hour, base.minute, is24Hour = true)
-        AlertDialog(
-            onDismissRequest = { open = false },
-            confirmButton = {
-                TextButton(onClick = {
-                    val n = Repository.now()
-                    var t = LocalDateTime(n.date, LocalTime(st.hour, st.minute))
-                    if (t > n) t = LocalDateTime(n.date.minus(1, DateTimeUnit.DAY), LocalTime(st.hour, st.minute))
-                    EventClock.set(t); open = false
-                }) { Text("Tamam") }
-            },
-            dismissButton = { TextButton(onClick = { open = false }) { Text("Vazgeç") } },
-            text = { TimePicker(st) },
-        )
-    }
+    if (open) TimePickerSheet("Saat", picked ?: now, { open = false }, { EventClock.set(it); open = false })
 }

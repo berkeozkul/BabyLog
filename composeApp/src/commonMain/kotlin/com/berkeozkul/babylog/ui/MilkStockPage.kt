@@ -226,12 +226,6 @@ private fun AddMilkBagSheet(initialLoc: String, onDismiss: () -> Unit, onSave: (
         }
     }
     if (pickTime) {
-        val st = rememberTimePickerState(time.hour, time.minute, is24Hour = true)
-        AlertDialog(
-            onDismissRequest = { pickTime = false },
-            confirmButton = { TextButton(onClick = { time = LocalTime(st.hour, st.minute); pickTime = false }) { Text("Tamam") } },
-            dismissButton = { TextButton(onClick = { pickTime = false }) { Text("Vazgeç") } },
-            text = { TimePicker(st) },
-        )
+        TimePickerSheet("Sağım saati", LocalDateTime(today, time), { pickTime = false }, { time = it.time; pickTime = false }, dayPicker = false)
     }
 }

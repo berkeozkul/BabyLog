@@ -326,18 +326,9 @@ private fun SelChip(text: String, selected: Boolean, modifier: Modifier = Modifi
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun NightTimeDialog(initial: Int, onDismiss: () -> Unit, onPick: (Int) -> Unit) {
-    val st = rememberTimePickerState((initial / 60) % 24, initial % 60, is24Hour = true)
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        confirmButton = {
-            TextButton(onClick = {
-                val m = st.hour * 60 + st.minute
-                onPick(if (m < 12 * 60) m + 1440 else m)
-            }) { Text("Tamam") }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Vazgeç") } },
-        text = { TimePicker(st) },
-    )
+    TimePickerSheet("Saat", kotlinx.datetime.LocalDateTime(com.berkeozkul.babylog.data.Repository.today(), kotlinx.datetime.LocalTime((initial / 60) % 24, initial % 60)),
+        onDismiss, { val m = it.hour * 60 + it.minute; onPick(if (m < 12 * 60) m + 1440 else m) },
+        allowFuture = true, dayPicker = false, quickChips = false)
 }
 
 // ---------------------------------------------------------------------------

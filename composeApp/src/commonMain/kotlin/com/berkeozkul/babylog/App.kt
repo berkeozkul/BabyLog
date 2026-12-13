@@ -171,6 +171,14 @@ fun App(
         if (pushTokens.isNotEmpty()) com.berkeozkul.babylog.live.LivePush.registerAll(repo)
     }
 
+    // Saat seçicide son kullanılan mod
+    LaunchedEffect(repo) {
+        repo.getSetting(com.berkeozkul.babylog.ui.TimePickerPrefs.KEY)?.let { s ->
+            com.berkeozkul.babylog.ui.TimeMode.entries.firstOrNull { it.name == s }?.let { com.berkeozkul.babylog.ui.TimePickerPrefs.mode = it }
+        }
+        androidx.compose.runtime.snapshotFlow { com.berkeozkul.babylog.ui.TimePickerPrefs.mode }.collect { repo.setSetting(com.berkeozkul.babylog.ui.TimePickerPrefs.KEY, it.name) }
+    }
+
     LaunchedEffect(repo) {
         val sync = FamilySyncController(repo)
         var tokensRegistered = false

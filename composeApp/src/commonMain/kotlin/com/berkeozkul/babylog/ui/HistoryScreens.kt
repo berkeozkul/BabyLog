@@ -855,13 +855,6 @@ internal fun AddToDaySheet(day: LocalDate, initialType: String? = null, onDismis
             onSave(ADD_TYPES.first { it.first == type }.second, time, detail.trim().ifBlank { if (type == "Uyku") "1 sa" else null })
         }
     }
-    if (pick) {
-        val st = rememberTimePickerState(time.hour, time.minute, is24Hour = true)
-        AlertDialog(
-            onDismissRequest = { pick = false },
-            confirmButton = { TextButton(onClick = { time = LocalTime(st.hour, st.minute); pick = false }) { Text("Tamam") } },
-            dismissButton = { TextButton(onClick = { pick = false }) { Text("Vazgeç") } },
-            text = { TimePicker(st) },
-        )
-    }
+    if (pick) TimePickerSheet("Saat", LocalDateTime(day, time), { pick = false }, { time = it.time; pick = false }, dayPicker = false,
+        quickChips = day == com.berkeozkul.babylog.data.Repository.today())
 }
