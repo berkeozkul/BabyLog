@@ -253,6 +253,9 @@ class Repository(private val driverFactory: DriverFactory) {
 
     // ---------------------------------------------------------------- Yedekleme
 
+    /** Bebek fotoğrafı ayarları içe aktarıldıkça artar; avatarlar yeniden yüklenir. */
+    val photosVersion = kotlinx.coroutines.flow.MutableStateFlow(0)
+
     suspend fun exportJson(): String = withContext(Dispatchers.Default) {
         val data = BackupData(
             version = 3,
@@ -266,7 +269,14 @@ class Repository(private val driverFactory: DriverFactory) {
             vaccines = q.allVaccinesRaw().executeAsList()
                 .map { KeyDateDto(it.vaccineKey, it.doneDate, it.babyId) },
             settings = q.allSettingsRaw().executeAsList()
-                .map { KeyValueDto(it.key, it.value_) },
+                .map { KeyValueDto(it.key, it.value_) }
+                .map { kv ->
+                    // Bebek profil fotoğrafı yalnızca bu cihazdaki dosya yolu olarak saklanır; aile/yedek için içeriği gömülür.
+                    if (kv.key.startsWith(BABY_PHOTO_KEY) && kv.value.isNotBlank() && !kv.value.startsWith(PHOTO_DATA))
+                        driverFactory.readPhotoBase64(com.berkeozkul.babylog.photo.resolvePhotoPath(kv.value))
+                            ?.let { KeyValueDto(kv.key, PHOTO_DATA + it) } ?: kv
+                    else kv
+                },
             milestones = embedMilestonePhotos(
                 q.allMilestonesRaw().executeAsList()
                     .map { MilestoneDto(it.id, it.babyId, it.title, it.date, it.note, it.photoPath) },
@@ -314,7 +324,16 @@ class Repository(private val driverFactory: DriverFactory) {
                 data.events.forEach { q.insertEventWithId(it.id, it.babyId.takeIf { id -> id != 0L } ?: fallbackBabyId, it.type, it.at, it.detail, it.author) }
                 data.growth.forEach { q.insertGrowthWithId(it.id, it.babyId.takeIf { id -> id != 0L } ?: fallbackBabyId, it.date, it.heightCm, it.weightKg, it.headCm, it.place) }
                 data.vaccines.forEach { q.markVaccine(it.key, it.date, it.babyId.takeIf { id -> id != 0L } ?: fallbackBabyId) }
-                data.settings.forEach { q.setSetting(it.key, it.value) }
+                data.settings.forEach { kv ->
+                    val value = if (kv.key.startsWith(BABY_PHOTO_KEY) && kv.value.startsWith(PHOTO_DATA)) {
+                        val b64 = kv.value.removePrefix(PHOTO_DATA)
+                        val name = "baby-${kv.key.removePrefix(BABY_PHOTO_KEY)}-${b64.hashCode().toUInt()}.jpg"
+                        val current = q.getSetting(kv.key).executeAsOneOrNull()
+                        if (current != null && current.endsWith(name)) current
+                        else driverFactory.writePhotoBase64(name, b64) ?: current.orEmpty()
+                    } else kv.value
+                    q.setSetting(kv.key, value)
+                }
                 restoreMilestonePhotos(data.milestones, driverFactory::writePhotoBase64).forEach {
                     q.insertMilestoneWithId(it.id, it.babyId.takeIf { id -> id != 0L } ?: fallbackBabyId, it.title, it.date, it.note, it.photoPath)
                 }
@@ -326,6 +345,7 @@ class Repository(private val driverFactory: DriverFactory) {
                     q.insertDoctorItemWithId(it.id, it.babyId.takeIf { id -> id != 0L } ?: fallbackBabyId, it.kind, it.text, it.date, it.done, it.meta)
                 }
             }
+            photosVersion.value++
             activeBabyId.value = q.getSetting("active_baby_id").executeAsOneOrNull()?.toLongOrNull()
                 ?: data.babies.firstOrNull()?.id
                 ?: 0L
@@ -340,3 +360,6 @@ class Repository(private val driverFactory: DriverFactory) {
         fun today(): LocalDate = now().date
     }
 }
+
+private const val BABY_PHOTO_KEY = "baby_photo_"
+private const val PHOTO_DATA = "data:"

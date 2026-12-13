@@ -8,6 +8,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -24,14 +26,15 @@ object BabyPhotos {
     private val loaded = mutableStateMapOf<Long, String>()
     private fun key(id: Long) = "baby_photo_$id"
     fun path(id: Long): String? = loaded[id]?.ifBlank { null }
-    suspend fun load(repo: Repository, id: Long) { if (id !in loaded) loaded[id] = repo.getSetting(key(id)).orEmpty() }
+    suspend fun load(repo: Repository, id: Long, force: Boolean = false) { if (force || id !in loaded) loaded[id] = repo.getSetting(key(id)).orEmpty() }
     suspend fun set(repo: Repository, id: Long, path: String?) { repo.setSetting(key(id), path.orEmpty()); loaded[id] = path.orEmpty() }
 }
 
 @Composable
 internal fun BabyAvatar(repo: Repository, babyId: Long, name: String, size: Int = 40) {
     val c = LocalBebekColors.current
-    LaunchedEffect(babyId) { BabyPhotos.load(repo, babyId) }
+    val version by repo.photosVersion.collectAsState()
+    LaunchedEffect(babyId, version) { BabyPhotos.load(repo, babyId, force = version > 0) }
     val photo = BabyPhotos.path(babyId)
     Box(Modifier.size(size.dp).clip(CircleShape).background(c.actionContainer), contentAlignment = Alignment.Center) {
         if (photo != null) AsyncImage(com.berkeozkul.babylog.photo.photoUri(photo), name, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
