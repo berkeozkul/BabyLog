@@ -200,6 +200,9 @@ INSERT INTO milkBag(ml, storedAt, location) VALUES (?, ?, ?);
 deleteMilkBag:
 DELETE FROM milkBag WHERE id = ?;
 
+updateMilkBag:
+UPDATE milkBag SET ml = ?, location = ? WHERE id = ?;
+
 allDoctorItems:
 SELECT * FROM doctorItem WHERE babyId = ? ORDER BY date DESC, id DESC;
 

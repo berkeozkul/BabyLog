@@ -569,6 +569,11 @@ fun TodayDayScreen(
     }
 
     var showHistory by remember { mutableStateOf(false) }
+    var showMilk by remember { mutableStateOf(false) }
+    var leftover by remember { mutableStateOf<MilkUse?>(null) }
+    var milkEditing by remember { mutableStateOf(false) }
+    var milkDetail by remember { mutableStateOf<Pair<Event, MilkUse>?>(null) }
+    val milkBags by repo.milkBags().collectAsState(initial = emptyList())
     var viewDay by remember { mutableStateOf<LocalDate?>(null) }
     var viewFilter by remember { mutableStateOf(HISTORY_FILTERS.keys.toSet()) }
     var viewFilterOpen by remember { mutableStateOf(false) }
@@ -580,6 +585,10 @@ fun TodayDayScreen(
     var pastTick by remember { mutableStateOf(0) }
     val pastEvents by produceState(emptyList<Event>(), viewDay, pastTick) {
         value = viewDay?.let { d -> repo.eventsSince("${d}T00:00").filter { it.at <= "${d}T23:59:59" } }.orEmpty()
+    }
+    if (showMilk) {
+        MilkStockPage(repo, onBack = { showMilk = false }, modifier = modifier)
+        return
     }
     if (showHistory) {
         HistoryPage(repo, baby, onBack = { showHistory = false }, modifier = modifier)
@@ -696,11 +705,12 @@ fun TodayDayScreen(
                         running = setOfNotNull(sleepingEvent?.let { QuickKind.SLEEP }, nursing?.let { QuickKind.NURSE }),
                         nurseSide = if (lastSide == null) null else startSide,
                         lastMl = lastMl,
+                        stockMl = milkBags.sumOf { it.ml },
                         onTap = { k ->
                             when (k) {
                                 QuickKind.SLEEP -> if (sleepingEvent != null) endSleep() else scope.launch { repo.addEvent("SLEEP", null); notifier.cancel(NotifyIds.SLEEP_WINDOW) }
                                 QuickKind.NURSE -> if (nursing != null) endNursing() else startNursing(startSide)
-                                QuickKind.FORMULA -> if (lastMl == null) dialogFor = "FEED" else scope.launch { addAndConfirm("FEED", "$lastMl ml", "Formül $lastMl ml") }
+                                QuickKind.FORMULA -> dialogFor = "FEED"
                                 QuickKind.DIAPER -> dialogFor = "DIAPER"
                             }
                         },
@@ -736,6 +746,7 @@ fun TodayDayScreen(
                         diaperMeta = if (diaperList.isEmpty()) null else "$wet ıslak · $dirty kirli",
                     )
                 }
+                item { HomeMilkCard(repo, onOpen = { showMilk = true }, modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp)) }
 
                 medDoses.forEach { d ->
                     item(key = "med_${d.name}") {
@@ -811,27 +822,9 @@ fun TodayDayScreen(
             )
         }
         if (dialogFor == "FEED") {
-            Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.45f)).clickable { dialogFor = null })
-            nursing?.let { active ->
-                NightMiniTimer(
-                    active.second,
-                    dayTimer(daySecondsBetween(active.first, now)),
-                    Modifier.align(Alignment.TopCenter).padding(top = 140.dp, start = 20.dp, end = 20.dp),
-                )
-            }
-            FormulaSheet(
-                now = now,
-                timerRunning = nursing != null,
-                onDismiss = { dialogFor = null },
-                onSave = { amount, note ->
-                    scope.launch {
-                        repo.addEvent("FEED", formulaDetail(amount, note))
-                        dialogFor = null
-                    }
-                },
-                modifier = Modifier.align(Alignment.BottomCenter),
-            )
+            MilkFeedSheet(repo, quickRecent.first, onDismiss = { dialogFor = null }) { use -> dialogFor = null; leftover = use }
         }
+        leftover?.let { use -> LeftoverSheet(use) { keep -> leftover = null; scope.launch { resolveLeftover(repo, use, keep) } } }
         if (switchingBaby) BabySwitcherSheet(repo, baby, sleepingEvent?.let { e ->
             runCatching { LocalDateTime.parse(e.at) }.getOrNull()?.let { "uyuyor ${dayTimer(daySecondsBetween(it, now)).substringBeforeLast(':')}" }
         }, onDismiss = { switchingBaby = false }, onManage = { switchingBaby = false; onOpenProfile() })
@@ -1012,11 +1005,19 @@ fun TodayDayScreen(
             onSave = { d, h, w, hc, pl -> scope.launch { repo.updateGrowth(r.id, d, h, w, hc, pl); editGrowth = null } },
             onDelete = { scope.launch { repo.deleteGrowth(r.id); editGrowth = null } })
     }
+    milkDetail?.let { (ev, use) ->
+        MilkFeedDetailSheet(ev, use, onDismiss = { milkDetail = null }, onEdit = { milkDetail = null; milkEditing = true; editEvent = ev }, onStock = { milkDetail = null; showMilk = true })
+    }
     editEvent?.let { event ->
-        EditEventSheet(
+        var checked by remember(event.id) { mutableStateOf(event.type != "FEED" || milkEditing) }
+        if (!checked) LaunchedEffect(event.id) {
+            val use = readMilkLog(repo).firstOrNull { it.eventId == event.id }
+            if (use != null) { milkDetail = event to use; editEvent = null } else checked = true
+        }
+        if (checked) EditEventSheet(
             event = event,
-            onDismiss = { editEvent = null },
-            onSave = { at, detail -> scope.launch { repo.updateEvent(event.id, at, detail); editEvent = null } },
+            onDismiss = { editEvent = null; milkEditing = false },
+            onSave = { at, detail -> scope.launch { repo.updateEvent(event.id, at, detail); editEvent = null; milkEditing = false } },
             onDelete = { scope.launch { repo.deleteEvent(event.id); deletedEvent = event; editEvent = null; delay(8_000); if (deletedEvent?.id == event.id) deletedEvent = null } },
         )
     }
@@ -1456,7 +1457,7 @@ private fun dayEventStyle(type: String): DayEventStyle = when (type) {
     "SLEEP" -> DayEventStyle("Uyku", LineIcons.Sleep, DaySleep)
     "WAKE" -> DayEventStyle("Uyandı", BtIcons.Uyandi, DaySleep)
     "NURSE" -> DayEventStyle("Emzirme", LineIcons.Nurse, DayNurse)
-    "FEED" -> DayEventStyle("Formül", LineIcons.Formula, DayFeed)
+    "FEED" -> DayEventStyle("Süt", LineIcons.Formula, DayFeed)
     "DIAPER" -> DayEventStyle("Bez", LineIcons.Diaper, DayDiaper)
     "FOOD" -> DayEventStyle("Ek gıda", LineIcons.Food, DayFeed)
     "TEMP" -> DayEventStyle("Ateş", LineIcons.Thermometer, DayHealth)
@@ -1674,6 +1675,7 @@ internal fun QuickStartRow(
     running: Set<QuickKind>,
     nurseSide: String?,          // önerilen taraf; kayıt yoksa null
     lastMl: Int?,
+    stockMl: Long = 0,
     onTap: (QuickKind) -> Unit,
     onLong: (QuickKind) -> Unit,
     modifier: Modifier = Modifier,
@@ -1681,7 +1683,7 @@ internal fun QuickStartRow(
     val cs = androidx.compose.material3.MaterialTheme.colorScheme
     Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         QuickKind.entries.forEach { k ->
-            val name = when (k) { QuickKind.SLEEP -> "Uyku"; QuickKind.NURSE -> "Emzirme"; QuickKind.FORMULA -> "Formül"; QuickKind.DIAPER -> "Bez" }
+            val name = when (k) { QuickKind.SLEEP -> "Uyku"; QuickKind.NURSE -> "Emzirme"; QuickKind.FORMULA -> "Süt"; QuickKind.DIAPER -> "Bez" }
             val icon = when (k) {
                 QuickKind.SLEEP -> BtIcons.Uyku
                 QuickKind.NURSE -> if (nurseSide == "Sağ") BtIcons.EmzirmeSag else BtIcons.EmzirmeSol
@@ -1692,7 +1694,7 @@ internal fun QuickStartRow(
             val hint = if (isRunning) "Sürüyor" else when (k) {
                 QuickKind.SLEEP -> "Başlat"
                 QuickKind.NURSE -> if (nurseSide == "Sağ") "Sağdan başla" else "Soldan başla"
-                QuickKind.FORMULA -> lastMl?.let { "$it ml" } ?: "Formül"
+                QuickKind.FORMULA -> if (stockMl > 0) "Stok ${mlText(stockMl)}" else lastMl?.let { "$it ml" } ?: "Kaydet"
                 QuickKind.DIAPER -> "Kaydet"
             }
             val shape = RoundedCornerShape(14.dp)

@@ -197,6 +197,19 @@ class Repository(private val driverFactory: DriverFactory) {
         q.insertMilkBagWithId(bag.id, bag.ml, bag.storedAt, bag.location)
     }
 
+    suspend fun updateMilkBag(id: Long, ml: Long, location: String) = withContext(Dispatchers.Default) {
+        q.updateMilkBag(ml, location, id)
+    }
+
+    /** Olayı ekler ve kimliğini döndürür. */
+    suspend fun addEventReturningId(type: String, detail: String?): Long = withContext(Dispatchers.Default) {
+        val author = q.getSetting("sync_display_name").executeAsOneOrNull()?.trim()?.ifEmpty { null }
+        db.transactionWithResult {
+            q.insertEvent(activeBabyId.value, type, (com.berkeozkul.babylog.ui.EventClock.consume() ?: now()).toString(), detail, author)
+            q.lastInsertId().executeAsOne()
+        }
+    }
+
     suspend fun deleteMilkBag(id: Long) = withContext(Dispatchers.Default) {
         q.deleteMilkBag(id)
     }

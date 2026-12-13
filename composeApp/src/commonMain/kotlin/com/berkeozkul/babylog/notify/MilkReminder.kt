@@ -24,9 +24,8 @@ object MilkReminder {
         val nowMs = Repository.now().toInstant(tz).toEpochMilliseconds()
         val ids = mutableListOf<String>()
         bags.forEach { b ->
-            val stored = runCatching { LocalDate.parse(b.storedAt.take(10)) }.getOrNull() ?: return@forEach
             val freezer = b.location == "FREEZER"
-            val expiry = stored.plus(DatePeriod(days = if (freezer) 180 else 4))
+            val expiry = com.berkeozkul.babylog.ui.milkExpiry(b)?.date ?: return@forEach
             val remindDay = expiry.minus(DatePeriod(days = if (freezer) 7 else 1))
             val ms = LocalDateTime(remindDay, LocalTime(9, 0)).toInstant(tz).toEpochMilliseconds()
             if (ms <= nowMs) return@forEach

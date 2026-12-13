@@ -88,7 +88,8 @@ private fun recentRow(e: Event, now: LocalDateTime): RecentRow {
         "FEED", "PUMP" -> {
             val ml = Regex("(\\d+)\\s*ml", RegexOption.IGNORE_CASE).find(detail)
             val rest = if (ml != null) detail.removeRange(ml.range).trim(' ', '·', ',').trim() else detail
-            RecentRow(if (e.type == "FEED") "Formül" else eventStyle(e.type).label, rest, ml?.value?.replace(" ", " "), false)
+            if (e.type == "FEED") RecentRow(feedTitle(detail), rest.replace(Regex("^(Anne sütü|Formül)\\s*·?\\s*"), ""), null, false)
+            else RecentRow(eventStyle(e.type).label, rest, ml?.value?.replace(" ", " "), false)
         }
         else -> RecentRow(eventStyle(e.type).label, detail, null, false)
     }

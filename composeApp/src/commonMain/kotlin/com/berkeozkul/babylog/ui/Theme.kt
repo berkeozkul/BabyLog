@@ -72,7 +72,7 @@ fun eventStyle(type: String): EventStyle = when (type) {
     "WAKE" -> EventStyle(BtIcons.Uyandi, "Uyandı", BebekColors.WakeBg, BebekColors.WakeFg)
     "SLEEP" -> EventStyle(LineIcons.Sleep, "Uyudu", BebekColors.SleepBg, BebekColors.SleepFg)
     "NURSE" -> EventStyle(LineIcons.Nurse, "Emzirme", BebekColors.NurseBg, BebekColors.NurseFg)
-    "FEED" -> EventStyle(LineIcons.Formula, "Mama", BebekColors.FeedBg, BebekColors.FeedFg)
+    "FEED" -> EventStyle(LineIcons.Formula, "Süt", BebekColors.FeedBg, BebekColors.FeedFg)
     "DIAPER" -> EventStyle(LineIcons.Diaper, "Bez", BebekColors.DiaperBg, BebekColors.DiaperFg)
     "FOOD" -> EventStyle(LineIcons.Food, "Ek Gıda", BebekColors.WakeBg, BebekColors.WakeFg)
     "TEMP" -> EventStyle(LineIcons.Thermometer, "Ateş", Color(0xFFFDE3E3), BebekColors.Danger)

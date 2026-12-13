@@ -1,199 +1,494 @@
 package com.berkeozkul.babylog.ui
 
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.Orientation
-import androidx.compose.foundation.gestures.draggable
-import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TimePicker
-import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.berkeozkul.babylog.data.Repository
+import com.berkeozkul.babylog.db.Event
 import com.berkeozkul.babylog.db.MilkBag
-import kotlinx.coroutines.delay
+import com.berkeozkul.babylog.ui.motion.TabularNums
 import kotlinx.coroutines.launch
 import kotlinx.datetime.DatePeriod
+import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.LocalTime
+import kotlinx.datetime.TimeZone
 import kotlinx.datetime.daysUntil
 import kotlinx.datetime.plus
-import kotlin.math.roundToInt
+import kotlinx.datetime.toInstant
+import kotlinx.datetime.toLocalDateTime
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.json.Json
+
+/* Süt stoğu (tasarım: Milk2) — poşetler, ana sayfadan biberonla kullanım, kalan süt ve kullanılanlar. */
 
 private const val FRIDGE = "FRIDGE"
 private const val FREEZER = "FREEZER"
+/** Açılmış/kalan süt: buzdolabında, açık son kullanma zamanıyla ("OPEN|2026-12-14T13:20"). */
+private const val OPEN = "OPEN|"
 private fun shelfDays(loc: String) = if (loc == FREEZER) 180 else 4
 
+internal fun isFreezer(bag: MilkBag) = bag.location == FREEZER
 private fun bagDate(bag: MilkBag): LocalDate? = runCatching { LocalDate.parse(bag.storedAt.take(10)) }.getOrNull()
-private fun bagTime(bag: MilkBag): String? = bag.storedAt.substringAfter('T', "").take(5).ifEmpty { null }
-private fun expiryOf(bag: MilkBag) = bagDate(bag)?.plus(DatePeriod(days = shelfDays(bag.location)))
+
+/** Poşetin son kullanma anı. */
+internal fun milkExpiry(bag: MilkBag): LocalDateTime? {
+    if (bag.location.startsWith(OPEN)) return runCatching { LocalDateTime.parse(bag.location.removePrefix(OPEN)) }.getOrNull()
+    val d = bagDate(bag) ?: return null
+    return LocalDateTime(d.plus(DatePeriod(days = shelfDays(bag.location))), LocalTime(23, 59))
+}
+
 private fun thousands(n: Long): String = n.toString().reversed().chunked(3).joinToString(".").reversed()
+internal fun mlText(n: Long) = "${thousands(n)} ml"
 
-private enum class Fresh(val label: String) { EXPIRED("GEÇTİ"), SOON("YAKLAŞIYOR"), FRESH("TAZE") }
+/** FIFO: süresi en yakın, sonra en eski. */
+internal fun fifo(bags: List<MilkBag>) = bags.sortedWith(compareBy<MilkBag>({ milkExpiry(it) ?: LocalDateTime(9999, 1, 1, 0, 0) }, { it.storedAt }))
 
-/** NewMilk: buzdolabı / dondurucu stoğu, en eski üstte. */
-@Composable
-internal fun MilkStockPage(repo: Repository, onBack: () -> Unit, modifier: Modifier = Modifier) {
-    val c = LocalBebekColors.current
-    val scope = rememberCoroutineScope()
-    val today = Repository.today()
-    val all by repo.milkBags().collectAsState(initial = emptyList())
-    var loc by remember { mutableStateOf(FRIDGE) }
-    var adding by remember { mutableStateOf(false) }
-    var used by remember { mutableStateOf<MilkBag?>(null) }
-    var expandFreezer by remember { mutableStateOf(false) }
-    LaunchedEffect(used) { if (used != null) { delay(5000); used = null } }
+private fun bagLabel(bag: MilkBag) = bagDate(bag)?.let { trShortDate(it) } ?: "Poşet"
 
-    val bags = all.filter { it.location == loc }.sortedBy { it.storedAt }
-    val total = bags.sumOf { it.ml }
+private fun hoursBetween(a: LocalDateTime, b: LocalDateTime): Long {
+    val tz = TimeZone.currentSystemDefault()
+    return (b.toInstant(tz) - a.toInstant(tz)).inWholeHours
+}
 
-    Box(modifier.fillMaxSize()) {
-        DetailPage("Süt stoğu", onBack, Modifier.fillMaxSize(), subtitle = "Önce en eski kullanılır", action = "Ekle", onAction = { adding = true }) {
-            Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp)) {
-                Spacer(Modifier.height(6.dp))
-                ChoiceRow(listOf("Buzdolabı", "Dondurucu"), if (loc == FRIDGE) "Buzdolabı" else "Dondurucu", height = 44) {
-                    loc = if (it == "Buzdolabı") FRIDGE else FREEZER
-                }
-                Row(Modifier.padding(top = 14.dp), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                    Text(if (bags.isEmpty()) "0 ml" else "${thousands(total)} ml · ${bags.size} poşet", fontSize = 28.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong)
-                    Text("toplam", fontSize = 14.sp, color = c.textMuted, modifier = Modifier.padding(bottom = 4.dp))
-                }
-            }
-            Spacer(Modifier.height(12.dp))
-            Box(Modifier.fillMaxWidth().height(1.dp).background(c.border))
-            if (bags.isEmpty()) {
-                Column(Modifier.fillMaxWidth().padding(start = 32.dp, end = 32.dp, top = 64.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Box(Modifier.size(64.dp).clip(RoundedCornerShape(32.dp)).background(c.surface).border(1.dp, c.border, RoundedCornerShape(32.dp)), contentAlignment = Alignment.Center) {
-                        Icon(if (loc == FREEZER) LineIcons.Freezer else BebekIcons.line(BebekIcons.Fridge), null, tint = c.textMuted, modifier = Modifier.size(28.dp))
-                    }
-                    Text(if (loc == FREEZER) "Dondurucuda süt yok" else "Buzdolabında süt yok", fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong, modifier = Modifier.padding(top = 16.dp))
-                    Text(
-                        "Sağım kaydettiğinizde ya da poşet eklediğinizde burada en eskisi en üstte görünür.",
-                        fontSize = 16.sp, lineHeight = 24.sp, color = c.textMuted, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 8.dp),
-                    )
-                    PrimaryAction("Poşet ekle", top = 20.dp) { adding = true }
-                }
-            } else {
-                val shown = if (loc == FREEZER && !expandFreezer && bags.size > 4) bags.take(4) else bags
-                shown.forEachIndexed { i, bag ->
-                    androidx.compose.runtime.key(bag.id) {
-                        MilkRow(bag, i == 0, today) {
-                            scope.launch { repo.deleteMilkBag(bag.id); used = bag }
-                        }
-                    }
-                }
-                if (shown.size < bags.size) {
-                    Text(
-                        "+${bags.size - shown.size} poşet daha", fontSize = 15.sp, fontWeight = FontWeight.Medium, color = c.action,
-                        modifier = Modifier.fillMaxWidth().clickable { expandFreezer = true }.padding(horizontal = 20.dp, vertical = 14.dp),
-                    )
-                }
-                Text(
-                    "Saklama süreleri genel rehberliktir: buzdolabında 4 gün, dondurucuda 6 ay. Sola kaydırarak “Kullandım” işaretleyin ya da satıra dokunun.",
-                    fontSize = 13.sp, lineHeight = 19.sp, color = c.textMuted, modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
-                )
-            }
-        }
-        used?.let { bag ->
-            Row(
-                Modifier.align(Alignment.BottomCenter).padding(horizontal = 20.dp, vertical = 34.dp).fillMaxWidth()
-                    .clip(RoundedCornerShape(10.dp)).background(c.textStrong).padding(start = 14.dp, top = 4.dp, bottom = 4.dp, end = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(LineIcons.Check, null, tint = c.background, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(10.dp))
-                Text("${bag.ml} ml kullanıldı · stoktan düşüldü", color = c.background, fontSize = 15.sp, modifier = Modifier.weight(1f))
-                Text(
-                    "Geri al", color = Color(0xFF9FD3C9), fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.clickable { scope.launch { repo.restoreMilkBag(bag); used = null } }.padding(horizontal = 14.dp, vertical = 14.dp),
-                )
-            }
-        }
+/** "Buzdolabı · yarın bitiyor" ve uyarı rengi gerekip gerekmediği. */
+private fun bagStatus(bag: MilkBag, now: LocalDateTime): Pair<String, Boolean> {
+    val place = if (isFreezer(bag)) "Dondurucu" else "Buzdolabı"
+    val exp = milkExpiry(bag) ?: return place to false
+    if (bag.location.startsWith(OPEN)) {
+        val h = hoursBetween(now, exp)
+        return (if (h <= 0) "$place · süresi geçti" else "$place · kalan · $h sa içinde") to true
     }
+    val d = now.date.daysUntil(exp.date)
+    val text = when {
+        d < 0 -> "süresi geçti"
+        d == 0 -> "bugün bitiyor"
+        d == 1 -> "yarın bitiyor"
+        d < 30 -> "$d gün"
+        else -> "${d / 30} ay"
+    }
+    return "$place · $text" to (d <= 1)
+}
 
-    if (adding) AddMilkBagSheet(loc, onDismiss = { adding = false }) { ml, at, l ->
-        scope.launch { repo.addMilkBagAt(ml, at, l); loc = l }
-        adding = false
+internal fun expiringSoon(bags: List<MilkBag>, now: LocalDateTime) =
+    bags.count { b -> milkExpiry(b)?.let { now.date.daysUntil(it.date) in 0..3 } == true }
+
+/* ---------- Kullanım kaydı (ayar olarak saklanır, aileyle eşitlenir) ---------- */
+
+@Serializable
+internal data class MilkUse(
+    val at: String,
+    val bagId: Long,
+    val bagDate: String,          // "3 Ara"
+    val bagMl: Long,              // verilmeden önceki miktar
+    val given: Long,              // 0 → yalnız atıldı
+    val left: Long = 0,
+    val fate: String? = null,     // "fridge" | "discard"
+    val eventId: Long? = null,
+    val leftover: Boolean = false, // kalan sütten
+)
+
+private const val LOG_KEY = "milk_log"
+private val logJson = Json { ignoreUnknownKeys = true }
+private val logSer = ListSerializer(MilkUse.serializer())
+
+internal suspend fun readMilkLog(repo: Repository): List<MilkUse> =
+    repo.getSetting(LOG_KEY)?.let { runCatching { logJson.decodeFromString(logSer, it) }.getOrNull() }.orEmpty()
+
+private suspend fun writeMilkLog(repo: Repository, list: List<MilkUse>) =
+    repo.setSetting(LOG_KEY, logJson.encodeToString(logSer, list.takeLast(300)))
+
+/** "Süt · anne sütü 90 ml" / "Süt · formül 90 ml". */
+internal fun feedTitle(detail: String?): String {
+    val d = detail.orEmpty()
+    val ml = Regex("(\\d+)\\s*ml", RegexOption.IGNORE_CASE).find(d)?.groupValues?.get(1)
+    val kind = if (d.contains("anne sütü", ignoreCase = true)) "anne sütü" else "formül"
+    return "Süt · $kind" + (ml?.let { " $it ml" } ?: "")
+}
+
+/** Ana sayfadaki "Süt" kaydı: poşetten düşer, kayıt ekler; kalan varsa kalan bilgisini döndürür. */
+internal suspend fun saveBreastMilkFeed(repo: Repository, bag: MilkBag, given: Long): MilkUse {
+    val left = (bag.ml - given).coerceAtLeast(0)
+    val id = repo.addEventReturningId("FEED", formulaDetail(given.toInt(), "Anne sütü · ${bagLabel(bag)} poşeti"))
+    if (left == 0L) repo.deleteMilkBag(bag.id) else repo.updateMilkBag(bag.id, left, bag.location)
+    val use = MilkUse(Repository.now().toString(), bag.id, bagLabel(bag), bag.ml, given, left, null, id, bag.location.startsWith(OPEN))
+    writeMilkLog(repo, readMilkLog(repo) + use)
+    return use
+}
+
+/** Kalan süt kararı: buzdolabında 24 sa sakla ya da at. */
+internal suspend fun resolveLeftover(repo: Repository, use: MilkUse, keep: Boolean) {
+    val now = Repository.now()
+    if (keep) {
+        val tz = TimeZone.currentSystemDefault()
+        val exp = now.toInstant(tz).plus(24, DateTimeUnit.HOUR, tz).toLocalDateTime(tz)
+        repo.updateMilkBag(use.bagId, use.left, OPEN + LocalDateTime(exp.date, LocalTime(exp.hour, exp.minute)))
+    } else repo.deleteMilkBag(use.bagId)
+    val log = readMilkLog(repo).map { if (it == use) it.copy(fate = if (keep) "fridge" else "discard") else it }
+    writeMilkLog(repo, if (keep) log else log + MilkUse(now.toString(), use.bagId, use.bagDate, use.left, 0, 0, "discard", null, true))
+}
+
+/* ---------- Bileşenler ---------- */
+
+@Composable
+private fun BagGlyph(ml: Long) {
+    val c = LocalBebekColors.current
+    Box(
+        Modifier.size(36.dp, 44.dp).clip(RoundedCornerShape(8.dp, 8.dp, 12.dp, 12.dp)).background(Color(0xFFF3EBDD))
+            .border(1.dp, c.border, RoundedCornerShape(8.dp, 8.dp, 12.dp, 12.dp)).padding(bottom = 4.dp),
+        contentAlignment = Alignment.BottomCenter,
+    ) { Text("$ml", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color(0xFF202522)) }
+}
+
+@Composable
+private fun BagRow(bag: MilkBag, now: LocalDateTime, selected: Boolean = false, badge: String? = null, onClick: (() -> Unit)?) {
+    val c = LocalBebekColors.current
+    val (status, warn) = bagStatus(bag, now)
+    val shape = RoundedCornerShape(12.dp)
+    Row(
+        Modifier.padding(top = 8.dp).fillMaxWidth().clip(shape)
+            .background(if (selected) c.actionContainer else c.surface)
+            .border(if (selected) 2.dp else 1.dp, if (selected) c.action else c.border, shape)
+            .let { if (onClick != null) it.clickable(role = Role.RadioButton, onClick = onClick).semantics { this.selected = selected } else it }
+            .padding(12.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        BagGlyph(bag.ml)
+        Column(Modifier.weight(1f)) {
+            Text("${bagLabel(bag)} · ${bag.ml} ml", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong)
+            Text(status, fontSize = 12.sp, color = if (warn) c.warning else c.textMuted)
+        }
+        if (badge != null) Text(badge, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = c.action)
     }
 }
 
 @Composable
-private fun MilkRow(bag: MilkBag, first: Boolean, today: LocalDate, onUse: () -> Unit) {
+internal fun MilkSegment(options: List<String>, selected: String, modifier: Modifier = Modifier, onSelect: (String) -> Unit) {
     val c = LocalBebekColors.current
-    val exp = expiryOf(bag)
-    val left = exp?.let { today.daysUntil(it) }
-    val fresh = when {
-        left == null -> Fresh.FRESH
-        left <= 0 -> Fresh.EXPIRED
-        left <= 1 || (bag.location == FREEZER && left <= 14) -> Fresh.SOON
-        else -> Fresh.FRESH
-    }
-    val tone = when (fresh) { Fresh.EXPIRED -> c.error; Fresh.SOON -> c.warning; Fresh.FRESH -> c.success }
-    val d = bagDate(bag)
-    val stored = listOfNotNull(d?.let { trShortDate(it) }, if (bag.location == FRIDGE) bagTime(bag) else null).joinToString(" ")
-    val skt = when {
-        exp == null -> ""
-        exp == today -> "bugün"
-        bag.location == FREEZER -> trShortDate(exp)
-        else -> trShortDate(exp)
-    }
-
-    val density = LocalDensity.current
-    val actionW = with(density) { 96.dp.toPx() }
-    var drag by remember { mutableStateOf(0f) }
-    val offset by animateFloatAsState(drag)
-    Box(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
-        Row(
-            Modifier.matchParentSize().background(c.success).clickable(onClick = onUse).padding(end = 20.dp),
-            horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(LineIcons.Check, null, tint = Color.White, modifier = Modifier.size(18.dp))
-            Spacer(Modifier.width(6.dp))
-            Text("Kullandım", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+    Row(modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(c.surfaceSubtle).padding(4.dp)) {
+        options.forEach { o ->
+            val on = o == selected
+            Box(
+                Modifier.weight(1f).height(40.dp).clip(RoundedCornerShape(9.dp)).background(if (on) c.surface else Color.Transparent)
+                    .clickable(role = Role.Tab) { onSelect(o) }.semantics { this.selected = on },
+                contentAlignment = Alignment.Center,
+            ) { Text(o, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = if (on) c.textStrong else c.textMuted) }
         }
-        Row(
-            Modifier.offset { IntOffset(offset.roundToInt(), 0) }.fillMaxWidth().heightIn(min = 64.dp).background(c.background)
-                .draggable(
-                    rememberDraggableState { dx -> drag = (drag + dx).coerceIn(-actionW * 1.4f, 0f) },
-                    Orientation.Horizontal,
-                    onDragStopped = { if (drag < -actionW * 1.2f) onUse() else drag = if (drag < -actionW / 2) -actionW else 0f },
-                )
-                .clickable { if (drag != 0f) drag = 0f else onUse() }
-                .padding(horizontal = 20.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Icon(if (bag.location == FREEZER) LineIcons.Freezer else BebekIcons.line(BebekIcons.Fridge), null, tint = c.textMuted, modifier = Modifier.size(20.dp))
-            Column(Modifier.weight(1f)) {
-                if (first) Text("ÖNCE BUNU KULLAN", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = c.action)
-                Text("${bag.ml} ml", fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong)
-                Text("Sağım $stored · SKT $skt", fontSize = 14.sp, color = c.textMuted)
+    }
+}
+
+@Composable
+private fun RoundStep(label: String, desc: String, onClick: () -> Unit) {
+    val c = LocalBebekColors.current
+    Box(
+        Modifier.size(40.dp).clip(CircleShape).background(c.surface).border(1.dp, c.border, CircleShape)
+            .clickable(onClickLabel = desc, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) { Text(label, fontSize = 20.sp, color = c.textStrong) }
+}
+
+/** Ana sayfadaki "Süt" bottom sheet'i: Formül / Anne sütü. */
+@Composable
+internal fun MilkFeedSheet(
+    repo: Repository,
+    lastFormulaMl: Int?,
+    onDismiss: () -> Unit,
+    onSaved: (MilkUse?) -> Unit,
+) {
+    val c = LocalBebekColors.current
+    val scope = rememberCoroutineScope()
+    val now = Repository.now()
+    val bags by repo.milkBags().collectAsState(initial = emptyList())
+    val ordered = remember(bags) { fifo(bags) }
+    var mode by remember { mutableStateOf<String?>(null) }
+    val breast = (mode ?: if (bags.isNotEmpty()) "Anne sütü" else "Formül") == "Anne sütü"
+    var bagId by remember { mutableStateOf<Long?>(null) }
+    val bag = ordered.firstOrNull { it.id == bagId } ?: ordered.firstOrNull()
+    var showAll by remember { mutableStateOf(false) }
+    var formulaMl by remember { mutableStateOf((lastFormulaMl ?: 90).toLong()) }
+    var milkMl by remember { mutableStateOf<Long?>(null) }
+    val given = (milkMl ?: minOf(90L, bag?.ml ?: 90L)).coerceAtMost(bag?.ml ?: 999L)
+    var saving by remember { mutableStateOf(false) }
+
+    DesignSheet("Süt", onDismiss) {
+        Spacer(Modifier.height(4.dp))
+        MilkSegment(listOf("Formül", "Anne sütü"), if (breast) "Anne sütü" else "Formül") { mode = it }
+        if (breast) {
+            Text("Hangi poşet?", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong, modifier = Modifier.padding(top = 14.dp))
+            if (ordered.isEmpty()) {
+                Text("Stokta poşet yok. Süt stoğundan poşet ekleyebilir ya da formül kaydedebilirsiniz.", fontSize = 14.sp, lineHeight = 20.sp, color = c.textMuted, modifier = Modifier.padding(top = 8.dp))
+            } else {
+                val shown = if (showAll) ordered else ordered.take(2)
+                shown.forEachIndexed { i, b ->
+                    BagRow(b, now, selected = b.id == bag?.id, badge = if (i == 0) "EN ESKİ" else null) { bagId = b.id; milkMl = null }
+                }
+                if (!showAll && ordered.size > 2) {
+                    Text(
+                        "Tüm poşetler (${ordered.size}) ›", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = c.action,
+                        modifier = Modifier.padding(top = 6.dp).heightIn(min = 40.dp).clickable { showAll = true }.wrapContentHeight(Alignment.CenterVertically),
+                    )
+                }
             }
+        }
+        Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(if (breast) "Verilen miktar" else "Miktar", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong, modifier = Modifier.weight(1f))
+            val value = if (breast) given else formulaMl
+            RoundStep("−", "10 ml azalt") { if (breast) milkMl = (given - 10).coerceAtLeast(10) else formulaMl = (formulaMl - 10).coerceAtLeast(10) }
+            Text("$value ml", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = c.textStrong, style = TabularNums, modifier = Modifier.padding(horizontal = 10.dp))
+            RoundStep("+", "10 ml artır") {
+                if (breast) milkMl = (given + 10).coerceAtMost(bag?.ml ?: 999) else formulaMl = (formulaMl + 10).coerceAtMost(400)
+            }
+        }
+        PrimaryAction("Kaydet", enabled = !saving && (!breast || bag != null), top = 16.dp) {
+            saving = true
+            scope.launch {
+                if (breast && bag != null) {
+                    val use = saveBreastMilkFeed(repo, bag, given)
+                    onSaved(use.takeIf { it.left > 0 })
+                } else {
+                    repo.addEvent("FEED", formulaDetail(formulaMl.toInt(), ""))
+                    onSaved(null)
+                }
+            }
+        }
+    }
+}
+
+/** Kalan süt: buzdolabında sakla / atıldı. */
+@Composable
+internal fun LeftoverSheet(use: MilkUse, onDone: (keep: Boolean) -> Unit) {
+    val c = LocalBebekColors.current
+    var keep by remember { mutableStateOf(true) }
+    DesignSheet("Kalan süt", { onDone(keep) }) {
+        Text(
+            androidx.compose.ui.text.buildAnnotatedString {
+                append("${use.bagDate} poşetinden ")
+                pushStyle(androidx.compose.ui.text.SpanStyle(fontWeight = FontWeight.Bold)); append("${use.left} ml"); pop()
+                append(" kaldı. Ne yapalım?")
+            },
+            fontSize = 15.sp, lineHeight = 22.sp, color = c.textStrong, modifier = Modifier.padding(top = 4.dp),
+        )
+        LeftoverOption("Buzdolabında sakla", "Bebek ağzı değmediyse 24 saat içinde kullanın", keep) { keep = true }
+        LeftoverOption("Atıldı", "Stoktan düşülür, kullanılanlara “atıldı” yazılır", !keep) { keep = false }
+        Text("Bebeğin içtiği biberonda kalan süt 1–2 saat içinde atılmalı.", fontSize = 12.sp, lineHeight = 17.sp, color = c.textMuted, modifier = Modifier.padding(top = 10.dp))
+        PrimaryAction("Tamam", top = 16.dp) { onDone(keep) }
+    }
+}
+
+@Composable
+private fun LeftoverOption(title: String, sub: String, on: Boolean, onClick: () -> Unit) {
+    val c = LocalBebekColors.current
+    val shape = RoundedCornerShape(12.dp)
+    Column(
+        Modifier.padding(top = 8.dp).fillMaxWidth().clip(shape).background(if (on) c.actionContainer else c.surface)
+            .border(if (on) 2.dp else 1.dp, if (on) c.action else c.border, shape)
+            .clickable(role = Role.RadioButton, onClick = onClick).semantics { selected = on }.padding(14.dp),
+    ) {
+        Text(title, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong)
+        Text(sub, fontSize = 13.sp, color = c.textMuted)
+    }
+}
+
+/** Ana sayfa: stok > 0 iken süt stoğu kartı. */
+@Composable
+internal fun HomeMilkCard(repo: Repository, onOpen: () -> Unit, modifier: Modifier = Modifier) {
+    val c = LocalBebekColors.current
+    val bags by repo.milkBags().collectAsState(initial = emptyList())
+    val total = bags.sumOf { it.ml }
+    if (total <= 0) return
+    val soon = expiringSoon(bags, Repository.now())
+    Row(
+        modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(c.surface).border(1.dp, c.border, RoundedCornerShape(14.dp))
+            .clickable(onClick = onOpen).padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Box(Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(c.actionContainer), contentAlignment = Alignment.Center) {
+            Icon(BtIcons.Biberon, null, tint = c.actionContent, modifier = Modifier.size(22.dp))
+        }
+        Column(Modifier.weight(1f)) {
+            Text("Süt stoğu · ${mlText(total)}", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong)
             Text(
-                fresh.label, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = tone, maxLines = 1,
-                modifier = Modifier.border(1.dp, tone, RoundedCornerShape(6.dp)).padding(horizontal = 8.dp, vertical = 2.dp),
+                androidx.compose.ui.text.buildAnnotatedString {
+                    append("${bags.size} poşet")
+                    if (soon > 0) {
+                        append(" · ")
+                        pushStyle(androidx.compose.ui.text.SpanStyle(color = c.warning)); append("${countSuffix(soon)} 3 gün içinde bitiyor"); pop()
+                    }
+                },
+                fontSize = 13.sp, color = c.textMuted,
             )
         }
+        BebekIcon(BebekIcons.ChevronRight, null, size = 18.dp, tint = c.textMuted)
     }
-    Box(Modifier.fillMaxWidth().height(1.dp).background(c.border))
+}
+
+/** Beslenme kaydı ayrıntısı (poşetten verilen süt). */
+@Composable
+internal fun MilkFeedDetailSheet(event: Event, use: MilkUse, onDismiss: () -> Unit, onEdit: () -> Unit, onStock: () -> Unit) {
+    val c = LocalBebekColors.current
+    val at = runCatching { LocalDateTime.parse(event.at) }.getOrNull()
+    DesignSheet("Beslenme kaydı", onDismiss) {
+        Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Box(Modifier.size(44.dp).clip(CircleShape).background(c.actionContainer), contentAlignment = Alignment.Center) {
+                Icon(BtIcons.Biberon, null, tint = c.actionContent, modifier = Modifier.size(22.dp))
+            }
+            Column {
+                Text(feedTitle(event.detail), fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong)
+                Text(listOfNotNull(at?.let { relDay(it) }, event.author?.let { "$it verdi" }).joinToString(" · "), fontSize = 13.sp, color = c.textMuted)
+            }
+        }
+        val rows = listOfNotNull(
+            "Poşet" to "${use.bagDate} sağımı · ${use.bagMl} ml",
+            "Verilen" to "${use.given} ml",
+            if (use.left > 0) "Kalan" to "${use.left} ml" + when (use.fate) { "fridge" -> " → buzdolabında"; "discard" -> " → atıldı"; else -> "" } else null,
+        )
+        Column(Modifier.padding(top = 14.dp).fillMaxWidth().border(1.dp, c.border, RoundedCornerShape(12.dp))) {
+            rows.forEachIndexed { i, (k, v) ->
+                if (i > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(c.border))
+                Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp)) {
+                    Text(k, fontSize = 15.sp, color = c.textMuted, modifier = Modifier.weight(1f))
+                    Text(v, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = c.textStrong)
+                }
+            }
+        }
+        Row(Modifier.padding(top = 16.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            SheetOutline("Düzenle", Modifier, onEdit)
+            SheetOutline("Stokta gör", Modifier.weight(1f), onStock)
+        }
+    }
+}
+
+@Composable
+private fun SheetOutline(text: String, modifier: Modifier, onClick: () -> Unit) {
+    val c = LocalBebekColors.current
+    Box(
+        modifier.heightIn(min = 52.dp).clip(RoundedCornerShape(10.dp)).background(c.surface).border(1.dp, c.border, RoundedCornerShape(10.dp))
+            .clickable(onClick = onClick).padding(horizontal = 16.dp),
+        contentAlignment = Alignment.Center,
+    ) { Text(text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong) }
+}
+
+private fun hm(t: LocalDateTime) = "${t.hour.toString().padStart(2, '0')}:${t.minute.toString().padStart(2, '0')}"
+private fun relDay(t: LocalDateTime): String {
+    val today = Repository.today()
+    val day = when (t.date.daysUntil(today)) { 0 -> "Bugün"; 1 -> "Dün"; else -> trShortDate(t.date) }
+    return "$day ${hm(t)}"
+}
+
+/* ---------- Süt stoğu ekranı ---------- */
+
+/** Süt stoğu: özet, Stok / Kullanılanlar. Ana sayfadan ve Anne sekmesinden aynı ekran açılır. */
+@Composable
+internal fun MilkStockPage(repo: Repository, onBack: () -> Unit, modifier: Modifier = Modifier) {
+    val c = LocalBebekColors.current
+    val scope = rememberCoroutineScope()
+    val now = Repository.now()
+    val all by repo.milkBags().collectAsState(initial = emptyList())
+    val events by repo.eventsOfType("PUMP", 100).collectAsState(initial = emptyList())
+    var log by remember { mutableStateOf<List<MilkUse>>(emptyList()) }
+    LaunchedEffect(all) { log = readMilkLog(repo) }
+    var tab by remember { mutableStateOf("Stok") }
+    var adding by remember { mutableStateOf(false) }
+    var manage by remember { mutableStateOf<MilkBag?>(null) }
+
+    val weekAgo = now.date.plus(DatePeriod(days = -6))
+    fun inWeek(at: String) = runCatching { LocalDate.parse(at.take(10)) >= weekAgo }.getOrDefault(false)
+    val pumped = events.filter { it.type == "PUMP" && inWeek(it.at) }
+        .sumOf { Regex("(\\d+)\\s*ml").find(it.detail.orEmpty())?.groupValues?.get(1)?.toLongOrNull() ?: 0L }
+    val givenWeek = log.filter { inWeek(it.at) }.sumOf { it.given }
+
+    DetailPage("Süt stoğu", onBack, modifier, action = "+ Sağım", onAction = { adding = true }, divider = false, actionPill = true) {
+        Row(Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf("Stokta" to all.sumOf { it.ml }, "Bu hafta sağılan" to pumped, "Bu hafta verilen" to givenWeek).forEach { (k, v) ->
+                Column(Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).background(c.surfaceSubtle).padding(10.dp)) {
+                    Text(k, fontSize = 12.sp, color = c.textMuted, maxLines = 1)
+                    Text(mlText(v), fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong, style = TabularNums)
+                }
+            }
+        }
+        MilkSegment(listOf("Stok", "Kullanılanlar"), tab, Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp)) { tab = it }
+        if (tab == "Stok") {
+            Column(Modifier.padding(horizontal = 20.dp)) {
+                val fridge = fifo(all.filter { !isFreezer(it) })
+                val freezer = fifo(all.filter { isFreezer(it) })
+                if (all.isEmpty()) {
+                    Text("Stokta süt yok. “+ Sağım” ile poşet ekleyin.", fontSize = 15.sp, color = c.textMuted, modifier = Modifier.padding(top = 20.dp))
+                }
+                listOf("BUZDOLABI" to fridge, "DONDURUCU" to freezer).forEach { (name, list) ->
+                    if (list.isEmpty()) return@forEach
+                    Text("$name · ${list.size}", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = c.textMuted, modifier = Modifier.padding(top = 14.dp))
+                    list.forEach { b -> key(b.id) { BagRow(b, now) { manage = b } } }
+                }
+                Text(
+                    "Saklama süreleri genel rehberliktir: buzdolabında 4 gün, dondurucuda 6 ay; kalan süt buzdolabında 24 saat.",
+                    fontSize = 12.sp, lineHeight = 17.sp, color = c.textMuted, modifier = Modifier.padding(vertical = 14.dp),
+                )
+            }
+        } else {
+            val items = log.sortedByDescending { it.at }
+            if (items.isEmpty()) {
+                Text("Henüz kullanılan poşet yok. Ana sayfadaki “Süt” ile anne sütü verdiğinizde burada görünür.", fontSize = 15.sp, lineHeight = 22.sp, color = c.textMuted, modifier = Modifier.padding(20.dp))
+            } else Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 20.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp)).border(1.dp, c.border, RoundedCornerShape(14.dp)).background(c.surface)) {
+                items.forEachIndexed { i, u ->
+                    if (i > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(c.border))
+                    val discard = u.given == 0L
+                    val at = runCatching { LocalDateTime.parse(u.at) }.getOrNull()
+                    val sub = buildList {
+                        at?.let { add(relDay(it)) }
+                        if (discard) add("${u.bagMl} ml atıldı") else {
+                            add("${u.given} ml verildi")
+                            if (u.left > 0) when (u.fate) { "fridge" -> add("${u.left} ml buzdolabında"); "discard" -> add("${u.left} ml atıldı"); else -> add("${u.left} ml kaldı") }
+                        }
+                    }.joinToString(" · ")
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Box(Modifier.size(32.dp).clip(CircleShape).background(if (discard) c.surfaceSubtle else c.actionContainer), contentAlignment = Alignment.Center) {
+                            Icon(if (discard) LineIcons.Trash else LineIcons.Check, null, tint = if (discard) c.textMuted else c.actionContent, modifier = Modifier.size(16.dp))
+                        }
+                        Column(Modifier.weight(1f)) {
+                            Text("${u.bagDate} poşeti" + if (u.leftover) " (kalan)" else "", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong)
+                            Text(sub, fontSize = 13.sp, color = c.textMuted)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (adding) AddMilkBagSheet(FRIDGE, onDismiss = { adding = false }) { ml, at, l ->
+        scope.launch { repo.addMilkBagAt(ml, at, l) }
+        adding = false
+    }
+    manage?.let { b ->
+        DesignSheet("${bagLabel(b)} · ${b.ml} ml", { manage = null }, subtitle = bagStatus(b, now).first) {
+            PrimaryAction("Atıldı olarak işaretle", top = 12.dp) {
+                scope.launch {
+                    repo.deleteMilkBag(b.id)
+                    writeMilkLog(repo, readMilkLog(repo) + MilkUse(Repository.now().toString(), b.id, bagLabel(b), b.ml, 0, 0, "discard", null, b.location.startsWith(OPEN)))
+                    log = readMilkLog(repo); manage = null
+                }
+            }
+            SecondaryAction("Vazgeç", Modifier.padding(top = 8.dp)) { manage = null }
+        }
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -228,4 +523,12 @@ private fun AddMilkBagSheet(initialLoc: String, onDismiss: () -> Unit, onSave: (
     if (pickTime) {
         TimePickerSheet("Sağım saati", LocalDateTime(today, time), { pickTime = false }, { time = it.time; pickTime = false }, dayPicker = false)
     }
+}
+
+/** "2’si", "3’ü" … */
+private fun countSuffix(n: Int): String {
+    val last = n % 10
+    val s = if (last != 0) when (last) { 1, 5, 8 -> "i"; 2, 7 -> "si"; 3, 4 -> "ü"; 6 -> "sı"; else -> "u" }
+    else when ((n / 10) % 10) { 1, 3 -> "u"; 2, 5 -> "si"; 7, 8 -> "i"; 0 -> "ü"; else -> "ı" }
+    return "$n’$s"
 }
