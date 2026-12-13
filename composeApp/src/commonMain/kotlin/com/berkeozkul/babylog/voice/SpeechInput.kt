@@ -2,13 +2,21 @@ package com.berkeozkul.babylog.voice
 
 import androidx.compose.runtime.Composable
 
-/** Cihazın Türkçe konuşma tanıması. [start] dinlemeyi açar; sonuç (ya da iptalde null) onResult'a gelir. */
+/**
+ * Cihazda Türkçe konuşma tanıma (Android SpeechRecognizer, iOS SFSpeechRecognizer).
+ * Ses kaydı saklanmaz; yalnızca yazıya çevrilen metin uygulamaya gelir.
+ * [start] dinlemeyi açar; [stop] o ana kadarki metni onResult'a verir; [cancel] hiçbir şey vermez.
+ * Sonuç null ise izin yok ya da tanıma başarısız ([denied] izin durumunu söyler).
+ */
 interface SpeechInput {
-    /** Uygulama kendi "dinliyorum" katmanını göstermeli mi (iOS). Android sistem penceresini kullanır. */
     val listening: Boolean
     val partial: String
+    /** 0..1 arası ses seviyesi (dalga için); bilinmiyorsa 0. */
+    val level: Float
+    val denied: Boolean
     fun start()
     fun stop()
+    fun cancel()
 }
 
 @Composable

@@ -48,7 +48,11 @@ internal data class TabBarActions(
 )
 
 /** Üst bardaki mikrofon düğmesinden Bugün'deki sesle kayıt ekranını açma isteği. */
-internal object VoiceRequest { var pending by mutableStateOf(false) }
+internal object VoiceRequest {
+    var pending by mutableStateOf(false)
+    /** Bas-konuş ile anlaşılan metin; Bugün ekranı kaydeder ya da belirsizse paneli açar. */
+    var pttText by mutableStateOf<String?>(null)
+}
 
 /** Sayfaya özel ek üst bar düğmesi (Nini düğmesinin yanına eklenir). */
 internal class TopBarAction(val icon: ImageVector, val label: String, val onClick: () -> Unit)
@@ -100,7 +104,8 @@ internal fun TabTopBar(
             ) { NiniOwl(34.dp, animate = false, modifier = Modifier.clearAndSetSemantics { }) }
             Box(
                 Modifier.size(48.dp).clip(CircleShape).clickable(onClickLabel = "Sesle kaydet", onClick = actions.onVoice)
-                    .semantics { contentDescription = "Sesle kaydet" },
+                    .pushToTalk()
+                    .semantics { contentDescription = "Sesle kaydet · basılı tutarak konuşun" },
                 contentAlignment = Alignment.Center,
             ) {
                 Box(Modifier.size(44.dp).clip(CircleShape).background(c.surface).border(1.dp, androidx.compose.material3.MaterialTheme.colorScheme.outlineVariant, CircleShape), contentAlignment = Alignment.Center) {

@@ -30,6 +30,9 @@ import platform.darwin.dispatch_get_main_queue
 private class IosSpeech(private val deliver: (String?) -> Unit) : SpeechInput {
     override var listening by mutableStateOf(false)
     override var partial by mutableStateOf("")
+    override var level by mutableStateOf(0f)
+    override var denied by mutableStateOf(false)
+    private var cancelled = false
     private val scope = MainScope()
     private var engine: AVAudioEngine? = null
     private var request: SFSpeechAudioBufferRecognitionRequest? = null
@@ -41,9 +44,9 @@ private class IosSpeech(private val deliver: (String?) -> Unit) : SpeechInput {
         if (listening) return
         SFSpeechRecognizer.requestAuthorization { status ->
             dispatch_async(dispatch_get_main_queue()) {
-                if (status != SFSpeechRecognizerAuthorizationStatus.SFSpeechRecognizerAuthorizationStatusAuthorized) { deliver(null); return@dispatch_async }
+                if (status != SFSpeechRecognizerAuthorizationStatus.SFSpeechRecognizerAuthorizationStatusAuthorized) { denied = true; deliver(null); return@dispatch_async }
                 AVAudioSession.sharedInstance().requestRecordPermission { ok ->
-                    dispatch_async(dispatch_get_main_queue()) { if (ok) begin() else deliver(null) }
+                    dispatch_async(dispatch_get_main_queue()) { if (ok) { denied = false; begin() } else { denied = true; deliver(null) } }
                 }
             }
         }
@@ -55,17 +58,22 @@ private class IosSpeech(private val deliver: (String?) -> Unit) : SpeechInput {
         val session = AVAudioSession.sharedInstance()
         session.setCategory(AVAudioSessionCategoryRecord, AVAudioSessionModeMeasurement, AVAudioSessionCategoryOptionDuckOthers, null)
         session.setActive(true, null)
-        val req = SFSpeechAudioBufferRecognitionRequest().apply { shouldReportPartialResults = true }
+        // Ses cihazda yazıya çevrilir (destekleniyorsa sunucuya gönderilmez); ses kaydı saklanmaz.
+        val req = SFSpeechAudioBufferRecognitionRequest().apply {
+            shouldReportPartialResults = true
+            if (recognizer.supportsOnDeviceRecognition) requiresOnDeviceRecognition = true
+        }
         val eng = AVAudioEngine()
         val input = eng.inputNode
         input.installTapOnBus(0u, 1024u, input.outputFormatForBus(0u)) { buffer, _ -> buffer?.let { req.appendAudioPCMBuffer(it) } }
         eng.prepare()
         if (!eng.startAndReturnError(null)) { input.removeTapOnBus(0u); deliver(null); return }
-        engine = eng; request = req; partial = ""; done = false; listening = true
+        engine = eng; request = req; partial = ""; done = false; cancelled = false; listening = true
         task = recognizer.recognitionTaskWithRequest(req) { result, error ->
             dispatch_async(dispatch_get_main_queue()) {
                 if (result != null) {
                     partial = result.bestTranscription.formattedString
+                    level = 0.4f + (partial.length % 5) * 0.12f
                     if (result.isFinal()) finish(partial) else armSilence(1_600)
                 } else if (error != null) finish(partial)
             }
@@ -83,7 +91,7 @@ private class IosSpeech(private val deliver: (String?) -> Unit) : SpeechInput {
         done = true
         silence?.cancel()
         teardown()
-        deliver(text.trim().ifBlank { null })
+        if (!cancelled) deliver(text.trim().ifBlank { null })
     }
 
     private fun teardown() {
@@ -96,12 +104,13 @@ private class IosSpeech(private val deliver: (String?) -> Unit) : SpeechInput {
     }
 
     override fun stop() { finish(partial) }
+    override fun cancel() { cancelled = true; finish("") }
 }
 
 @Composable
 actual fun rememberSpeechInput(onResult: (String?) -> Unit): SpeechInput {
     val cb = rememberUpdatedState(onResult)
     val s = remember { IosSpeech { cb.value(it) } }
-    DisposableEffect(Unit) { onDispose { s.stop() } }
+    DisposableEffect(Unit) { onDispose { s.cancel() } }
     return s
 }

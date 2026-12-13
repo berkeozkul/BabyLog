@@ -460,18 +460,47 @@ fun TodayDayScreen(
         showVoice(VoiceToast(label, " · ${sheetTime(Repository.now())}", "Geri al") { scope.launch { added?.let { repo.deleteEvent(it.id) }; voiceToast = null } })
     }
     var voiceOpen by remember { mutableStateOf(false) }
+    var voiceDenied: () -> Boolean = { false }
     var voiceStage by remember { mutableStateOf(VoiceStage.IDLE) }
     var voiceSaid by remember { mutableStateOf("") }
     var voiceParse by remember { mutableStateOf<VoiceParse?>(null) }
     var voiceEdit by remember { mutableStateOf<Int?>(null) }
     val speech = rememberSpeechInput { text ->
         if (voiceOpen) {
-            if (text.isNullOrBlank()) voiceStage = VoiceStage.NO_PERMISSION
+            if (text.isNullOrBlank()) voiceStage = if (voiceDenied()) VoiceStage.NO_PERMISSION else { voiceSaid = ""; voiceParse = VoiceParse(emptyList(), false); VoiceStage.RESULT }
             else { voiceSaid = text; voiceParse = parseVoiceRecords(text); voiceStage = VoiceStage.RESULT }
         } else if (text != null) DeepLinks.pending = "voice_text:$text"
         else showVoice(VoiceToast("", "Ses anlaşılamadı · mikrofon/konuşma izni açık mı?", "Tamam") { voiceToast = null })
     }
+    voiceDenied = { speech.denied }
     fun openVoice() { voiceOpen = true; voiceParse = null; voiceSaid = ""; voiceStage = VoiceStage.LISTENING; speech.start() }
+    /** Anlaşılan kayıtları kaydeder; 8 sn "Geri al". Tek eylem (uyudu, emzirme başlat…) mevcut akıştan geçer. */
+    fun saveVoice(recs: List<VoiceRecord>) {
+        val action = recs.firstOrNull { it.action != null }?.action
+        if (action != null) DeepLinks.pending = action
+        val plain = recs.filter { it.action == null && it.options.isEmpty() }
+        if (plain.isEmpty()) return
+        scope.launch {
+            val ids = mutableListOf<Long>()
+            val tz = kotlinx.datetime.TimeZone.currentSystemDefault()
+            plain.forEach { r ->
+                if (r.minutesAgo > 0) EventClock.set(kotlinx.datetime.Instant.fromEpochMilliseconds(Repository.now().toInstant(tz).toEpochMilliseconds() - r.minutesAgo * 60_000L).toLocalDateTime(tz))
+                repo.addEvent(r.type, r.detail)
+                repo.lastEventOfType(r.type)?.let { ids += it.id }
+            }
+            showVoice(VoiceToast(if (ids.size == 1) "Kayıt eklendi" else "${ids.size} kayıt eklendi", " · ${plain.joinToString(", ") { it.title }}", "Geri al") {
+                scope.launch { ids.forEach { repo.deleteEvent(it) }; voiceToast = null }
+            })
+        }
+    }
+    // Bas-konuş: belirsiz değilse doğrudan kaydet, belirsizse paneli sonuçla aç.
+    LaunchedEffect(VoiceRequest.pttText) {
+        val said = VoiceRequest.pttText ?: return@LaunchedEffect
+        VoiceRequest.pttText = null
+        val p = parseVoiceRecords(said)
+        if (p.records.any { it.options.isNotEmpty() }) { voiceSaid = said; voiceParse = p; voiceStage = VoiceStage.RESULT; voiceOpen = true }
+        else saveVoice(p.records)
+    }
     LaunchedEffect(VoiceRequest.pending) { if (VoiceRequest.pending) { VoiceRequest.pending = false; openVoice() } }
     // Hızlı satır: son formül miktarı ve son emzirme tarafı (bugünle sınırlı değil)
     val quickRecent by produceState<Pair<Int?, String?>>(null to null, events.size) {
@@ -762,7 +791,6 @@ fun TodayDayScreen(
                 repo = repo,
                 types = FAB_TYPES,
                 sleepStart = sleepStart,
-                onLongPress = ::openVoice,
                 onAction = { type ->
                     if (type == "VOICE") { openVoice(); return@DayQuickFab }
                     if (viewDay != null && type != "MORE" && type != "ALL") { pastType = if (type == "PEE" || type == "POOP") "DIAPER" else if (type == "WAKE") "SLEEP" else type; addToPast = true; return@DayQuickFab }
@@ -837,50 +865,21 @@ fun TodayDayScreen(
                 )
             }
         }
-        run {
-            val rm = com.berkeozkul.babylog.ui.motion.LocalReduceMotion.current
-            val rise = com.berkeozkul.babylog.ui.motion.flowRisePx()
-            androidx.compose.animation.AnimatedVisibility(
-                voiceOpen,
-                enter = com.berkeozkul.babylog.ui.motion.Motion.flowEnter(rise, rm),
-                exit = com.berkeozkul.babylog.ui.motion.Motion.flowExit(rise, rm),
-            ) { VoiceCaptureScreen(
-            stage = voiceStage, partial = speech.partial, said = voiceSaid, parse = voiceParse, now = now,
-            onClose = { speech.stop(); voiceOpen = false },
+        if (voiceOpen) VoiceSheet(
+            stage = voiceStage, partial = speech.partial, level = speech.level, said = voiceSaid,
+            records = voiceParse?.records.orEmpty(), now = now,
+            onDismiss = { speech.cancel(); voiceOpen = false },
             onMic = { voiceStage = VoiceStage.LISTENING; speech.start() },
-            onStop = { speech.stop() },
+            onCancel = { speech.cancel(); voiceOpen = false },
+            onDone = { speech.stop() },
             onRetry = { voiceParse = null; voiceSaid = ""; voiceStage = VoiceStage.LISTENING; speech.start() },
-            onAdd = {
-                val recs = voiceParse?.records.orEmpty()
-                voiceOpen = false
-                val single = recs.singleOrNull()?.action
-                if (single != null) DeepLinks.pending = single
-                else scope.launch {
-                    val ids = mutableListOf<Long>()
-                    recs.filter { it.action == null }.forEach { r ->
-                        if (r.minutesAgo > 0) EventClock.set(kotlinx.datetime.Instant.fromEpochMilliseconds(Repository.now().toInstant(kotlinx.datetime.TimeZone.currentSystemDefault()).toEpochMilliseconds() - r.minutesAgo * 60_000L).toLocalDateTime(kotlinx.datetime.TimeZone.currentSystemDefault()))
-                        repo.addEvent(r.type, r.detail)
-                        repo.lastEventOfType(r.type)?.let { ids += it.id }
-                    }
-                    showVoice(VoiceToast("${ids.size} kayıt eklendi", " · ${recs.joinToString(", ") { it.title }}", "Geri al") {
-                        scope.launch { ids.forEach { repo.deleteEvent(it) }; voiceToast = null }
-                    })
-                }
-            },
+            onSave = { val recs = voiceParse?.records.orEmpty(); voiceOpen = false; saveVoice(recs) },
             onEdit = { voiceEdit = it },
-            onChoose = { o ->
-                voiceOpen = false
-                when (o) {
-                    "Formül", "Anne sütü" -> dialogFor = "FEED"
-                    "Ek gıda" -> dialogFor = "FOOD"
-                    "Emzirme" -> dialogFor = "NURSE"
-                    "Bez" -> dialogFor = "DIAPER"
-                    "Uyku" -> DeepLinks.pending = "voice_sleep"
-                }
+            onChoose = { i, o ->
+                voiceParse = voiceParse?.let { p -> VoiceParse(p.records.mapIndexed { j, x -> if (j == i) x.resolve(o) else x }, false) }
             },
             onManual = { voiceOpen = false; dialogFor = "ALL" },
-        ) }
-        }
+        )
         voiceEdit?.let { i ->
             val r = voiceParse?.records?.getOrNull(i)
             if (r == null) voiceEdit = null else {
@@ -1500,8 +1499,7 @@ private fun DayRecordRow(event: Event, active: Boolean, onClick: () -> Unit) {
 
 /** Hızlı ekle: sürüklenebilir tek düğme. Dokun: menü açılır; sürükle: taşı, kenara yapışır. */
 @Composable
-private fun DayQuickFab(repo: Repository, types: List<String>, sleepStart: LocalDateTime?, onLongPress: () -> Unit, onAction: (String) -> Unit) {
-    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
+private fun DayQuickFab(repo: Repository, types: List<String>, sleepStart: LocalDateTime?, onAction: (String) -> Unit) {
     // Uyku sayacı kendi saatiyle ilerler (ekranın genel saati uyurken durabiliyor).
     var tickNow by remember { mutableStateOf(Repository.now()) }
     LaunchedEffect(sleepStart) { while (sleepStart != null) { tickNow = Repository.now(); delay(15_000) } }
@@ -1637,13 +1635,11 @@ private fun DayQuickFab(repo: Repository, types: List<String>, sleepStart: Local
                         onDragCancel = { dragging = false },
                     )
                 }
-                .combinedClickable(
-                    onLongClickLabel = "Sesle kaydet",
-                    onLongClick = { open = false; haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress); onLongPress() },
-                ) {
+                .clickable {
                     open = !open
                     if (hint) { hint = false; scope.launch { repo.setSetting("fab_hint_seen", "1") } }
-                },
+                }
+                .pushToTalk(),
             contentAlignment = Alignment.Center,
         ) {
             Icon(LineIcons.Plus, null, tint = LocalBebekColors.current.actionContent, modifier = Modifier.size(24.dp).graphicsLayer { rotationZ = rot })
