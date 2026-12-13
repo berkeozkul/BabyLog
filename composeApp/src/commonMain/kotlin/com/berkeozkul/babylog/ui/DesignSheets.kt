@@ -195,7 +195,7 @@ private fun StepButton(label: String, onClick: () -> Unit) {
 
 /** Plain bordered single-line text input. */
 @Composable
-internal fun DesignInput(value: String, onChange: (String) -> Unit, placeholder: String, focused: Boolean = false) {
+internal fun DesignInput(value: String, onChange: (String) -> Unit, placeholder: String, focused: Boolean = false, keyboardOptions: androidx.compose.foundation.text.KeyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Done)) {
     val c = LocalBebekColors.current
     Box(
         Modifier.fillMaxWidth().height(50.dp).clip(RoundedCornerShape(10.dp)).background(c.surface)
@@ -208,7 +208,7 @@ internal fun DesignInput(value: String, onChange: (String) -> Unit, placeholder:
             value, onChange, singleLine = true,
             textStyle = TextStyle(fontSize = 15.sp, color = c.textStrong),
             cursorBrush = SolidColor(c.action),
-            modifier = Modifier.fillMaxWidth(), keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Done))
+            modifier = Modifier.fillMaxWidth(), keyboardOptions = keyboardOptions)
     }
 }
 

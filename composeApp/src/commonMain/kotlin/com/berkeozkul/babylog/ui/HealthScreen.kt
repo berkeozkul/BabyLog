@@ -99,7 +99,7 @@ fun HealthScreen(repo: Repository, baby: Baby, backupIo: BackupIo, modifier: Mod
     val back = { tab = HealthTab.GENERAL }
     when (tab) {
         HealthTab.VACCINES -> { VaccineCalendarPage(repo, baby, back, modifier, notifier); return }
-        HealthTab.ILLNESS -> { HealthRecordsPage(repo, back, modifier); return }
+        HealthTab.ILLNESS -> { HealthRecordsPage(repo, back, modifier, baby); return }
         HealthTab.DOCTOR -> { DoctorPage(repo, baby, backupIo, back, modifier, notifier, photoPicker = photoPicker, onReport = { tab = HealthTab.REPORT }, onVaccines = { tab = HealthTab.VACCINES }); return }
         HealthTab.TEETH -> { TeethPage(repo, baby, back, modifier); return }
         HealthTab.DEV -> { DevelopmentPage(repo, baby, back, modifier); return }
@@ -173,7 +173,7 @@ private fun HealthOverview(repo: Repository, baby: Baby, onNavigate: (HealthTab)
         Modifier.fillMaxSize().background(HealthPageBackground),
         contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 24.dp),
     ) {
-        if (latestTemp != null && latestTempValue != null && latestTempValue >= 38.0) {
+        if (latestTemp != null && latestTempValue != null && isFever(latestTemp)) {
             item {
                 HealthTemperatureAlert(
                     detail = latestTemp.detail ?: "Ateş kaydı",
@@ -763,7 +763,7 @@ private fun IllnessSection(repo: Repository) {
         items(timeline, key = { it.id }) { e ->
             val style = eventStyle(e.type)
             val value = e.detail?.replace("°C", "")?.trim()?.replace(',', '.')?.toDoubleOrNull()
-            val hotFever = e.type == "TEMP" && value != null && value >= 38.0
+            val hotFever = value != null && isFever(e)
             Card(
                 Modifier.padding(horizontal = 16.dp).fillMaxWidth(),
                 colors = CardDefaults.cardColors(

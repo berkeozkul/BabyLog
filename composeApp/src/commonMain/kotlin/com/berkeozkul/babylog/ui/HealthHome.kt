@@ -95,7 +95,7 @@ internal fun HealthHome(repo: Repository, baby: Baby, modifier: Modifier, onNavi
     val fever = temps.firstOrNull()?.let { e ->
         val v = e.detail?.substringBefore("°")?.trim()?.replace(',', '.')?.toDoubleOrNull()
         val at = runCatching { LocalDateTime.parse(e.at) }.getOrNull()
-        if (v != null && v >= 38.0 && at != null && minutesBetween(at, now) < 24 * 60) Triple(e, v, at) else null
+        if (v != null && isFever(e) && at != null && minutesBetween(at, now) < 24 * 60) Triple(e, v, at) else null
     }
     val under3m = birth == null || birth.plus(DatePeriod(months = 3)) > today
     val newborn = birth != null && birth.daysUntil(today) <= 30 && "hepb_0" !in doneMap
@@ -348,7 +348,7 @@ private fun FeverCard(value: Double, at: LocalDateTime, detail: String?, first: 
             }
         }
         Text(
-            if (under3m) "3 aydan küçük bebeklerde 38 °C ve üzeri ateşte doktorunuzu hemen arayın."
+            if (under3m) "3 aydan küçük bebeklerde ateş (koltuk altı 37,5 °C, makat 38 °C ve üzeri) varsa doktorunuzu hemen arayın."
             else "Beslenmeyi reddediyor, çok uykulu ya da nefes almakta zorlanıyorsa doktorunuzu arayın. Çok halsizse 112.",
             fontSize = 14.sp, lineHeight = 20.sp, color = c.textStrong, modifier = Modifier.padding(top = 10.dp),
         )
@@ -477,7 +477,7 @@ private fun RecentRow(e: Event, today: LocalDate) {
             Text(title, fontSize = 15.sp, fontWeight = FontWeight.Medium, color = c.textStrong, maxLines = 1)
             Text(sub, fontSize = 13.sp, color = c.textMuted)
         }
-        if (v != null) Text(if (v >= 38.0) "Ateş" else "Normal", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = if (v >= 38.0) c.warning else c.success)
+        if (v != null) Text(if (isFever(e)) "Ateş" else "Normal", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = if (isFever(e)) c.warning else c.success)
     }
 }
 

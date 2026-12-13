@@ -48,7 +48,7 @@ import kotlinx.datetime.plus
 
 private val WD_SHORT = listOf("Pzt", "Sal", "Çar", "Per", "Cum", "Cmt", "Paz")
 private val WD_LONG = listOf("Pazartesi", "Salı", "Çarşamba", "Perşembe", "Cuma", "Cumartesi", "Pazar")
-private val MONTHS = listOf("Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran", "Temmuz", "Ağustos", "Eylül", "Ekim", "Kasım", "Aralık")
+internal val MONTHS = listOf("Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran", "Temmuz", "Ağustos", "Eylül", "Ekim", "Kasım", "Aralık")
 
 internal fun monthTitle(d: LocalDate) = "${MONTHS[d.monthNumber - 1]} ${d.year}"
 internal fun dayTitle(d: LocalDate) = "${WD_LONG[d.dayOfWeek.ordinal]}, ${d.dayOfMonth} ${MONTHS[d.monthNumber - 1]}"

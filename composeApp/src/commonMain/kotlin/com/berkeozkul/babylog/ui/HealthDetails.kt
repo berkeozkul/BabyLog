@@ -80,32 +80,8 @@ internal fun StatusBadge(text: String, kind: String) {
 // ---------------------------------------------------------------------------
 
 @Composable
-internal fun HealthRecordsPage(repo: Repository, onBack: () -> Unit, modifier: Modifier = Modifier) {
-    val temps by repo.eventsOfType("TEMP", 30).collectAsState(initial = emptyList())
-    val meds by repo.eventsOfType("MED", 40).collectAsState(initial = emptyList())
-    val symptoms by repo.eventsOfType("SYMPTOM", 40).collectAsState(initial = emptyList())
-    var adding by remember { mutableStateOf(false) }
-    val scope = rememberCoroutineScope()
-    val timeline = (temps + meds + symptoms).sortedByDescending { it.at }.take(40)
-
-    DetailPage("Ateş, ilaç ve belirtiler", onBack, modifier, action = "Ekle", onAction = { adding = true }) {
-        if (timeline.isEmpty()) FootNote("Henüz sağlık kaydı yok. Ekle'ye dokunarak ateş, ilaç veya belirti kaydedin.", top = 20)
-        timeline.groupBy { it.at.take(10) }.forEach { (day, list) ->
-            val d = runCatching { LocalDate.parse(day) }.getOrNull()
-            SectionCaps(if (d == Repository.today()) "Bugün" else d?.let { trShortDate(it) } ?: day, top = 18)
-            list.forEach { e ->
-                val style = eventStyle(e.type)
-                val at = runCatching { LocalDateTime.parse(e.at) }.getOrNull()
-                ListRow(e.detail ?: style.label, style.label, trailing = at?.let(::sheetTime), chevron = false,
-                    leading = { androidx.compose.material3.Icon(style.icon, null, tint = LocalBebekColors.current.textStrong, modifier = Modifier.size(20.dp)) })
-            }
-        }
-        FootNote("38 °C üzeri sürerse ya da bebek 3 aydan küçükse vakit kaybetmeden doktora başvurun.")
-    }
-    if (adding) HealthRecordSheet(lastDoses = meds, onDismiss = { adding = false }) { type, detail ->
-        scope.launch { repo.addEvent(type, detail); adding = false }
-    }
-}
+internal fun HealthRecordsPage(repo: Repository, onBack: () -> Unit, modifier: Modifier = Modifier, baby: Baby? = null) =
+    FeverSymptomsPage(repo, baby, onBack, modifier)
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -122,20 +98,22 @@ internal fun HealthRecordSheet(initial: String = "Ateş", lastDoses: List<com.be
     var remindHours by remember { mutableIntStateOf(6) }
     var earlyWarn by remember { mutableStateOf<Int?>(null) }
 
-    DesignSheet("Sağlık kaydı", onDismiss) {
-        Spacer(Modifier.height(16.dp))
-        ChoiceRow(listOf("Ateş", "İlaç", "Belirti"), kind) { kind = it }
+    DesignSheet(if (kind == "Ateş") "Ölçüm ekle" else if (kind == "İlaç") "İlaç ekle" else "Belirti ekle", onDismiss) {
+        Spacer(Modifier.height(4.dp))
+        SheetSegment(listOf("Ateş", "Belirti", "İlaç"), kind) { kind = it }
         when (kind) {
             "Ateş" -> {
-                FieldLabel("Sıcaklık")
-                Stepper("${tenths / 10},${tenths % 10}", "°C", { tenths = (tenths - 1).coerceAtLeast(340) }, { tenths = (tenths + 1).coerceAtMost(430) })
-                FieldLabel("Ölçüm yeri")
-                ChoiceRow(listOf("Koltuk altı", "Kulak", "Alın", "Makat"), place) { place = it }
-                FieldLabel("Saat")
-                NowTimeField()
+                BigTempCounter(tenths, { tenths = (tenths - 1).coerceAtLeast(340) }, { tenths = (tenths + 1).coerceAtMost(430) })
+                SheetLabel("Nereden ölçüldü?", 16)
+                FlowRow(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TEMP_PLACES.forEach { p -> SheetChip(p, p == place) { place = p } }
+                }
+                SheetLabel("Saat", 14)
+                TimeChips()
                 FieldLabel("Eşlik eden belirtiler")
                 SymptomChips(symptoms.value) { s -> symptoms.value = if (s in symptoms.value) symptoms.value - s else symptoms.value + s }
-                if (tenths >= 380) NoteBox("38 °C ve üzeri ateş kaydedildi. 3 aydan küçük bebeklerde ya da beslenmeyi reddederse doktorunuzu arayın.", warning = true)
+                val thr = feverThreshold(place)
+                if (tenths >= (thr * 10).toInt()) NoteBox("${place.lowercase().replaceFirstChar { it.uppercase() }} ölçümünde ${trTemp(thr)} °C ve üzeri ateş sayılır. 3 aydan küçük bebekte ya da beslenmeyi reddederse doktorunuzu arayın.", warning = true)
                 PrimaryAction("Kaydet") {
                     onSave("TEMP", (listOf("${tenths / 10},${tenths % 10} °C", place) + symptoms.value).joinToString(" · "))
                 }
@@ -175,6 +153,55 @@ internal fun HealthRecordSheet(initial: String = "Ateş", lastDoses: List<com.be
                 PrimaryAction("Kaydet", enabled = symptoms.value.isNotEmpty()) { onSave("SYMPTOM", symptoms.value.joinToString(" · ")) }
             }
         }
+    }
+}
+
+@Composable
+private fun SheetSegment(items: List<String>, sel: String, onPick: (String) -> Unit) {
+    val c = LocalBebekColors.current
+    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(c.surfaceSubtle).padding(4.dp)) {
+        items.forEach { k ->
+            val on = k == sel
+            Box(Modifier.weight(1f).height(40.dp).clip(RoundedCornerShape(9.dp)).background(if (on) c.surface else androidx.compose.ui.graphics.Color.Transparent).clickable { onPick(k) },
+                contentAlignment = Alignment.Center) {
+                Text(k, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = if (on) c.textStrong else c.textMuted)
+            }
+        }
+    }
+}
+
+@Composable
+private fun SheetLabel(text: String, top: Int) =
+    Text(text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = LocalBebekColors.current.textStrong, modifier = Modifier.padding(top = top.dp))
+
+@Composable
+internal fun SheetChip(text: String, selected: Boolean, icon: androidx.compose.ui.graphics.vector.ImageVector? = null, onClick: () -> Unit) {
+    val c = LocalBebekColors.current
+    val cs = androidx.compose.material3.MaterialTheme.colorScheme
+    Row(
+        Modifier.height(44.dp).clip(RoundedCornerShape(10.dp)).background(if (selected) cs.primaryContainer else c.surface)
+            .border(if (selected) 2.dp else 1.dp, if (selected) cs.primary else c.border, RoundedCornerShape(10.dp)).clickable(onClick = onClick).padding(horizontal = 14.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        if (selected) Icon(icon ?: LineIcons.Check, null, tint = cs.onPrimaryContainer, modifier = Modifier.size(16.dp))
+        Text(text, fontSize = 15.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal, color = if (selected) cs.onPrimaryContainer else c.textStrong)
+    }
+}
+
+@Composable
+private fun BigTempCounter(tenths: Int, onMinus: () -> Unit, onPlus: () -> Unit) {
+    val c = LocalBebekColors.current
+    @Composable
+    fun Btn(t: String, f: () -> Unit) = Box(Modifier.size(52.dp).clip(CircleShape).background(c.surface).border(1.dp, c.border, CircleShape).clickable(onClick = f), contentAlignment = Alignment.Center) {
+        Text(t, fontSize = 24.sp, color = c.textStrong)
+    }
+    Row(Modifier.fillMaxWidth().padding(top = 18.dp), horizontalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {
+        Btn("−", onMinus)
+        Row(verticalAlignment = Alignment.Bottom) {
+            Text("${tenths / 10},${tenths % 10}", fontSize = 44.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong, style = com.berkeozkul.babylog.ui.motion.TabularNums)
+            Text(" °C", fontSize = 20.sp, color = c.textMuted, modifier = Modifier.padding(bottom = 7.dp))
+        }
+        Btn("+", onPlus)
     }
 }
 
