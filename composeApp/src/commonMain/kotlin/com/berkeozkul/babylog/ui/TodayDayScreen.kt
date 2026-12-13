@@ -975,6 +975,12 @@ fun TodayDayScreen(
                 onSave = { h, w, d -> scope.launch { repo.addGrowth(h, w, d); dialogFor = null } },
             )
             "MEMORY" -> { dialogFor = null; onOpenMemories() }
+            "PUMP" -> PumpSheet(
+                repo, scope,
+                onDismiss = { dialogFor = null; pumpDoneMin = null },
+                durationMin = pumpDoneMin,
+                onStartTimer = if (pump == null && pumpDoneMin == null) ::startPump else null,
+            )
             "FOOD" -> FoodSheet(
                 recentFoods = recentFoods,
                 onDismiss = { dialogFor = null },

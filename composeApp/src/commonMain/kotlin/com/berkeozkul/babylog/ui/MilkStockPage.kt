@@ -289,12 +289,7 @@ internal fun MilkFeedSheet(
 @Composable
 internal fun AddMilkBagWithPump(repo: Repository, pageScope: kotlinx.coroutines.CoroutineScope, onDismiss: () -> Unit, onAdded: () -> Unit = {}) {
     // Kapsam çağırandan gelir: sheet kapanınca kayıt yarıda kesilmesin.
-    CompositionLocalProvider(LocalRepoForPump provides repo, LocalPumpScope provides pageScope) {
-        AddMilkBagSheet(FRIDGE, onDismiss = onDismiss, askPump = true) { ml, at, l ->
-            pageScope.launch { repo.addMilkBagAt(ml, at, l); onAdded() }
-            onDismiss()
-        }
-    }
+    PumpSheet(repo, pageScope, onDismiss, onSaved = onAdded)
 }
 
 /** − [ 90 ml ] + ; sayıya dokununca tam miktar yazılır. */
@@ -467,13 +462,7 @@ private fun relDay(t: LocalDateTime): String {
 
 /** Süt stoğu: özet, Stok / Kullanılanlar. Ana sayfadan ve Anne sekmesinden aynı ekran açılır. */
 @Composable
-internal fun MilkStockPage(repo: Repository, onBack: () -> Unit, modifier: Modifier = Modifier) {
-    val pageScope = rememberCoroutineScope()
-    CompositionLocalProvider(LocalRepoForPump provides repo, LocalPumpScope provides pageScope) { MilkStockContent(repo, onBack, modifier) }
-}
-
-private val LocalRepoForPump = staticCompositionLocalOf<Repository?> { null }
-private val LocalPumpScope = staticCompositionLocalOf<kotlinx.coroutines.CoroutineScope?> { null }
+internal fun MilkStockPage(repo: Repository, onBack: () -> Unit, modifier: Modifier = Modifier) = MilkStockContent(repo, onBack, modifier)
 
 @Composable
 private fun MilkStockContent(repo: Repository, onBack: () -> Unit, modifier: Modifier) {
@@ -574,58 +563,72 @@ private fun MilkStockContent(repo: Repository, onBack: () -> Unit, modifier: Mod
     leftover?.let { use -> LeftoverSheet(use) { keep -> leftover = null; scope.launch { resolveLeftover(repo, use, keep); log = readMilkLog(repo) } } }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+/**
+ * Tek sağım sheet'i: ana sayfadaki + → Süt sağma, sağım sayacı bitişi ve Süt stoğu "+ Sağım" aynı yeri kullanır.
+ * Sağım kaydı eklenir; seçilirse süt aynı anda stoğa (buzdolabı/dondurucu) poşet olarak girer.
+ */
 @Composable
-private fun AddMilkBagSheet(initialLoc: String, onDismiss: () -> Unit, askPump: Boolean = false, onSave: (Long, String, String) -> Unit) {
-    val repo = LocalRepoForPump.current
-    val pumpScope = LocalPumpScope.current
-    var alsoPump by remember { mutableStateOf(true) }
+internal fun PumpSheet(
+    repo: Repository,
+    scope: kotlinx.coroutines.CoroutineScope,
+    onDismiss: () -> Unit,
+    durationMin: Int? = null,
+    onStartTimer: ((Int) -> Unit)? = null,
+    onSaved: () -> Unit = {},
+) {
     val c = LocalBebekColors.current
     val now = Repository.now()
+    var timer by remember { mutableStateOf(false) }
+    var target by remember { mutableStateOf(15) }
+    var side by remember { mutableStateOf<String?>("İkisi") }
     var ml by remember { mutableStateOf(120L) }
-    var loc by remember { mutableStateOf(initialLoc) }
-    var time by remember { mutableStateOf(LocalTime(now.hour, now.minute)) }
+    var at by remember { mutableStateOf(now) }
     var pickTime by remember { mutableStateOf(false) }
-    val today = now.date
-    val exp = today.plus(DatePeriod(days = shelfDays(loc)))
+    var dest by remember { mutableStateOf("Buzdolabı") }
+    val loc = if (dest == "Dondurucu") FREEZER else FRIDGE
+    val exp = at.date.plus(DatePeriod(days = shelfDays(loc)))
 
-    DesignSheet("Poşet ekle", onDismiss) {
+    DesignSheet("Sağım", onDismiss, subtitle = durationMin?.let { "Süre: ${it} dk" }) {
+        if (onStartTimer != null) {
+            FieldLabel("Nasıl kaydedelim?")
+            ChoiceRow(listOf("Zamanlayıcı başlat", "Miktarı gir"), if (timer) "Zamanlayıcı başlat" else "Miktarı gir") { timer = it == "Zamanlayıcı başlat" }
+        }
+        if (timer && onStartTimer != null) {
+            FieldLabel("Hedef süre")
+            ChoiceRow(listOf("10 dk", "15 dk", "20 dk", "30 dk"), "$target dk") { target = it.substringBefore(" ").toInt() }
+            NoteBox("Kilit ekranında hedefe doğru dolan bir çubuk görünür. Bitince \"Bitir ve ml gir\"e dokunun; süt buradan stoğa eklenir.")
+            PrimaryAction("Başlat") { onStartTimer(target) }
+            return@DesignSheet
+        }
+        FieldLabel("Taraf")
+        ChoiceRow(listOf("Sol", "Sağ", "İkisi"), side) { side = it }
         FieldLabel("Miktar")
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) { MlAmount(ml, max = 500) { ml = it } }
         Spacer(Modifier.height(8.dp))
         ChoiceRow(listOf("60", "90", "120", "150"), ml.toString(), height = 44) { ml = it.toLong() }
-        FieldLabel("Sağım tarihi ve saati")
-        TimeField("Bugün · ${sheetTime(LocalDateTime(today, time))}") { pickTime = true }
-        FieldLabel("Konum")
-        ChoiceRow(listOf("Buzdolabı", "Dondurucu"), if (loc == FRIDGE) "Buzdolabı" else "Dondurucu") { loc = if (it == "Buzdolabı") FRIDGE else FREEZER }
+        FieldLabel("Saat")
+        TimeField((if (at.date == now.date) "Bugün · " else "${trShortDate(at.date)} · ") + sheetTime(at)) { pickTime = true }
+        FieldLabel("Süt nereye?")
+        ChoiceRow(listOf("Buzdolabı", "Dondurucu", "Stoğa girmesin"), dest) { dest = it }
         Text(
-            "Son kullanma: ${trShortDate(exp)}${if (loc == FREEZER) " ${exp.year}" else ""} (${if (loc == FREEZER) "6 ay" else "4 gün"})",
+            if (dest == "Stoğa girmesin") "Yalnızca sağım kaydı eklenir (örneğin süt hemen verildiyse)."
+            else "Stoğa poşet olarak eklenir · son kullanma ${trShortDate(exp)}${if (loc == FREEZER) " ${exp.year}" else ""} (${if (loc == FREEZER) "6 ay" else "4 gün"})",
             fontSize = 14.sp, color = c.textMuted, modifier = Modifier.padding(top = 10.dp),
         )
-        if (askPump && repo != null) {
-            Row(
-                Modifier.padding(top = 14.dp).fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable(role = Role.Checkbox) { alsoPump = !alsoPump }.padding(vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                androidx.compose.material3.Checkbox(alsoPump, null)
-                Column {
-                    Text("Sağım kaydı olarak da ekle", fontSize = 15.sp, color = c.textStrong)
-                    Text("Sağımı zaten sayaçla kaydettiyseniz kapatın.", fontSize = 13.sp, color = c.textMuted)
-                }
+        PrimaryAction(if (dest == "Stoğa girmesin") "Kaydet" else "Kaydet ve stoğa ekle", top = 20.dp) {
+            val t = at
+            val detail = listOfNotNull("$ml ml", side, durationMin?.let { formatMinutes(it) }).joinToString(" · ")
+            val stock = dest != "Stoğa girmesin"
+            scope.launch {
+                EventClock.set(t)
+                repo.addEvent("PUMP", detail)
+                if (stock) repo.addMilkBagAt(ml, t.toString(), loc)
+                onSaved()
             }
-        }
-        PrimaryAction("Stoğa ekle", top = 20.dp) {
-            if (askPump && alsoPump && repo != null) {
-                val t = LocalDateTime(today, time)
-                // Sayfanın kapsamında çalışsın diye sheet kapanmadan önce ekleniyor.
-                pumpScope?.launch { EventClock.set(t); repo.addEvent("PUMP", "$ml ml") }
-            }
-            onSave(ml, LocalDateTime(today, time).toString(), loc)
+            onDismiss()
         }
     }
-    if (pickTime) {
-        TimePickerSheet("Sağım saati", LocalDateTime(today, time), { pickTime = false }, { time = it.time; pickTime = false }, dayPicker = false)
-    }
+    if (pickTime) TimePickerSheet("Sağım saati", at, { pickTime = false }, { at = it; pickTime = false })
 }
 
 /** "2’si", "3’ü" … */
