@@ -5,6 +5,7 @@ import com.berkeozkul.babylog.db.Event
 import com.berkeozkul.babylog.db.Growth
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.monthsUntil
+import kotlinx.datetime.daysUntil
 
 private fun typeName(type: String): String = when (type) {
     "WAKE" -> "uyanma"
@@ -53,7 +54,9 @@ fun buildAdvicePrompt(
     latestGrowth: Growth?,
     question: String?,
     history: List<Pair<Boolean, String>> = emptyList(),
+    withPhoto: Boolean = false,
 ): String {
+    val ageDays = runCatching { LocalDate.parse(baby.birthDate).daysUntil(today) }.getOrNull()
     val historyText = if (history.isEmpty()) "" else
         "\nBu sohbette şimdiye kadar konuşulanlar (eskiden yeniye):\n" + history.takeLast(10).joinToString("\n") { (user, t) ->
             (if (user) "Ebeveyn: " else "Sen: ") + t.replace("\n", " ").take(600)
@@ -88,5 +91,23 @@ Kurallar:
 - Yaşa uygun genel bilgi ver; kesin tıbbi iddia kurma.
 - İlaç adı, doz, doz aralığı veya tedavi planı önerme.
 - Kayıtlardan kesin olarak "normal", "güvenli" ya da "yeterli" sonucu çıkarma.
+""".trimIndent() + if (withPhoto) "\n\n" + photoRules(ageDays) else ""
+}
+
+/** Fotoğraflı sorular için ek kurallar. */
+private fun photoRules(ageDays: Int?): String {
+    val age = when {
+        ageDays == null -> "yaşı bilinmiyor"
+        ageDays < 90 -> "$ageDays günlük — 3 aydan küçük"
+        else -> "${ageDays / 30} aylık"
+    }
+    return """
+Ebeveyn bu soruyla birlikte bir FOTOĞRAF gönderdi. Bebeğin yaşı: $age.
+Fotoğraflı sorularda şu düzene kesinlikle uy:
+1. ACİL İŞARET: Fotoğrafta veya soruda morarma (dudak/yüz/tırnaklarda mavi-mor renk), nefes zorluğu (göğüs içe çekilmesi, hırıltı, hızlı nefes) ya da ${if (ageDays != null && ageDays < 90) "38 °C veya üzeri ateş (bu bebek 3 aydan küçük)" else "3 aydan küçük bebekte 38 °C veya üzeri ateş"} işareti varsa yanıtın İLK satırı tam olarak şu olsun: "⚠️ Hemen 112’yi arayın veya en yakın acile / doktora başvurun." Sonra kısaca nedenini yaz.
+2. "Gördüğüm:" başlığıyla fotoğrafta gördüğünü tarafsızca tarif et (renk, büyüklük, yer, doku). Fotoğraf net değilse bunu söyle.
+3. "Olabilecekler:" başlığıyla bu yaşta sık görülen olası nedenleri yalnızca "… olabilir" diliyle say. TANI KOYMA; "bu kesinlikle …", "bu … hastalığıdır" gibi ifadeler kullanma. İlaç, krem adı veya doz önerme.
+4. Her yanıtı "Doktora danışın, eğer…" başlığıyla bitir ve altında bu yaşa uygun 3–5 maddelik somut bir liste ver (ör. ateş eşiği, yayılma, beslenmeyi reddetme, ıslak bez azalması, halsizlik).
+5. Fotoğraftaki kişiyi tanımlamaya çalışma; bebeğin dışındaki ayrıntılara (yüz, ortam, belge) değinme.
 """.trimIndent()
 }

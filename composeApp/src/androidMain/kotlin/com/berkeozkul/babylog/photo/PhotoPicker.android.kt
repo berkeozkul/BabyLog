@@ -136,3 +136,27 @@ actual fun cropAvatarJpeg(path: String, x: Float, y: Float, w: Float, h: Float):
     out.compress(Bitmap.CompressFormat.JPEG, 82, stream)
     android.util.Base64.encodeToString(stream.toByteArray(), android.util.Base64.NO_WRAP)
 }.getOrNull()
+
+actual fun prepareChatImage(path: String): ChatImage? = try {
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeFile(path, bounds)
+    var sample = 1
+    while (maxOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= 1280) sample *= 2
+    var bmp = BitmapFactory.decodeFile(path, BitmapFactory.Options().apply { inSampleSize = sample })
+    if (bmp == null) null else {
+        val rot = when (android.media.ExifInterface(path).getAttributeInt(android.media.ExifInterface.TAG_ORIENTATION, 1)) {
+            android.media.ExifInterface.ORIENTATION_ROTATE_90 -> 90f
+            android.media.ExifInterface.ORIENTATION_ROTATE_180 -> 180f
+            android.media.ExifInterface.ORIENTATION_ROTATE_270 -> 270f
+            else -> 0f
+        }
+        if (rot != 0f) bmp = Bitmap.createBitmap(bmp, 0, 0, bmp.width, bmp.height, android.graphics.Matrix().apply { postRotate(rot) }, true)
+        fun scaled(edge: Int): Bitmap {
+            val k = minOf(1f, edge.toFloat() / maxOf(bmp.width, bmp.height))
+            return if (k >= 1f) bmp else Bitmap.createScaledBitmap(bmp, (bmp.width * k).toInt().coerceAtLeast(1), (bmp.height * k).toInt().coerceAtLeast(1), true)
+        }
+        // Bitmap'ten yeniden kodlanan JPEG hiçbir EXIF (konum, cihaz, tarih) taşımaz.
+        fun jpeg(b: Bitmap, q: Int) = java.io.ByteArrayOutputStream().also { b.compress(Bitmap.CompressFormat.JPEG, q, it) }.toByteArray()
+        ChatImage(jpeg(scaled(1280), 85), jpeg(scaled(32), 60))
+    }
+} catch (_: Throwable) { null } finally { runCatching { java.io.File(path).delete() } }

@@ -313,7 +313,7 @@ fun App(
             when (overlayNow) {
                 Overlay.PROFILE -> BabyProfilesScreen(repo, photoPicker, mod, onBack = { overlay = Overlay.NONE })
 
-                Overlay.ASSISTANT -> AssistantScreen(repo, baby!!, mod, onBack = { overlay = Overlay.NONE })
+                Overlay.ASSISTANT -> AssistantScreen(repo, baby!!, mod, onBack = { overlay = Overlay.NONE }, picker = photoPicker)
 
                 Overlay.MEMORIES -> MemoriesScreen(repo, photoPicker, mod, onBack = { overlay = Overlay.NONE }, birthDate = baby?.birthDate, babyName = baby?.name.orEmpty(), backupIo = backupIo)
 

@@ -14,7 +14,10 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
 @Serializable
-data class GeminiPart(val text: String)
+data class GeminiPart(val text: String? = null, val inlineData: GeminiInlineData? = null)
+
+@Serializable
+data class GeminiInlineData(val mimeType: String, val data: String)
 
 @Serializable
 data class GeminiContent(val parts: List<GeminiPart>, val role: String? = null)
@@ -41,7 +44,7 @@ data class GeminiResponse(
 class GeminiClient(private val apiKey: String) {
     private val http = HttpClient {
         install(ContentNegotiation) {
-            json(Json { ignoreUnknownKeys = true })
+            json(Json { ignoreUnknownKeys = true; explicitNulls = false })
         }
         install(HttpTimeout) {
             // Gemini "düşünen" modellerde yanıt 10 sn'yi rahat aşabiliyor
@@ -51,11 +54,15 @@ class GeminiClient(private val apiKey: String) {
         }
     }
 
-    suspend fun generate(prompt: String): String {
+    /**
+     * [imageJpeg] verilirse istek çok kipli (metin + görsel) gider. Görsel yalnız bu istekte
+     * gönderilir; uygulama onu hiçbir yerde saklamaz.
+     */
+    suspend fun generate(prompt: String, imageJpeg: ByteArray? = null): String {
         var last: Exception? = null
         for (model in MODELS) {
             try {
-                return generateWith(model, prompt)
+                return generateWith(model, prompt, imageJpeg)
             } catch (e: ModelUnavailable) {
                 last = e
             }
@@ -65,13 +72,18 @@ class GeminiClient(private val apiKey: String) {
 
     private class ModelUnavailable(msg: String) : Exception(msg)
 
-    private suspend fun generateWith(model: String, prompt: String): String {
+    @OptIn(kotlin.io.encoding.ExperimentalEncodingApi::class)
+    private suspend fun generateWith(model: String, prompt: String, imageJpeg: ByteArray?): String {
         val response: GeminiResponse = http.post(
             "https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent"
         ) {
             header("x-goog-api-key", apiKey)
             contentType(ContentType.Application.Json)
-            setBody(GeminiRequest(listOf(GeminiContent(listOf(GeminiPart(prompt))))))
+            val parts = buildList {
+                if (imageJpeg != null) add(GeminiPart(inlineData = GeminiInlineData("image/jpeg", kotlin.io.encoding.Base64.encode(imageJpeg))))
+                add(GeminiPart(text = prompt))
+            }
+            setBody(GeminiRequest(listOf(GeminiContent(parts))))
         }.body()
 
         response.error?.let { err ->
@@ -82,7 +94,7 @@ class GeminiClient(private val apiKey: String) {
             throw IllegalStateException(m.ifBlank { "Asistan isteği başarısız oldu." })
         }
         return response.candidates.firstOrNull()
-            ?.content?.parts?.firstOrNull()?.text
+            ?.content?.parts?.mapNotNull { it.text }?.joinToString("")?.ifBlank { null }
             ?.trim()
             ?: throw IllegalStateException("Asistandan boş yanıt geldi.")
     }

@@ -24,3 +24,13 @@ fun photoUri(path: String): String = "file://" + resolvePhotoPath(path)
  * 160 px kare JPEG yapar ve base64 döndürür. Aile içinde paylaşılan profil fotoğrafı için.
  */
 expect fun cropAvatarJpeg(path: String, x: Float, y: Float, w: Float, h: Float): String?
+
+/**
+ * Nini'ye gönderilecek fotoğraf: [jpeg] en uzun kenarı en fazla 1280 px, yeniden kodlanmış
+ * (EXIF/konum dahil hiçbir meta veri yok); [thumb] sohbet geçmişinde kalan ~32 px küçük önizleme.
+ * Yalnız bellekte tutulur.
+ */
+class ChatImage(val jpeg: ByteArray, val thumb: ByteArray)
+
+/** [path]'teki fotoğrafı [ChatImage]'e çevirir ve kaynak dosyayı siler (cihazda saklanmasın). */
+expect fun prepareChatImage(path: String): ChatImage?

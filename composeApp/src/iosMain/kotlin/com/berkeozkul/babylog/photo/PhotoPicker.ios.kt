@@ -6,6 +6,8 @@ import platform.Foundation.NSDate
 import platform.Foundation.base64EncodedStringWithOptions
 import platform.Foundation.NSDocumentDirectory
 import kotlinx.cinterop.useContents
+import kotlinx.cinterop.usePinned
+import kotlinx.cinterop.addressOf
 import platform.Foundation.NSSearchPathForDirectoriesInDomains
 import platform.Foundation.NSUserDomainMask
 import platform.Foundation.timeIntervalSince1970
@@ -159,3 +161,31 @@ actual fun cropAvatarJpeg(path: String, x: Float, y: Float, w: Float, h: Float):
     }
     UIImageJPEGRepresentation(out, 0.82)?.base64EncodedStringWithOptions(0u)
 }.getOrNull()
+
+private fun render(image: UIImage, edge: Double): UIImage {
+    val (w, h) = image.size.useContents { width to height }
+    val k = minOf(1.0, edge / maxOf(w, h))
+    val nw = (w * k).coerceAtLeast(1.0); val nh = (h * k).coerceAtLeast(1.0)
+    val format = platform.UIKit.UIGraphicsImageRendererFormat.defaultFormat().apply { setScale(1.0) }
+    return platform.UIKit.UIGraphicsImageRenderer(size = platform.CoreGraphics.CGSizeMake(nw, nh), format = format)
+        .imageWithActions { _ -> image.drawInRect(platform.CoreGraphics.CGRectMake(0.0, 0.0, nw, nh)) }
+}
+
+private fun platform.Foundation.NSData.toBytes(): ByteArray {
+    val n = length.toInt()
+    val out = ByteArray(n)
+    if (n > 0) out.usePinned { pinned -> platform.posix.memcpy(pinned.addressOf(0), bytes, length) }
+    return out
+}
+
+actual fun prepareChatImage(path: String): ChatImage? = try {
+    val image = UIImage.imageWithContentsOfFile(path)
+    if (image == null) null else {
+        // Yeniden çizilen görüntü EXIF/konum taşımaz; yön de düzelir.
+        val big = UIImageJPEGRepresentation(render(image, 1280.0), 0.85)
+        val small = UIImageJPEGRepresentation(render(image, 32.0), 0.6)
+        if (big == null || small == null) null else ChatImage(big.toBytes(), small.toBytes())
+    }
+} catch (_: Throwable) { null } finally {
+    runCatching { platform.Foundation.NSFileManager.defaultManager.removeItemAtPath(path, null) }
+}

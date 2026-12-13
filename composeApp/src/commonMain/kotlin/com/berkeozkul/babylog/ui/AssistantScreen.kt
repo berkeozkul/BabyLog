@@ -46,6 +46,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.ui.graphics.SolidColor
@@ -74,6 +75,10 @@ private data class Conversation(val id: Long, val title: String, val updatedAt: 
 private data class ChatMessage(
     val fromUser: Boolean, val text: String, val source: String? = null,
     val stats: List<List<String>> = emptyList(), val chips: List<String> = emptyList(),
+    /** Kullanıcı mesajında: fotoğrafın ~32 px'lik bulanık önizlemesi (base64). Asıl görsel saklanmaz. */
+    val thumb: String? = null,
+    /** Fotoğraflı soruya verilen yanıtta: sorunun metni (yanıt işlemleri için). */
+    val photoQuestion: String? = null,
 )
 
 // Tasarımdaki ikonlar (24'lük ızgara, 1.75 çizgi)
@@ -86,6 +91,9 @@ private const val IC_DROP = "M12 3.5c3.2 3.8 6 7.2 6 10.5a6 6 0 01-12 0c0-3.3 2.
 private const val IC_DIAPER = "M3.5 6.5h17v3.2c0 2.3-1.7 4.2-4 4.8L15 16v2.5H9V16l-1.5-1.5c-2.3-.6-4-2.5-4-4.8zM6.5 6.5v2.5M17.5 6.5v2.5"
 private const val IC_ASK = "M4 5.5A2.5 2.5 0 016.5 3h11A2.5 2.5 0 0120 5.5v8a2.5 2.5 0 01-2.5 2.5H10l-4.5 4v-4A1.5 1.5 0 014 14.5zM9.8 7.8a2.3 2.3 0 014.4.9c0 1.5-2.2 1.9-2.2 3.1M12 13.6h.01"
 private const val IC_SEARCH = "M11 18a7 7 0 100-14 7 7 0 000 14zM20 20l-4-4"
+private const val IC_CAMERA = "M4 8.5A1.5 1.5 0 015.5 7h2.3l1.5-2.2h5.4L16.2 7h2.3A1.5 1.5 0 0120 8.5v9a1.5 1.5 0 01-1.5 1.5h-13A1.5 1.5 0 014 17.5zM12 16a3.2 3.2 0 100-6.4 3.2 3.2 0 000 6.4z"
+private const val IC_CLOSE = "M6 6l12 12M18 6L6 18"
+private val PHOTO_PROMPTS = listOf("Bu döküntü ne olabilir?", "Bu kaka rengi olağan mı?", "Pişik mi, nasıl bakmalıyım?", "Gözündeki akıntı ne olabilir?")
 private const val IC_WARN = "M12 21a9 9 0 100-18 9 9 0 000 18zM12 7.5v5.5M12 16.2v.01"
 
 private val CHAT_PROMPTS = listOf(
@@ -134,7 +142,7 @@ private fun recordContext(topic: String, babyName: String, events: List<com.berk
 }
 
 @Composable
-fun AssistantScreen(repo: Repository, baby: Baby, modifier: Modifier = Modifier, onBack: () -> Unit = {}) {
+fun AssistantScreen(repo: Repository, baby: Baby, modifier: Modifier = Modifier, onBack: () -> Unit = {}, picker: com.berkeozkul.babylog.photo.PhotoPicker? = null) {
     val scope = rememberCoroutineScope()
     var apiKey by remember { mutableStateOf<String?>(null) }
     var keyLoaded by remember { mutableStateOf(false) }
@@ -147,6 +155,24 @@ fun AssistantScreen(repo: Repository, baby: Baby, modifier: Modifier = Modifier,
     var showChats by remember { mutableStateOf(false) }
     var myName by remember { mutableStateOf<String?>(null) }
     val json = remember { kotlinx.serialization.json.Json { ignoreUnknownKeys = true } }
+    // Gönderilmeyi bekleyen fotoğraf: yalnız bellekte.
+    var pendingImage by remember { mutableStateOf<com.berkeozkul.babylog.photo.ChatImage?>(null) }
+    var preparing by remember { mutableStateOf(false) }
+    var showPhotoSheet by remember { mutableStateOf(false) }
+
+    fun pickPhoto(source: com.berkeozkul.babylog.photo.PhotoSource) {
+        val p = picker ?: return
+        showPhotoSheet = false
+        p.pick(source) { path ->
+            if (path == null) return@pick
+            preparing = true
+            scope.launch {
+                val img = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { com.berkeozkul.babylog.photo.prepareChatImage(path) }
+                preparing = false
+                if (img != null) pendingImage = img
+            }
+        }
+    }
 
     LaunchedEffect(Unit) {
         apiKey = repo.getSetting(KEY_GEMINI)?.ifBlank { null }
@@ -184,8 +210,11 @@ fun AssistantScreen(repo: Repository, baby: Baby, modifier: Modifier = Modifier,
         val key = apiKey ?: return
         if (q.isBlank() || loading) return
         val history = messages.map { it.fromUser to it.text }
-        messages += ChatMessage(true, q.trim())
+        val image = pendingImage
+        @OptIn(kotlin.io.encoding.ExperimentalEncodingApi::class)
+        messages += ChatMessage(true, q.trim(), thumb = image?.let { kotlin.io.encoding.Base64.encode(it.thumb) })
         question = ""
+        pendingImage = null
         loading = true
         scope.launch {
             val today = Repository.today()
@@ -196,10 +225,11 @@ fun AssistantScreen(repo: Repository, baby: Baby, modifier: Modifier = Modifier,
             val ageMonths = birth?.let { (it.daysUntil(today) / 30.44).toInt() } ?: 0
             runCatching {
                 val growth = if (useRecords) repo.latestGrowth() else null
-                GeminiClient(key).generate(buildAdvicePrompt(baby, today, events, growth, q, history))
+                GeminiClient(key).generate(buildAdvicePrompt(baby, today, events, growth, q, history, withPhoto = image != null), image?.jpeg)
             }.onSuccess { answer ->
                 val (stats, source, chips) = if (useRecords) recordContext(chatTopic(q), baby.name, events, today, ageMonths) else Triple(emptyList(), null, emptyList())
-                messages += ChatMessage(false, answer, source, stats, chips)
+                messages += if (image != null) ChatMessage(false, answer, photoQuestion = q.trim())
+                else ChatMessage(false, answer, source, stats, chips)
             }.onFailure { messages += ChatMessage(false, it.message ?: "Bir şeyler ters gitti.") }
             loading = false
             persist()
@@ -236,6 +266,17 @@ fun AssistantScreen(repo: Repository, baby: Baby, modifier: Modifier = Modifier,
         babyName = baby.name, myName = myName, messages = messages, loading = loading, question = question,
         onQuestion = { question = it }, onAsk = ::ask, onBack = onBack,
         onChats = { persist(); showChats = true }, onNew = { newChat() }, modifier = modifier,
+        canPhoto = picker != null, pendingThumb = pendingImage?.jpeg, preparing = preparing,
+        onPhoto = { showPhotoSheet = true }, onRemovePhoto = { pendingImage = null },
+        onSaveSymptom = { q -> scope.launch { repo.addEvent("SYMPTOM", "Fotoğraflı soru: " + q.take(120)) } },
+        onAddQuestion = { q -> scope.launch { addDoctorQuestion(repo, q.take(200), topic = "Nini") } },
+    )
+    if (showPhotoSheet) PhotoAskSheet(
+        onDismiss = { showPhotoSheet = false },
+        onCamera = { pickPhoto(com.berkeozkul.babylog.photo.PhotoSource.CAMERA) },
+        onGallery = { pickPhoto(com.berkeozkul.babylog.photo.PhotoSource.GALLERY) },
+        onPrompt = { p -> question = p },
+        selected = question,
     )
 }
 
@@ -384,7 +425,11 @@ private fun SetupButton(text: String, filled: Boolean, onClick: () -> Unit) {
 private fun NiniChat(
     babyName: String, myName: String?, messages: List<ChatMessage>, loading: Boolean, question: String,
     onQuestion: (String) -> Unit, onAsk: (String) -> Unit, onBack: () -> Unit, onChats: () -> Unit, onNew: () -> Unit, modifier: Modifier,
+    canPhoto: Boolean = false, pendingThumb: ByteArray? = null, preparing: Boolean = false,
+    onPhoto: () -> Unit = {}, onRemovePhoto: () -> Unit = {},
+    onSaveSymptom: (String) -> Unit = {}, onAddQuestion: (String) -> Unit = {},
 ) {
+    val done = remember { mutableStateListOf<String>() }
     val c = LocalBebekColors.current
     val cs = androidx.compose.material3.MaterialTheme.colorScheme
     val scroll = rememberScrollState()
@@ -429,7 +474,17 @@ private fun NiniChat(
             }
             messages.forEachIndexed { i, m ->
                 if (m.fromUser) {
-                    Box(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 14.dp), contentAlignment = Alignment.CenterEnd) {
+                    @OptIn(kotlin.io.encoding.ExperimentalEncodingApi::class)
+                    val thumbBytes = remember(m.thumb) { m.thumb?.let { runCatching { kotlin.io.encoding.Base64.decode(it) }.getOrNull() } }
+                    if (thumbBytes != null) Box(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 14.dp), contentAlignment = Alignment.CenterEnd) {
+                        // Yalnız küçük, bulanık önizleme kalır; asıl fotoğraf gönderildikten sonra hiçbir yerde tutulmaz.
+                        Box(Modifier.size(96.dp).clip(RoundedCornerShape(14.dp)).background(c.surfaceSubtle), contentAlignment = Alignment.Center) {
+                            coil3.compose.AsyncImage(thumbBytes, "Gönderilen fotoğrafın bulanık önizlemesi", contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize().blur(8.dp))
+                            Ic(IC_CAMERA, 22.dp, Color.White)
+                        }
+                    }
+                    Box(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = if (thumbBytes != null) 6.dp else 14.dp), contentAlignment = Alignment.CenterEnd) {
                         Text(m.text, fontSize = 15.sp, lineHeight = 21.sp, color = cs.onPrimary,
                             modifier = Modifier.fillMaxWidth(0.78f).wrapContentWidth(Alignment.End)
                                 .clip(RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp, bottomEnd = 4.dp, bottomStart = 18.dp)).background(cs.primary)
@@ -450,6 +505,20 @@ private fun NiniChat(
                             }
                         }
                         m.source?.let { Text(it, fontSize = 12.sp, color = c.textMuted, modifier = Modifier.padding(top = 8.dp)) }
+                        m.photoQuestion?.let { pq ->
+                            Row(Modifier.padding(top = 10.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                listOf("s$i" to "Belirti olarak kaydet", "q$i" to "Doktora soru ekle").forEach { (id, label) ->
+                                    val isDone = id in done
+                                    Box(Modifier.height(36.dp).clip(RoundedCornerShape(18.dp)).background(if (isDone) cs.primaryContainer else c.surface)
+                                        .border(1.dp, if (isDone) cs.primaryContainer else c.border, RoundedCornerShape(18.dp))
+                                        .clickable(enabled = !isDone) { done += id; if (id.startsWith("s")) onSaveSymptom(pq) else onAddQuestion(pq) }
+                                        .padding(horizontal = 14.dp), contentAlignment = Alignment.Center) {
+                                        Text(if (!isDone) label else if (id.startsWith("s")) "✓ Belirtilere eklendi" else "✓ Soracaklarım’a eklendi",
+                                            fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = if (isDone) cs.onPrimaryContainer else c.textStrong)
+                                    }
+                                }
+                            }
+                        }
                         if (m.chips.isNotEmpty() && i == messages.lastIndex && !loading) Row(
                             Modifier.padding(top = 10.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
@@ -472,7 +541,23 @@ private fun NiniChat(
         }
         // Giriş çubuğu
         Box(Modifier.fillMaxWidth().height(1.dp).background(c.border))
+        if (pendingThumb != null || preparing) Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Box(Modifier.size(64.dp)) {
+                Box(Modifier.matchParentSize().clip(RoundedCornerShape(12.dp)).background(c.surfaceSubtle).border(1.dp, c.border, RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
+                    if (pendingThumb != null) coil3.compose.AsyncImage(pendingThumb, "Eklenecek fotoğraf", contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                    else CircularProgressIndicator(Modifier.size(20.dp), color = cs.primary, strokeWidth = 2.dp)
+                }
+                if (pendingThumb != null) Box(
+                    Modifier.align(Alignment.TopEnd).offset(x = 8.dp, y = (-8).dp).size(28.dp).clip(CircleShape).background(c.textStrong).clickable(onClick = onRemovePhoto),
+                    contentAlignment = Alignment.Center,
+                ) { Icon(BebekIcons.line(IC_CLOSE), "Fotoğrafı kaldır", Modifier.size(14.dp), tint = Color.White) }
+            }
+            Text(if (preparing) "Fotoğraf hazırlanıyor…" else "Fotoğraf sorunuzla gönderilecek · konum bilgisi silindi", fontSize = 12.sp, lineHeight = 16.sp, color = c.textMuted, modifier = Modifier.weight(1f))
+        }
         Row(Modifier.fillMaxWidth().background(c.background).padding(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (canPhoto) Box(Modifier.size(44.dp).clip(CircleShape).background(c.surface).border(1.dp, c.border, CircleShape).clickable(enabled = !loading && !preparing, onClick = onPhoto), contentAlignment = Alignment.Center) {
+                Icon(BebekIcons.line(IC_CAMERA), "Fotoğraf ekle", Modifier.size(20.dp), tint = c.textStrong)
+            }
             Box(Modifier.size(44.dp).clip(CircleShape).background(c.surface).border(1.dp, c.border, CircleShape).clickable { speech.start() }, contentAlignment = Alignment.Center) {
                 Icon(BebekIcons.line(BebekIcons.Mic), "Sesle sor", Modifier.size(20.dp), tint = c.textStrong)
             }
@@ -486,7 +571,7 @@ private fun NiniChat(
                     decorationBox = { inner -> Box { if (question.isEmpty()) Text(if (speech.listening) speech.partial.ifEmpty { "Dinliyorum…" } else "Bir şey sorun…", fontSize = 15.sp, color = c.textMuted); inner() } },
                 )
             }
-            val canSend = question.isNotBlank() && !loading
+            val canSend = question.isNotBlank() && !loading && !preparing
             Box(Modifier.size(44.dp).clip(CircleShape).background(if (canSend) cs.primary else c.border).clickable(enabled = canSend) { onAsk(question) }, contentAlignment = Alignment.Center) {
                 Icon(BebekIcons.line(IC_SEND), "Gönder", Modifier.size(20.dp), tint = Color.White)
             }
@@ -592,5 +677,37 @@ private fun ChatList(chats: List<Conversation>, modifier: Modifier, onBack: () -
                 }
             }
         }
+    }
+}
+
+// ---------------------------------------------------------------------------- Fotoğrafla sor
+
+@Composable
+private fun PhotoAskSheet(onDismiss: () -> Unit, onCamera: () -> Unit, onGallery: () -> Unit, onPrompt: (String) -> Unit, selected: String) {
+    val c = LocalBebekColors.current
+    val cs = androidx.compose.material3.MaterialTheme.colorScheme
+    DesignSheet("Fotoğrafla sor", onDismiss, subtitle = "Döküntü, kaka rengi, pişik gibi görünen şeyler için") {
+        Column(Modifier.padding(horizontal = 20.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(c.background).border(1.dp, c.border, RoundedCornerShape(14.dp))) {
+            listOf(Triple(IC_CAMERA, "Fotoğraf çek", onCamera), Triple(BebekIcons.Image, "Galeriden seç", onGallery)).forEachIndexed { i, (icon, label, action) ->
+                if (i > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(c.border))
+                Row(Modifier.fillMaxWidth().height(56.dp).clickable(onClick = action).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Ic(icon, 22.dp, cs.primary)
+                    Text(label, fontSize = 16.sp, color = c.textStrong, modifier = Modifier.weight(1f))
+                }
+            }
+        }
+        Text("HAZIR SORULAR", fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.6.sp, color = c.textMuted, modifier = Modifier.padding(start = 20.dp, top = 18.dp, bottom = 8.dp))
+        androidx.compose.foundation.layout.FlowRow(Modifier.padding(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            PHOTO_PROMPTS.forEach { p ->
+                val on = p == selected
+                Box(Modifier.height(36.dp).clip(RoundedCornerShape(18.dp)).background(if (on) cs.primaryContainer else c.surface)
+                    .border(1.dp, if (on) cs.primary else c.border, RoundedCornerShape(18.dp)).clickable { onPrompt(p) }.padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
+                    Text(p, fontSize = 13.sp, color = if (on) cs.onPrimaryContainer else c.textStrong)
+                }
+            }
+        }
+        NoteBox("Fotoğraf göndermeden önce küçültülür ve konum gibi bilgileri silinir. Yalnız yanıt için Google Gemini’ye gönderilir; uygulama fotoğrafı saklamaz, sohbette yalnız bulanık küçük bir önizleme kalır. Nini tanı koymaz; acil bir durumda 112’yi arayın.",
+            modifier = Modifier.padding(horizontal = 20.dp))
+        Spacer(Modifier.height(20.dp))
     }
 }
