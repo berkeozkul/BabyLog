@@ -72,42 +72,52 @@ actual class BackupIo(private val activity: ComponentActivity) {
         }
     }
 
-    actual fun sharePdf(fileName: String, doc: com.berkeozkul.babylog.report.PdfDoc) {
-        runCatching {
-            val pdf = android.graphics.pdf.PdfDocument()
-            val page = pdf.startPage(android.graphics.pdf.PdfDocument.PageInfo.Builder(595, 842, 1).create())
-            val cv = page.canvas
-            val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
-            doc.ops.forEach { op ->
-                when (op) {
-                    is com.berkeozkul.babylog.report.PdfOp.Text -> {
-                        paint.style = android.graphics.Paint.Style.FILL
-                        paint.color = op.color.toInt(); paint.textSize = op.size
-                        paint.typeface = if (op.bold) android.graphics.Typeface.DEFAULT_BOLD else android.graphics.Typeface.DEFAULT
-                        paint.textAlign = if (op.alignRight) android.graphics.Paint.Align.RIGHT else android.graphics.Paint.Align.LEFT
-                        cv.drawText(op.text, op.x, op.y, paint)
-                    }
-                    is com.berkeozkul.babylog.report.PdfOp.Line -> {
-                        paint.style = android.graphics.Paint.Style.STROKE; paint.color = op.color.toInt(); paint.strokeWidth = op.width
-                        cv.drawLine(op.x1, op.y1, op.x2, op.y2, paint)
-                    }
-                    is com.berkeozkul.babylog.report.PdfOp.Poly -> {
-                        paint.style = android.graphics.Paint.Style.STROKE; paint.color = op.color.toInt(); paint.strokeWidth = op.width
-                        val path = android.graphics.Path()
-                        op.points.forEachIndexed { i, (x, y) -> if (i == 0) path.moveTo(x, y) else path.lineTo(x, y) }
-                        cv.drawPath(path, paint)
-                    }
-                    is com.berkeozkul.babylog.report.PdfOp.Dot -> {
-                        paint.style = android.graphics.Paint.Style.FILL; paint.color = op.color.toInt()
-                        cv.drawCircle(op.x, op.y, op.r, paint)
-                    }
+    private fun renderPdf(fileName: String, doc: com.berkeozkul.babylog.report.PdfDoc): File {
+        val pdf = android.graphics.pdf.PdfDocument()
+        val page = pdf.startPage(android.graphics.pdf.PdfDocument.PageInfo.Builder(595, 842, 1).create())
+        val cv = page.canvas
+        val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+        doc.ops.forEach { op ->
+            when (op) {
+                is com.berkeozkul.babylog.report.PdfOp.Text -> {
+                    paint.style = android.graphics.Paint.Style.FILL
+                    paint.color = op.color.toInt(); paint.textSize = op.size
+                    paint.typeface = if (op.bold) android.graphics.Typeface.DEFAULT_BOLD else android.graphics.Typeface.DEFAULT
+                    paint.textAlign = if (op.alignRight) android.graphics.Paint.Align.RIGHT else android.graphics.Paint.Align.LEFT
+                    cv.drawText(op.text, op.x, op.y, paint)
+                }
+                is com.berkeozkul.babylog.report.PdfOp.Line -> {
+                    paint.style = android.graphics.Paint.Style.STROKE; paint.color = op.color.toInt(); paint.strokeWidth = op.width
+                    cv.drawLine(op.x1, op.y1, op.x2, op.y2, paint)
+                }
+                is com.berkeozkul.babylog.report.PdfOp.Poly -> {
+                    paint.style = android.graphics.Paint.Style.STROKE; paint.color = op.color.toInt(); paint.strokeWidth = op.width
+                    val path = android.graphics.Path()
+                    op.points.forEachIndexed { i, (x, y) -> if (i == 0) path.moveTo(x, y) else path.lineTo(x, y) }
+                    cv.drawPath(path, paint)
+                }
+                is com.berkeozkul.babylog.report.PdfOp.Dot -> {
+                    paint.style = android.graphics.Paint.Style.FILL; paint.color = op.color.toInt()
+                    cv.drawCircle(op.x, op.y, op.r, paint)
+                }
+                is com.berkeozkul.babylog.report.PdfOp.Rect -> {
+                    paint.style = if (op.fill) android.graphics.Paint.Style.FILL else android.graphics.Paint.Style.STROKE
+                    paint.color = op.color.toInt(); paint.strokeWidth = op.stroke
+                    cv.drawRoundRect(op.x, op.y, op.x + op.w, op.y + op.h, op.r, op.r, paint)
                 }
             }
-            pdf.finishPage(page)
-            val dir = File(activity.cacheDir, "backups").apply { mkdirs() }
-            val file = File(dir, fileName)
-            file.outputStream().use { pdf.writeTo(it) }
-            pdf.close()
+        }
+        pdf.finishPage(page)
+        val dir = File(activity.cacheDir, "backups").apply { mkdirs() }
+        val file = File(dir, fileName)
+        file.outputStream().use { pdf.writeTo(it) }
+        pdf.close()
+        return file
+    }
+
+    actual fun sharePdf(fileName: String, doc: com.berkeozkul.babylog.report.PdfDoc) {
+        runCatching {
+            val file = renderPdf(fileName, doc)
             val uri = FileProvider.getUriForFile(activity, "${activity.packageName}.fileprovider", file)
             val intent = Intent(Intent.ACTION_SEND).apply {
                 type = "application/pdf"
@@ -115,6 +125,49 @@ actual class BackupIo(private val activity: ComponentActivity) {
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
             activity.startActivity(Intent.createChooser(intent, "Raporu paylaş"))
+        }
+    }
+
+    /** PDF'i İndirilenler klasörüne kaydeder (Android 10+ MediaStore; daha eskide uygulamanın Belgeler klasörü). */
+    actual fun savePdf(fileName: String, doc: com.berkeozkul.babylog.report.PdfDoc, onDone: (String?) -> Unit) {
+        val result = runCatching {
+            val file = renderPdf(fileName, doc)
+            if (android.os.Build.VERSION.SDK_INT >= 29) {
+                val values = android.content.ContentValues().apply {
+                    put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, fileName)
+                    put(android.provider.MediaStore.MediaColumns.MIME_TYPE, "application/pdf")
+                    put(android.provider.MediaStore.MediaColumns.RELATIVE_PATH, android.os.Environment.DIRECTORY_DOWNLOADS)
+                }
+                val uri = activity.contentResolver.insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, values) ?: error("kayıt açılamadı")
+                activity.contentResolver.openOutputStream(uri)?.use { out -> file.inputStream().use { it.copyTo(out) } }
+                "İndirilenler/$fileName"
+            } else {
+                val dir = activity.getExternalFilesDir(android.os.Environment.DIRECTORY_DOCUMENTS) ?: error("klasör yok")
+                file.copyTo(File(dir, fileName), overwrite = true)
+                "Belgeler/$fileName"
+            }
+        }
+        onDone(result.getOrNull())
+    }
+
+    actual fun printPdf(fileName: String, doc: com.berkeozkul.babylog.report.PdfDoc) {
+        runCatching {
+            val file = renderPdf(fileName, doc)
+            val pm = activity.getSystemService(android.content.Context.PRINT_SERVICE) as android.print.PrintManager
+            pm.print(fileName, object : android.print.PrintDocumentAdapter() {
+                override fun onLayout(old: android.print.PrintAttributes?, new: android.print.PrintAttributes?, cancel: android.os.CancellationSignal?,
+                                      cb: LayoutResultCallback, extras: android.os.Bundle?) {
+                    if (cancel?.isCanceled == true) { cb.onLayoutCancelled(); return }
+                    cb.onLayoutFinished(android.print.PrintDocumentInfo.Builder(fileName)
+                        .setContentType(android.print.PrintDocumentInfo.CONTENT_TYPE_DOCUMENT).setPageCount(1).build(), true)
+                }
+                override fun onWrite(pages: Array<out android.print.PageRange>?, dest: android.os.ParcelFileDescriptor, cancel: android.os.CancellationSignal?, cb: WriteResultCallback) {
+                    runCatching {
+                        java.io.FileOutputStream(dest.fileDescriptor).use { out -> file.inputStream().use { it.copyTo(out) } }
+                        cb.onWriteFinished(arrayOf(android.print.PageRange.ALL_PAGES))
+                    }.onFailure { cb.onWriteFailed(it.message) }
+                }
+            }, null)
         }
     }
 

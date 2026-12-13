@@ -931,6 +931,8 @@ fun TodayDayScreen(
                 onSavePump = { detail -> scope.launch { repo.addEvent("PUMP", detail); dialogFor = null } },
             )
             "GROWTH" -> GrowthBottomSheet(
+                birthWeightKg = growthAll.filter { it.weightKg != null && it.date.take(10) >= baby.birthDate.take(10) }.minByOrNull { it.date }
+                    ?.takeIf { g -> runCatching { kotlinx.datetime.LocalDate.parse(g.date.take(10)).toEpochDays() - kotlinx.datetime.LocalDate.parse(baby.birthDate.take(10)).toEpochDays() <= 3 }.getOrDefault(false) }?.weightKg,
                 onDismiss = { dialogFor = null },
                 onSave = { h, w, d -> scope.launch { repo.addGrowth(h, w, d); dialogFor = null } },
             )

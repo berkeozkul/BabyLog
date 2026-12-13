@@ -13,5 +13,9 @@ expect class BackupIo {
     /** Fotoğraf dosyasını paylaşım menüsüyle paylaşır. */
     fun sharePhoto(path: String)
     fun sharePdf(fileName: String, doc: com.berkeozkul.babylog.report.PdfDoc)
+    /** PDF'i cihaza kaydeder; onDone kaydedilen yeri (ya da başarısızsa null) bildirir. */
+    fun savePdf(fileName: String, doc: com.berkeozkul.babylog.report.PdfDoc, onDone: (String?) -> Unit)
+    /** Sistem yazdırma ekranını açar. */
+    fun printPdf(fileName: String, doc: com.berkeozkul.babylog.report.PdfDoc)
     fun pickBackup(onContent: (String?) -> Unit)
 }

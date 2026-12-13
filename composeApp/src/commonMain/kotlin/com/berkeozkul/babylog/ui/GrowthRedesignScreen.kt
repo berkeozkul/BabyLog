@@ -1146,6 +1146,14 @@ private fun GrowthFormSheet(
             summary, fontSize = 13.sp, lineHeight = 19.sp, color = GrowthInk,
             modifier = Modifier.padding(top = 12.dp).fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(GrowthSegment).padding(12.dp),
         )
+        // Doğum kilosuna göre %10'dan fazla kayıp: kullanıcıyı uyar
+        val bw = birth?.let { b -> entries.filter { it.id != row?.id && it.weightKg != null }.mapNotNull { e -> growthDate(e)?.let { it to e.weightKg!! } }
+            .filter { it.first >= b && b.daysUntil(it.first) <= 3 }.minByOrNull { it.first }?.second }
+        val loss = if (w != null && bw != null && bw > 0 && date > (birth ?: date)) (bw - w) / bw else null
+        if (loss != null && loss > 0.10) {
+            val pct = (loss * 1000).toInt().let { "${it / 10},${it % 10}" }
+            NoteBox("Bu değer doğum kilosundan (${growthNumber(bw!!)} kg) %$pct daha az. Yenidoğanlarda %10'u aşan kayıp doktor değerlendirmesi gerektirir; ölçümü kontrol edin ve doktorunuza danışın.", warning = true)
+        }
         FootNote("Bilmediğiniz alanı boş bırakabilirsiniz.", top = 8)
         PrimaryAction("Kaydet", enabled = w != null || h != null || hc != null) {
             onSave(date.toString() + (row?.date?.drop(10) ?: ""), h, w, hc, place)

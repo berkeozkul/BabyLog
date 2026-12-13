@@ -79,9 +79,8 @@ internal fun VaccineCalendarPage(
     val vacPeriods = VACCINE_SCHEDULE.groupBy { it.monthDue }
     val periodsDone = vacPeriods.count { (_, l) -> l.all { it.key in doneMap } }
     val next = groups.firstOrNull { (_, l) -> l.any { it.key !in doneMap && (it.kind == "Aşı" || it.kind == "Tarama") } }
-    val late = groups.firstOrNull { (m, l) ->
-        val due = birth?.plus(DatePeriod(months = m)); due != null && due < today && l.any { it.kind == "Aşı" && it.key !in doneMap }
-    }
+    val overdueKeys = birth?.let { b -> com.berkeozkul.babylog.model.vaccineStatuses(b, doneMap, today).filter { it.overdue }.map { it.def.key }.toSet() }.orEmpty()
+    val late = groups.firstOrNull { (_, l) -> l.any { it.key in overdueKeys } }
     val expanded = remember { mutableStateMapOf<Int, Boolean>() }
     var marking by remember { mutableStateOf<VaccineDef?>(null) }
     var toast by remember { mutableStateOf<String?>(null) }

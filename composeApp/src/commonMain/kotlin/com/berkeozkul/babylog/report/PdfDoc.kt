@@ -6,6 +6,8 @@ sealed interface PdfOp {
     data class Line(val x1: Float, val y1: Float, val x2: Float, val y2: Float, val width: Float, val color: Long) : PdfOp
     data class Poly(val points: List<Pair<Float, Float>>, val width: Float, val color: Long, val dashed: Boolean = false) : PdfOp
     data class Dot(val x: Float, val y: Float, val r: Float, val color: Long) : PdfOp
+    /** Dikdörtgen: fill = true ise dolu, değilse `stroke` kalınlığında çerçeve; r köşe yarıçapı. */
+    data class Rect(val x: Float, val y: Float, val w: Float, val h: Float, val color: Long, val fill: Boolean = true, val stroke: Float = 0.5f, val r: Float = 0f) : PdfOp
 }
 
 class PdfDoc(val ops: List<PdfOp>) {
@@ -19,6 +21,7 @@ class PdfBuilder {
         ops += PdfOp.Text(x, y, s, size, bold, color, right)
     }
     fun line(x1: Float, y1: Float, x2: Float, y2: Float, w: Float = 0.9f, color: Long = 0xFFCCCCCC) { ops += PdfOp.Line(x1, y1, x2, y2, w, color) }
+    fun rect(x: Float, y: Float, w: Float, h: Float, color: Long, fill: Boolean = true, stroke: Float = 0.5f, r: Float = 0f) { ops += PdfOp.Rect(x, y, w, h, color, fill, stroke, r) }
     fun build() = PdfDoc(ops.toList())
 }
 

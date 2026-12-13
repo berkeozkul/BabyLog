@@ -63,6 +63,31 @@ actual class BackupIo {
     }
 
     actual fun sharePdf(fileName: String, doc: com.berkeozkul.babylog.report.PdfDoc) {
+        val url = renderPdf(fileName, doc)
+        val activityVc = UIActivityViewController(activityItems = listOf(url), applicationActivities = null)
+        rootController()?.presentViewController(activityVc, animated = true, completion = null)
+    }
+
+    /** "Dosyalar"a kaydetme penceresini açar. */
+    actual fun savePdf(fileName: String, doc: com.berkeozkul.babylog.report.PdfDoc, onDone: (String?) -> Unit) {
+        val url = renderPdf(fileName, doc)
+        val picker = platform.UIKit.UIDocumentPickerViewController(forExportingURLs = listOf(url), asCopy = true)
+        rootController()?.presentViewController(picker, animated = true, completion = null)
+        onDone(null)
+    }
+
+    actual fun printPdf(fileName: String, doc: com.berkeozkul.babylog.report.PdfDoc) {
+        val url = renderPdf(fileName, doc)
+        val pc = platform.UIKit.UIPrintInteractionController.sharedPrintController()
+        val info = platform.UIKit.UIPrintInfo.printInfo()
+        info.jobName = fileName
+        info.outputType = platform.UIKit.UIPrintInfoOutputType.UIPrintInfoOutputGeneral
+        pc.printInfo = info
+        pc.printingItem = url
+        pc.presentAnimated(true, completionHandler = null)
+    }
+
+    private fun renderPdf(fileName: String, doc: com.berkeozkul.babylog.report.PdfDoc): NSURL {
         val path = NSTemporaryDirectory() + fileName
         val url = NSURL.fileURLWithPath(path)
         val renderer = platform.UIKit.UIGraphicsPDFRenderer(bounds = platform.CoreGraphics.CGRectMake(0.0, 0.0, 595.0, 842.0))
@@ -100,12 +125,17 @@ actual class BackupIo {
                         )
                         col(op.color).setFill(); p.fill()
                     }
+                    is com.berkeozkul.babylog.report.PdfOp.Rect -> {
+                        val p = platform.UIKit.UIBezierPath.bezierPathWithRoundedRect(
+                            platform.CoreGraphics.CGRectMake(op.x.toDouble(), op.y.toDouble(), op.w.toDouble(), op.h.toDouble()), cornerRadius = op.r.toDouble(),
+                        )
+                        if (op.fill) { col(op.color).setFill(); p.fill() } else { p.lineWidth = op.stroke.toDouble(); col(op.color).setStroke(); p.stroke() }
+                    }
                 }
             }
         }
         data.writeToURL(url, atomically = true)
-        val activityVc = UIActivityViewController(activityItems = listOf(url), applicationActivities = null)
-        rootController()?.presentViewController(activityVc, animated = true, completion = null)
+        return url
     }
 
     actual fun shareText(fileName: String, content: String, mimeType: String) {

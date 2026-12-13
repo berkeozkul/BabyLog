@@ -1,5 +1,7 @@
 package com.berkeozkul.babylog.model
 
+import kotlinx.datetime.plus
+
 /**
  * T.C. Sağlık Bakanlığı çocukluk dönemi aşı takvimi (özet).
  * monthDue: doğumdan itibaren ay cinsinden önerilen zaman.
@@ -39,3 +41,12 @@ val NEWBORN_CARE: List<VaccineDef> = listOf(
     VaccineDef("demir_4", "Demir desteği başlangıcı", 4, "Destek", "4. aydan itibaren, 1 yaşına kadar"),
     VaccineDef("goz_6", "Göz taraması (kırmızı refle)", 6, "Tarama", "Aile hekimi kontrollerinde"),
 )
+
+/** Aşı takviminin ve raporun ortak kaynağı: bir aşının planlanan tarihi, yapıldığı tarih ve gecikip gecikmediği. */
+data class VaccineStatus(val def: VaccineDef, val due: kotlinx.datetime.LocalDate, val doneDate: String?, val overdue: Boolean)
+
+fun vaccineStatuses(birth: kotlinx.datetime.LocalDate, done: Map<String, String>, today: kotlinx.datetime.LocalDate): List<VaccineStatus> =
+    (VACCINE_SCHEDULE + NEWBORN_CARE).filter { it.kind == "Aşı" }.sortedBy { it.monthDue }.map { v ->
+        val due = birth.plus(kotlinx.datetime.DatePeriod(months = v.monthDue))
+        VaccineStatus(v, due, done[v.key], done[v.key] == null && due < today)
+    }

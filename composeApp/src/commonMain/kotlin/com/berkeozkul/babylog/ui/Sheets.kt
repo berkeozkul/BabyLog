@@ -94,6 +94,7 @@ fun GrowthBottomSheet(
     onDismiss: () -> Unit,
     onSave: (heightCm: Double?, weightKg: Double?, date: kotlinx.datetime.LocalDate) -> Unit,
     onSaveDetails: ((String) -> Unit)? = null,
+    birthWeightKg: Double? = null,
 ) {
     var height by remember { mutableStateOf("") }
     var weight by remember { mutableStateOf("") }
@@ -164,6 +165,11 @@ fun GrowthBottomSheet(
             OutlinedTextField(value = place, onValueChange = { place = it }, label = { Text("Ölçüm yeri · ev, aile hekimi…") }, singleLine = true, shape = MaterialTheme.shapes.medium, modifier = Modifier.fillMaxWidth(), keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Done))
             if (weightSuggestion != null) {
                 Text("Olası yazım hatası: ${weight.replace('.', ',')} yerine ${weightSuggestion.toString().replace('.', ',')} kg mı? Düzeltmek için dokun.", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall, modifier = Modifier.clickable { weight = weightSuggestion.toString().replace('.', ',') })
+            }
+            if (weightValue != null && birthWeightKg != null && birthWeightKg > 0 && weightValue < birthWeightKg * 0.9) {
+                val pct = (((birthWeightKg - weightValue) / birthWeightKg) * 1000).toInt().let { "${it / 10},${it % 10}" }
+                Text("Bu değer doğum kilosundan %$pct daha az. %10'u aşan kayıp doktor değerlendirmesi gerektirir; ölçümü kontrol edin ve doktorunuza danışın.",
+                    color = LocalBebekColors.current.warning, style = MaterialTheme.typography.bodySmall)
             }
             Text("Bedenler · isteğe bağlı", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
