@@ -174,7 +174,15 @@ fun App(
     LaunchedEffect(repo) {
         val sync = FamilySyncController(repo)
         var tokensRegistered = false
+        var tick = 0
         while (true) {
+            // Yönetici: yeni üye katıldıysa bilgi bildirimi (her ~30 sn'de bir bakılır)
+            if (tick++ % 6 == 0 && sync.familyCode()?.isNotBlank() == true) {
+                sync.takeMemberEvents().forEachIndexed { i, text ->
+                    notifier.schedule("member_join_" + kotlinx.datetime.Clock.System.now().toEpochMilliseconds() + "_" + i, "Aile", text,
+                        kotlinx.datetime.Clock.System.now().toEpochMilliseconds() + 1_000)
+                }
+            }
             com.berkeozkul.babylog.ui.motion.SyncStatus.syncing = true
             runCatching { sync.syncOnce() }
                 .also { com.berkeozkul.babylog.ui.motion.SyncStatus.syncing = false; com.berkeozkul.babylog.ui.motion.SyncStatus.lastOk = it.getOrNull() == true }

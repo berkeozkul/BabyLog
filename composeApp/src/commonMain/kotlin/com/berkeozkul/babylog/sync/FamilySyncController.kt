@@ -13,6 +13,8 @@ const val SYNC_DISPLAY_NAME = "sync_display_name"
 const val SYNC_ROLE = "sync_family_role"
 private const val SYNC_VERSION = "sync_remote_version"
 private const val SYNC_LAST_STATE = "sync_last_state"
+private const val JOIN_FAILS = "sync_join_fails"
+private const val LOCK_MS = 15 * 60_000L
 
 class FamilySyncController(val repo: Repository) {
     suspend fun createFamily(url: String, anonKey: String, displayName: String = "", babyNames: String = ""): String {
@@ -32,9 +34,73 @@ class FamilySyncController(val repo: Repository) {
 
     /** Signs in (once) and checks the code before joining; throws FamilyException. */
     suspend fun previewInvite(url: String, anonKey: String, inviteCode: String): InvitePreview {
+        lockedUntil()?.let { throw FamilyException(FamilyError.RATE_LIMITED) }
         val (client, _) = pending ?: SupabaseSyncClient(url, anonKey).let { c -> (c to c.signInAnonymously()).also { pending = it } }
-        return client.previewInvite(inviteCode)
+        return try {
+            client.checkInvite(inviteCode, com.berkeozkul.babylog.live.LivePush.deviceId(repo)).also { repo.setSetting(JOIN_FAILS, "") }
+        } catch (e: FamilyException) {
+            if (e.error in listOf(FamilyError.INVALID, FamilyError.EXPIRED, FamilyError.USED)) noteFailure()
+            throw e
+        }
     }
+
+    /** Cihazda da sayılır: 15 dk içinde 5 hatalı denemeden sonra bekleme bitimi (epoch ms), yoksa null. */
+    suspend fun lockedUntil(): Long? {
+        val now = kotlinx.datetime.Clock.System.now().toEpochMilliseconds()
+        val recent = failures().filter { it > now - LOCK_MS }
+        return if (recent.size >= 5) recent.max() + LOCK_MS else null
+    }
+
+    private suspend fun failures() = repo.getSetting(JOIN_FAILS).orEmpty().split(',').mapNotNull { it.toLongOrNull() }
+
+    private suspend fun noteFailure() {
+        val now = kotlinx.datetime.Clock.System.now().toEpochMilliseconds()
+        repo.setSetting(JOIN_FAILS, (failures().filter { it > now - LOCK_MS } + now).joinToString(","))
+    }
+
+    /** Bu telefondaki kayıt sayısı (katılmadan önce ne yapılacağını sormak için). */
+    suspend fun localRecords(): Int = localRecordCount(repo.exportJson())
+
+    enum class LocalMode { MERGE, REPLACE }
+
+    /**
+     * v3 katılım: onay yok, izinler role göre sunucuda atanır. [mode] MERGE: yerel kayıtlar aile verisine
+     * eklenir (aynı zaman damgalı kopyalar atlanır) ve gönderilir; REPLACE: yerel kayıtlar silinip aile verisi gelir
+     * (yedek, çağıran tarafından önceden dosyaya aktarılır).
+     */
+    suspend fun joinFamilyDirect(url: String, anonKey: String, inviteCode: String, displayName: String, relation: String, mode: LocalMode): String {
+        val (client, token) = pending ?: SupabaseSyncClient(url, anonKey).let { c -> c to c.signInAnonymously() }
+        val local = repo.exportJson()
+        val code = client.joinFamilyV3(inviteCode, displayName, relation, com.berkeozkul.babylog.live.LivePush.deviceId(repo))
+        saveConnection(url, anonKey, token, code)
+        repo.setSetting(SYNC_REFRESH, client.refreshToken)
+        repo.setSetting(SYNC_ROLE, relation)
+        val remote = client.fetchState()
+        val keep = syncSettings()
+        val state = if (mode == LocalMode.MERGE) mergeLocalIntoFamily(remote.state, local) else remote.state
+        repo.wipeRecords()
+        repo.importJson(restoreLocalSyncSettings(state, keep)).getOrThrow()
+        if (mode == LocalMode.MERGE && localRecordCount(local) > 0 && relation.let(::defaultPerms) != "read") {
+            val merged = sanitizeForCloud(repo.exportJson())
+            val v = runCatching { client.pushState(merged, remote.version) }.getOrNull()
+            repo.setSetting(SYNC_VERSION, (v ?: remote.version).toString())
+            repo.setSetting(SYNC_LAST_STATE, if (v != null) merged else sanitizeForCloud(remote.state))
+        } else {
+            repo.setSetting(SYNC_VERSION, remote.version.toString())
+            repo.setSetting(SYNC_LAST_STATE, sanitizeForCloud(repo.exportJson()))
+        }
+        pending = null
+        return code
+    }
+
+    suspend fun updateMember(memberId: String, relation: String, perms: String) {
+        connected()?.let { c -> authed(c) { it.updateMember(memberId, relation, perms) } }
+    }
+
+    suspend fun removeMember(memberId: String) { connected()?.let { c -> authed(c) { it.removeMember(memberId) } } }
+
+    /** Yönetici için: görülmemiş "X aileye katıldı" olayları. */
+    suspend fun takeMemberEvents(): List<String> = runCatching { connected()?.let { c -> authed(c) { it.takeMemberEvents() } } }.getOrNull().orEmpty()
 
     suspend fun joinFamily(url: String, anonKey: String, inviteCode: String, displayName: String = ""): String {
         val (client, token) = pending ?: SupabaseSyncClient(url, anonKey).let { c -> c to c.signInAnonymously() }
@@ -74,7 +140,11 @@ class FamilySyncController(val repo: Repository) {
         }
 
         if (localState != repo.getSetting(SYNC_LAST_STATE)) {
-            val version = authed(client) { it.pushState(localState, remote.version) }
+            val version = try { authed(client) { it.pushState(localState, remote.version) } } catch (e: FamilyException) {
+                // Salt okunur üye: yerel değişiklikler aileye gitmez, aile verisi geri yüklenir.
+                if (e.error != FamilyError.READ_ONLY) throw e
+                repo.wipeRecords(); importRemote(remote); return true
+            }
             repo.setSetting(SYNC_VERSION, version.toString())
             repo.setSetting(SYNC_LAST_STATE, localState)
             return true
@@ -139,6 +209,6 @@ class FamilySyncController(val repo: Repository) {
 
     private suspend fun syncSettings(): List<KeyValueDto> = listOf(
         SYNC_URL, SYNC_KEY, SYNC_TOKEN, SYNC_REFRESH, SYNC_FAMILY_CODE, SYNC_VERSION, SYNC_LAST_STATE,
-        SYNC_DISPLAY_NAME, SYNC_ROLE, "sync_device_id", "sync_mom_sleep_start",
+        SYNC_DISPLAY_NAME, SYNC_ROLE, "sync_device_id", "sync_mom_sleep_start", JOIN_FAILS,
     ).mapNotNull { key -> repo.getSetting(key)?.let { KeyValueDto(key, it) } }
 }

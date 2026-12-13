@@ -87,3 +87,66 @@ private fun mergeList(base: JsonArray, local: JsonArray, remote: JsonArray): Jso
     }
     return JsonArray(result.values.toList())
 }
+
+/**
+ * Aileye katılırken "Aileye ekle": bu telefondaki kayıtları aile verisine ekler.
+ * Yerel bebek, adı aynıysa ailedeki bebekle, değilse ailedeki ilk bebekle eşleşir.
+ * Aynı bebek + tür + zaman damgalı (aynı gün/anahtar) kopyalar atlanır; eklenenler yeni kimlik alır.
+ */
+fun mergeLocalIntoFamily(remoteJson: String, localJson: String): String {
+    val r = syncJson.decodeFromString<BackupData>(remoteJson)
+    val l = syncJson.decodeFromString<BackupData>(localJson)
+    var maxBaby = r.babies.maxOfOrNull { it.id } ?: 0L
+    val addedBabies = mutableListOf<com.berkeozkul.babylog.data.BabyDto>()
+    val babyMap = l.babies.associate { lb ->
+        val match = r.babies.firstOrNull { it.name.trim().equals(lb.name.trim(), true) } ?: r.babies.firstOrNull()
+        lb.id to (match?.id ?: (++maxBaby).also { addedBabies += lb.copy(id = it) })
+    }
+    val fallback = r.babies.firstOrNull()?.id ?: addedBabies.firstOrNull()?.id ?: 0L
+    fun map(id: Long) = babyMap[id] ?: fallback
+
+    var maxEvent = r.events.maxOfOrNull { it.id } ?: 0L
+    val evKeys = r.events.map { Triple(it.babyId, it.type, it.at) }.toMutableSet()
+    val events = r.events + l.events.mapNotNull { e ->
+        val m = e.copy(babyId = map(e.babyId))
+        if (!evKeys.add(Triple(m.babyId, m.type, m.at))) null else m.copy(id = ++maxEvent)
+    }
+    var maxGrowth = r.growth.maxOfOrNull { it.id } ?: 0L
+    val gKeys = r.growth.map { it.babyId to it.date }.toMutableSet()
+    val growth = r.growth + l.growth.mapNotNull { g ->
+        val m = g.copy(babyId = map(g.babyId))
+        if (!gKeys.add(m.babyId to m.date)) null else m.copy(id = ++maxGrowth)
+    }
+    fun keyDates(rl: List<com.berkeozkul.babylog.data.KeyDateDto>, ll: List<com.berkeozkul.babylog.data.KeyDateDto>): List<com.berkeozkul.babylog.data.KeyDateDto> {
+        val keys = rl.map { it.babyId to it.key }.toMutableSet()
+        return rl + ll.map { it.copy(babyId = map(it.babyId)) }.filter { keys.add(it.babyId to it.key) }
+    }
+    var maxMs = r.milestones.maxOfOrNull { it.id } ?: 0L
+    val msKeys = r.milestones.map { Triple(it.babyId, it.title, it.date) }.toMutableSet()
+    val milestones = r.milestones + l.milestones.mapNotNull { m0 ->
+        val m = m0.copy(babyId = map(m0.babyId))
+        if (!msKeys.add(Triple(m.babyId, m.title, m.date))) null else m.copy(id = ++maxMs)
+    }
+    var maxDoc = r.doctorItems.maxOfOrNull { it.id } ?: 0L
+    val docKeys = r.doctorItems.map { Triple(it.babyId, it.kind, it.text) }.toMutableSet()
+    val doctor = r.doctorItems + l.doctorItems.mapNotNull { d0 ->
+        val d = d0.copy(babyId = map(d0.babyId))
+        if (!docKeys.add(Triple(d.babyId, d.kind, d.text))) null else d.copy(id = ++maxDoc)
+    }
+    var maxMilk = r.milkBags.maxOfOrNull { it.id } ?: 0L
+    val milkKeys = r.milkBags.map { it.storedAt }.toMutableSet()
+    val milk = r.milkBags + l.milkBags.filter { milkKeys.add(it.storedAt) }.map { it.copy(id = ++maxMilk) }
+    return syncJson.encodeToString(
+        r.copy(
+            babies = r.babies + addedBabies, events = events, growth = growth,
+            vaccines = keyDates(r.vaccines, l.vaccines), care = keyDates(r.care, l.care), teeth = keyDates(r.teeth, l.teeth), dev = keyDates(r.dev, l.dev),
+            milestones = milestones, doctorItems = doctor, milkBags = milk,
+        )
+    )
+}
+
+/** Telefondaki bebek kaydı sayısı (olay + ölçüm + anı). */
+fun localRecordCount(localJson: String): Int = runCatching {
+    val l = syncJson.decodeFromString<BackupData>(localJson)
+    l.events.size + l.growth.size + l.milestones.size
+}.getOrDefault(0)

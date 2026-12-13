@@ -114,6 +114,37 @@ class SupabaseSyncClient(
         return InvitePreview(o["inviter"]?.jsonPrimitive?.content.orEmpty(), o["babies"]?.jsonPrimitive?.content.orEmpty())
     }
 
+    /** v3: kodu denetler; hatalı denemeler sunucuda sayılır (5 hatada 15 dk bekleme). */
+    suspend fun checkInvite(code: String, deviceId: String): InvitePreview {
+        val o = rpc("check_invite", buildJsonObject {
+            put("invite_code", JsonPrimitive(normalizeInviteCode(code))); put("device_id", JsonPrimitive(deviceId))
+        }).jsonObject
+        o["error"]?.jsonPrimitive?.content?.let { e ->
+            throw FamilyException(FamilyError.from(e, 400), "FAM-check-$e", o["retry_at"]?.jsonPrimitive?.content.orEmpty())
+        }
+        val members = (o["members"] as? kotlinx.serialization.json.JsonArray).orEmpty().map { it.jsonPrimitive.content }
+        return InvitePreview(o["inviter"]?.jsonPrimitive?.content.orEmpty(), o["babies"]?.jsonPrimitive?.content.orEmpty(), members)
+    }
+
+    suspend fun joinFamilyV3(code: String, displayName: String, relation: String, deviceId: String): String = rpc(
+        "join_family_v3",
+        buildJsonObject {
+            put("invite_code", JsonPrimitive(normalizeInviteCode(code))); put("display_name", JsonPrimitive(displayName))
+            put("relation", JsonPrimitive(relation)); put("device_id", JsonPrimitive(deviceId))
+        },
+    ).jsonPrimitive.content
+
+    suspend fun updateMember(memberId: String, relation: String, perms: String) {
+        rpc("update_member", buildJsonObject {
+            put("member_id", JsonPrimitive(memberId)); put("relation", JsonPrimitive(relation)); put("perms", JsonPrimitive(perms))
+        })
+    }
+
+    suspend fun removeMember(memberId: String) { rpc("remove_member", buildJsonObject { put("member_id", JsonPrimitive(memberId)) }) }
+
+    suspend fun takeMemberEvents(): List<String> =
+        (rpc("take_member_events", JsonObject(emptyMap())) as? kotlinx.serialization.json.JsonArray).orEmpty().map { it.jsonPrimitive.content }
+
     suspend fun joinFamily(code: String, displayName: String = ""): String = rpc(
         "join_family",
         buildJsonObject { put("invite_code", JsonPrimitive(normalizeInviteCode(code))); put("display_name", JsonPrimitive(displayName)) },
@@ -129,9 +160,13 @@ class SupabaseSyncClient(
                 m["name"]?.jsonPrimitive?.content.orEmpty(), m["role"]?.jsonPrimitive?.content.orEmpty(),
                 m["joined_at"]?.jsonPrimitive?.content.orEmpty(),
                 m["online"]?.jsonPrimitive?.content == "true", m["me"]?.jsonPrimitive?.content == "true",
+                id = m["id"]?.jsonPrimitive?.content.orEmpty(),
+                relation = m["relation"]?.jsonPrimitive?.content.orEmpty(),
+                perms = m["perms"]?.jsonPrimitive?.content ?: "full",
             )
         }
-        return FamilyInfo(o["code"]?.jsonPrimitive?.content.orEmpty(), o["expires_at"]?.jsonPrimitive?.content.orEmpty(), members)
+        return FamilyInfo(o["code"]?.jsonPrimitive?.content.orEmpty(), o["expires_at"]?.jsonPrimitive?.content.orEmpty(), members,
+            admin = o["admin"]?.jsonPrimitive?.content == "true")
     }
 
     suspend fun leaveFamily() { rpc("leave_family", JsonObject(emptyMap())) }
@@ -167,9 +202,23 @@ class SupabaseSyncClient(
     }
 }
 
-data class InvitePreview(val inviter: String, val babies: String)
-data class FamilyMember(val name: String, val role: String, val joinedAt: String, val online: Boolean, val me: Boolean)
-data class FamilyInfo(val code: String, val expiresAt: String, val members: List<FamilyMember>)
+data class InvitePreview(val inviter: String, val babies: String, val members: List<String> = emptyList())
+data class FamilyMember(
+    val name: String, val role: String, val joinedAt: String, val online: Boolean, val me: Boolean,
+    val id: String = "", val relation: String = "", val perms: String = "full",
+)
+data class FamilyInfo(val code: String, val expiresAt: String, val members: List<FamilyMember>, val admin: Boolean = false)
+
+/** Bebeğe yakınlık seçenekleri ve varsayılan izinleri (sunucudaki _perms_for ile aynı). */
+val FAMILY_RELATIONS = listOf("Anne", "Baba", "Anneanne", "Babaanne", "Dede", "Bakıcı", "Diğer")
+fun defaultPerms(relation: String) = when (relation) {
+    "Anne", "Baba" -> "full"
+    "Anneanne", "Babaanne", "Dede" -> "log_health"
+    "Bakıcı" -> "log"
+    else -> "read"
+}
+val PERMS = listOf("full" to "Tam erişim", "log_health" to "Kayıt ekleme ve sağlık", "log" to "Yalnızca kayıt ekleme", "read" to "Salt okunur")
+fun permsLabel(p: String) = PERMS.firstOrNull { it.first == p }?.second ?: "Tam erişim"
 
 enum class FamilyError(val title: String, val message: String) {
     INVALID("Kod bulunamadı", "Bu kod bulunamadı. Rakamları kontrol edin ya da yeni bir kod isteyin."),
@@ -177,11 +226,15 @@ enum class FamilyError(val title: String, val message: String) {
     USED("Kullanılmış kod", "Bu kod başka biri tarafından kullanıldı. Kodlar tek kişiliktir."),
     ALREADY("Zaten bu ailedesiniz", "Bu ailenin kayıtlarını zaten görüyorsunuz."),
     OFFLINE("Bağlantı yok", "İnternete bağlanınca tekrar deneyin. Kod kaybolmaz."),
+    RATE_LIMITED("Çok fazla deneme", "5 kez hatalı kod girildi. 15 dakika sonra tekrar deneyin."),
+    READ_ONLY("Salt okunur", "Bu ailede yalnızca görüntüleme izniniz var."),
     SERVER("Bir sorun oluştu", "Bir sorun oluştu, kayıtlarınız etkilenmedi. Birazdan tekrar deneyin.");
 
     companion object {
         fun from(msg: String, status: Int) = when {
             "already_member" in msg -> ALREADY
+            "rate_limited" in msg -> RATE_LIMITED
+            "read_only" in msg -> READ_ONLY
             "expired" in msg -> EXPIRED
             msg.trim() == "used" -> USED
             "invalid" in msg -> INVALID

@@ -287,6 +287,14 @@ class Repository(private val driverFactory: DriverFactory) {
     }
 
     /** Yedeği mevcut kayıtlarla birleştirir; cihazdaki veriyi silmez. */
+    /** Bebek kayıtlarını siler, ayarlara dokunmaz (aileye katılırken yerel veriyi aile verisiyle değiştirmek için). */
+    suspend fun wipeRecords() = withContext(Dispatchers.Default) {
+        db.transaction {
+            q.wipeEvent(); q.wipeGrowth(); q.wipeVaccine(); q.wipeMilestone(); q.wipeCare()
+            q.wipeTooth(); q.wipeDev(); q.wipeMilk(); q.wipeDoctor(); q.wipeBaby()
+        }
+    }
+
     /** Deletes every record on this device (babies, events, settings, photos' references...). */
     suspend fun wipeAll() = withContext(Dispatchers.Default) {
         db.transaction {
