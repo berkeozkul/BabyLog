@@ -39,6 +39,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.offset
+import kotlinx.datetime.periodUntil
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -163,7 +172,7 @@ enum class DoctorProfile { Baby, Mother }
 @Composable
 internal fun DoctorPage(
     repo: Repository, baby: Baby, backupIo: BackupIo, onBack: () -> Unit, modifier: Modifier = Modifier,
-    notifier: com.berkeozkul.babylog.notify.Notifier? = null, onReport: () -> Unit = {}, onVaccines: () -> Unit = {},
+    notifier: com.berkeozkul.babylog.notify.Notifier? = null, onReport: () -> Unit = {}, onVaccines: () -> Unit = {}, onMeds: () -> Unit = {},
     photoPicker: com.berkeozkul.babylog.photo.PhotoPicker? = null,
     profile: DoctorProfile = DoctorProfile.Baby,
 ) {
@@ -188,111 +197,154 @@ internal fun DoctorPage(
     var editQ by remember { mutableStateOf<DoctorItem?>(null) }
     var addAppt by remember { mutableStateOf(false) }
     var quick by remember { mutableStateOf("") }
+    var confirmDelete by remember { mutableStateOf<DoctorItem?>(null) }
 
     when (page) {
         "exam" -> items.firstOrNull { it.id == pageId }?.let { a ->
             ExamMode(repo, a, items.filter { it.kind == QUESTION && it.done == 0L && (it.m().apptId == null || it.m().apptId == a.id) }
                 .sortedWith(compareByDescending<DoctorItem> { it.m().important }.thenBy { it.id }),
-                onBack = { page = null }, onFinish = { page = "summary" }, modifier = modifier)
+                onBack = { page = null }, onFinish = { page = "summary" }, modifier = modifier, onMeds = onMeds, onVaccines = onVaccines)
             return
         }
         "summary" -> items.firstOrNull { it.id == pageId }?.let { a ->
             VisitSummary(repo, baby, a, items.filter { it.kind == QUESTION && it.m().apptId == a.id }, backupIo, onBack = { page = null }, modifier = modifier, notifier = notifier)
             return
         }
-        "notes" -> { DoctorNotesPage(items, onBack = { page = null }, onOpen = { pageId = it.id; page = "summary" }, modifier = modifier); return }
+        "notes" -> { DoctorNotesPage(items, onBack = { page = null }, onOpen = { pageId = it.id; page = "summary" }, modifier = modifier, onAddAppt = { page = null; addAppt = true }); return }
     }
 
-    DetailPage("Doktor", onBack, modifier, subtitle = "Sorular ve notlar", action = "Notlar", onAction = { page = "notes" }) {
+    val cs = androidx.compose.material3.MaterialTheme.colorScheme
+    val uri = androidx.compose.ui.platform.LocalUriHandler.current
+    val past = appts.filter { it.done == 1L }.sortedByDescending { it.date }
+    val ageMonths = runCatching { LocalDate.parse(baby.birthDate.take(10)).let { b -> b.periodUntil(today).let { it.years * 12 + it.months } } }.getOrDefault(0)
+    val suggestion by produceState<com.berkeozkul.babylog.model.Insight?>(null, allItems.size, prof) {
+        value = if (prof == DoctorProfile.Mother) null else {
+            val recent = repo.eventsSince(today.minus(14, DateTimeUnit.DAY).toString())
+            com.berkeozkul.babylog.model.patternInsights(recent, today, ageMonths)
+                .firstOrNull { ins -> allItems.none { it.kind == QUESTION && it.text.startsWith(ins.title) } }
+        }
+    }
+    val speech = rememberSpeechInput { t -> if (!t.isNullOrBlank()) addQ = t }
+
+    DetailPage("Doktor", onBack, modifier, subtitle = "Sorular ve notlar") {
+        // Bebek / Anne
         Row(
-            Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp).fillMaxWidth().height(40.dp).clip(RoundedCornerShape(20.dp))
-                .background(c.surfaceSubtle).padding(3.dp),
+            Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp).fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                .background(c.surfaceSubtle).padding(4.dp),
         ) {
             listOf(DoctorProfile.Baby to baby.name.ifBlank { "Bebek" }, DoctorProfile.Mother to "Anne").forEach { (p, label) ->
                 val sel = prof == p
                 Box(
-                    Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(17.dp)).background(if (sel) c.surface else androidx.compose.ui.graphics.Color.Transparent)
-                        .clickable { prof = p },
+                    Modifier.weight(1f).height(40.dp).clip(RoundedCornerShape(9.dp)).background(if (sel) c.surface else androidx.compose.ui.graphics.Color.Transparent)
+                        .clickable { prof = p }.semantics { selected = sel },
                     contentAlignment = Alignment.Center,
-                ) { Text(label, fontSize = 14.sp, fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Medium, color = if (sel) c.textStrong else c.textMuted) }
+                ) { Text(label, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = if (sel) c.textStrong else c.textMuted) }
             }
         }
-        if (next == null && open.isEmpty()) {
-            Column(Modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 48.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Box(Modifier.size(64.dp).clip(CircleShape).background(c.actionContainer), contentAlignment = Alignment.Center) {
-                    Icon(LineIcons.Question, null, tint = c.action, modifier = Modifier.size(28.dp))
-                }
-                Text("Randevuya hazırlanın", fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong, modifier = Modifier.padding(top = 16.dp))
-                Text(
-                    "Aklınıza gelen soruları biriktirin; muayenede tek tek sorun, cevapları ve yapılacakları kaydedin.",
-                    fontSize = 15.sp, lineHeight = 22.sp, color = c.textMuted, textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.padding(top = 8.dp),
-                )
-                PrimaryAction("Randevu ekle", top = 20.dp) { addAppt = true }
-                SecondaryAction("Önce soru ekle", modifier = Modifier.padding(top = 8.dp)) { addQ = "" }
-            }
-            FootNote("“Fark ettiklerimiz” kartındaki bir gözlemi de tek dokunuşla soruya çevirebilirsiniz.")
+        if (next == null && open.isEmpty() && past.isEmpty()) {
+            DoctorEmpty(ageMonths, prof, onAppt = { addAppt = true }, onQuestion = { addQ = "" })
         } else {
             if (next != null) {
                 val d = next.day()
                 val m = next.m()
                 Column(
-                    Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(c.surface)
-                        .border(1.dp, c.border, RoundedCornerShape(14.dp)).padding(16.dp),
+                    Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp).fillMaxWidth()
+                        .shadow(2.dp, RoundedCornerShape(14.dp), ambientColor = Color(0x14202522), spotColor = Color(0x14202522))
+                        .clip(RoundedCornerShape(14.dp)).background(c.surface).border(1.dp, c.border, RoundedCornerShape(14.dp))
+                        .combinedClickable(onClick = {}, onLongClick = { confirmDelete = next }).padding(16.dp),
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(LineIcons.Calendar, null, tint = c.action, modifier = Modifier.size(14.dp))
-                        Spacer(Modifier.width(6.dp))
+                        Icon(LineIcons.Calendar, null, tint = cs.primary, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(8.dp))
                         val dd = d?.let { today.daysUntil(it) }
-                        Text("SONRAKİ RANDEVU · ${when (dd) { null -> ""; 0 -> "BUGÜN"; 1 -> "YARIN"; else -> "$dd GÜN SONRA" }}", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.4.sp, color = c.action, modifier = Modifier.weight(1f))
-                        Text("Sil", fontSize = 12.sp, color = c.textMuted, modifier = Modifier.clickable { scope.launch { repo.deleteDoctorItem(next.id) } })
+                        Text("SONRAKİ RANDEVU · ${when (dd) { null -> ""; 0 -> "BUGÜN"; 1 -> "YARIN"; else -> "$dd GÜN SONRA" }}",
+                            fontSize = 13.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.26.sp, color = cs.primary)
                     }
-                    Text(apptLine(next), fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong, modifier = Modifier.padding(top = 6.dp))
+                    Text(apptLine(next), fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong, modifier = Modifier.padding(top = 6.dp))
                     listOfNotNull(m.doctor, m.place).joinToString(" · ").takeIf { it.isNotBlank() }?.let {
-                        Text(it, fontSize = 14.sp, color = c.textMuted, modifier = Modifier.padding(top = 2.dp))
+                        Text(it, fontSize = 14.sp, color = c.textMuted)
                     }
-                    Text("HAZIRLIK", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.4.sp, color = c.textMuted, modifier = Modifier.padding(top = 14.dp))
-                    Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        PrepChip(LineIcons.Question, "${open.count { it.m().apptId == null || it.m().apptId == next.id }} soru")
-                        PrepChip(LineIcons.Report, "Rapor hazır", onReport)
-                        PrepChip(LineIcons.Calendar, "Aşı defteri", onVaccines)
+                    Text("HAZIRLIK", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = c.textMuted, modifier = Modifier.padding(top = 12.dp))
+                    Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        val qn = open.count { it.m().apptId == null || it.m().apptId == next.id }
+                        PrepChip(if (qn > 0) LineIcons.Check else LineIcons.Warning, if (qn > 0) c.success else c.warning, "$qn soru", Modifier.weight(1f)) {}
+                        PrepChip(LineIcons.Check, c.success, "Rapor hazır", Modifier.weight(1f), onReport)
+                        PrepChip(LineIcons.Warning, c.warning, "Aşı defteri", Modifier.weight(1f), onVaccines)
                     }
-                    PrimaryAction("Muayene modunu başlat", top = 14.dp) { pageId = next.id; page = "exam" }
+                    PrimaryAction("Muayene modunu başlat", top = 12.dp) { pageId = next.id; page = "exam" }
+                    m.place?.takeIf { it.isNotBlank() }?.let { place ->
+                        SecondaryAction("Yol tarifi", modifier = Modifier.padding(top = 8.dp)) {
+                            runCatching { uri.openUri("https://www.google.com/maps/search/?api=1&query=" + place.encodeUrl()) }
+                        }
+                    }
                 }
             } else {
                 Row(
-                    Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp))
-                        .border(1.dp, c.border, RoundedCornerShape(14.dp)).clickable { addAppt = true }.padding(16.dp),
+                    Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp).fillMaxWidth().heightIn(min = 52.dp).clip(RoundedCornerShape(14.dp))
+                        .background(c.surface).border(1.dp, c.border, RoundedCornerShape(14.dp)).clickable { addAppt = true }.padding(horizontal = 16.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Icon(LineIcons.Plus, null, tint = c.action, modifier = Modifier.size(18.dp))
+                    Icon(LineIcons.Plus, null, tint = cs.primary, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
-                    Text("Randevu ekle", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = c.action)
+                    Text("Randevu ekle", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = cs.primary)
                 }
             }
-            // hızlı soru
-            Row(
-                Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp).fillMaxWidth().heightIn(min = 50.dp).clip(RoundedCornerShape(10.dp))
-                    .background(c.surface).border(1.dp, c.border, RoundedCornerShape(10.dp)).padding(start = 14.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Box(Modifier.weight(1f)) {
-                    if (quick.isEmpty()) Text("Aklınıza gelen soruyu yazın…", fontSize = 15.sp, color = c.textMuted)
-                    BasicTextField(quick, { quick = it }, textStyle = TextStyle(fontSize = 15.sp, color = c.textStrong), cursorBrush = SolidColor(c.action), modifier = Modifier.fillMaxWidth())
+            // Soru yazma + mikrofon
+            Row(Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Box(
+                    Modifier.weight(1f).heightIn(min = 48.dp).clip(RoundedCornerShape(10.dp)).background(c.surface)
+                        .border(1.dp, c.border, RoundedCornerShape(10.dp)).padding(horizontal = 14.dp),
+                    contentAlignment = Alignment.CenterStart,
+                ) {
+                    if (quick.isEmpty()) Text(if (speech.listening) speech.partial.ifBlank { "Dinliyorum…" } else "Aklınıza gelen soruyu yazın…", fontSize = 16.sp, color = Color(0xFF8A918C))
+                    BasicTextField(
+                        quick, { quick = it }, singleLine = true,
+                        textStyle = TextStyle(fontSize = 16.sp, color = c.textStrong), cursorBrush = SolidColor(c.action),
+                        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Done),
+                        keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = { if (quick.isNotBlank()) { addQ = quick; quick = "" } }),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
                 }
-                Box(Modifier.size(48.dp).clickable { addQ = quick; quick = "" }, contentAlignment = Alignment.Center) {
-                    Icon(LineIcons.Plus, "Soru ekle", tint = c.action, modifier = Modifier.size(20.dp))
-                }
+                Box(
+                    Modifier.size(48.dp).clip(RoundedCornerShape(10.dp)).background(if (speech.listening) cs.primaryContainer else c.surface)
+                        .border(1.dp, c.border, RoundedCornerShape(10.dp))
+                        .clickable { if (quick.isNotBlank()) { addQ = quick; quick = "" } else if (speech.listening) speech.stop() else speech.start() }
+                        .semantics { contentDescription = if (quick.isNotBlank()) "Soruyu ekle" else "Sesle ekle" },
+                    contentAlignment = Alignment.Center,
+                ) { Icon(if (quick.isNotBlank()) LineIcons.Plus else BtIcons.Mikrofon, null, tint = c.textStrong, modifier = Modifier.size(20.dp)) }
             }
             Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 6.dp), verticalAlignment = Alignment.Bottom) {
-                Text("Sorulacaklar · ${open.size}", fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong, modifier = Modifier.weight(1f))
-                Text("Önemliler üstte", fontSize = 13.sp, color = c.textMuted)
+                Text("Sorulacaklar · ${open.size}", fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong, modifier = Modifier.weight(1f))
+                Text("Önemliler üstte", fontSize = 14.sp, color = c.textMuted)
             }
-            open.forEach { q -> QuestionRow(q) { editQ = q } }
-            if (open.isEmpty()) FootNote("Henüz soru yok. Yukarıya yazıp + ile ekleyin.", top = 8)
-            val past = appts.filter { it.done == 1L }.sortedByDescending { it.date }.firstOrNull()
-            if (past != null) {
-                SectionCaps("Son randevu", top = 20)
-                ListRow(apptLine(past), past.m().summary ?: "Özet ve yapılacaklar", onClick = { pageId = past.id; page = "summary" })
+            if (open.isNotEmpty()) Box(Modifier.fillMaxWidth().height(1.dp).background(c.border))
+            open.forEach { q -> QuestionRow(q, onCheck = { scope.launch { repo.setDoctorDone(q.id, true) } }) { editQ = q } }
+            if (open.isEmpty()) FootNote("Henüz soru yok. Yukarıya yazın ya da mikrofona dokunun.", top = 8)
+            suggestion?.let { ins ->
+                Column(
+                    Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp).fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                        .background(c.surfaceSubtle).padding(12.dp),
+                ) {
+                    Text("Kayıtlarınıza göre öneri", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = c.textMuted)
+                    Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text("${ins.title} — normal mi?", fontSize = 15.sp, lineHeight = 21.sp, color = c.textStrong, modifier = Modifier.weight(1f))
+                        Text("+ Ekle", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = cs.primary,
+                            modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable {
+                                scope.launch {
+                                    addDoctorQuestion(repo, "${ins.title} — normal mi?", when (ins.icon) { "sleep", "day" -> "Uyku"; "feed" -> "Beslenme"; else -> "Gelişim" }, "Fark ettiklerimiz — ${ins.body}")
+                                }
+                            }.padding(horizontal = 10.dp, vertical = 8.dp))
+                    }
+                    Text(ins.body, fontSize = 13.sp, lineHeight = 18.sp, color = c.textMuted, maxLines = 2)
+                }
+            }
+            if (past.isNotEmpty()) {
+                Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 24.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("GEÇMİŞ MUAYENELER", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.52.sp, color = c.textMuted, modifier = Modifier.weight(1f))
+                    Text("Tümü", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = cs.primary, modifier = Modifier.clickable { page = "notes" }.padding(12.dp))
+                }
+                Box(Modifier.fillMaxWidth().height(1.dp).background(c.border))
+                past.take(3).forEach { a -> NoteRow(a, items.filter { it.kind == QUESTION }) { pageId = a.id; page = "summary" } }
             }
         }
         Spacer(Modifier.height(12.dp))
@@ -302,6 +354,15 @@ internal fun DoctorPage(
         QuestionSheet(repo, editQ, addQ ?: "", upcoming, photoPicker, onDismiss = { addQ = null; editQ = null })
     }
     if (addAppt) AppointmentSheet(repo) { addAppt = false }
+    confirmDelete?.let { a ->
+        AlertDialog(
+            onDismissRequest = { confirmDelete = null },
+            title = { Text("Randevu silinsin mi?") },
+            text = { Text(apptLine(a)) },
+            confirmButton = { TextButton(onClick = { scope.launch { repo.deleteDoctorItem(a.id) }; confirmDelete = null }) { Text("Sil") } },
+            dismissButton = { TextButton(onClick = { confirmDelete = null }) { Text("Vazgeç") } },
+        )
+    }
     // Yaklaşan randevular için bir gün önce 19:00'da ve randevudan 2 saat önce hatırlat.
     LaunchedEffect(upcoming.map { it.id to it.date + it.meta }) {
         val n = notifier ?: return@LaunchedEffect
@@ -309,45 +370,176 @@ internal fun DoctorPage(
     }
 }
 
+private fun String.encodeUrl(): String = buildString {
+    this@encodeUrl.encodeToByteArray().forEach { b ->
+        val ch = b.toInt().toChar()
+        if (ch.isLetterOrDigit() && b >= 0 || ch in "-_.~") append(ch) else append("%" + (b.toInt() and 0xFF).toString(16).uppercase().padStart(2, '0'))
+    }
+}
+
+/** Yaşa göre önerilen kontrol (Sağlık Bakanlığı izlem takvimine yakın genel aralıklar). */
+private fun suggestedCheck(ageMonths: Int): String = when {
+    ageMonths < 1 -> "1. ay kontrolü"
+    ageMonths < 2 -> "2. ay kontrolü"
+    ageMonths < 4 -> "4. ay kontrolü"
+    ageMonths < 6 -> "6. ay kontrolü"
+    ageMonths < 9 -> "9. ay kontrolü"
+    ageMonths < 12 -> "12. ay kontrolü"
+    ageMonths < 18 -> "18. ay kontrolü"
+    ageMonths < 24 -> "24. ay kontrolü"
+    else -> "Yıllık kontrol"
+}
+
 @Composable
-private fun PrepChip(icon: androidx.compose.ui.graphics.vector.ImageVector, text: String, onClick: () -> Unit = {}) {
+private fun DoctorEmpty(ageMonths: Int, prof: DoctorProfile, onAppt: () -> Unit, onQuestion: () -> Unit) {
+    val c = LocalBebekColors.current
+    val cs = androidx.compose.material3.MaterialTheme.colorScheme
+    Column(Modifier.fillMaxWidth().padding(start = 32.dp, end = 32.dp, top = 56.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(Modifier.size(64.dp).clip(CircleShape).background(c.surface).border(1.dp, c.border, CircleShape), contentAlignment = Alignment.Center) {
+            Icon(LineIcons.Question, null, tint = c.textMuted, modifier = Modifier.size(28.dp))
+        }
+        Text("Randevuya hazırlanın", fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong, modifier = Modifier.padding(top = 16.dp))
+        Text(
+            "Aklınıza gelen soruları biriktirin; muayenede tek tek sorun, cevapları ve yapılacakları kaydedin.",
+            fontSize = 16.sp, lineHeight = 24.sp, color = c.textMuted, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 8.dp),
+        )
+        // 3 adım
+        Column(Modifier.padding(top = 20.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            listOf("Randevuyu ekleyin", "Sorularınızı biriktirin", "Muayenede cevapları kaydedin").forEachIndexed { i, s ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(24.dp).clip(CircleShape).background(cs.primaryContainer), contentAlignment = Alignment.Center) {
+                        Text("${i + 1}", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = cs.onPrimaryContainer)
+                    }
+                    Spacer(Modifier.width(10.dp))
+                    Text(s, fontSize = 15.sp, color = c.textStrong)
+                }
+            }
+        }
+        if (prof == DoctorProfile.Baby) {
+            Row(
+                Modifier.padding(top = 16.dp).fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(c.surfaceSubtle).padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(LineIcons.Calendar, null, tint = c.textMuted, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(10.dp))
+                Text("Yaşına göre sıradaki: ${suggestedCheck(ageMonths)}", fontSize = 13.sp, lineHeight = 18.sp, color = c.textStrong)
+            }
+        }
+        PrimaryAction("Randevu ekle", top = 20.dp, onClick = onAppt)
+    }
+    Box(Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp).fillMaxWidth().heightIn(min = 52.dp).clip(RoundedCornerShape(10.dp)).clickable(onClick = onQuestion), contentAlignment = Alignment.Center) {
+        Text("Önce soru ekle", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = cs.primary)
+    }
+    Text(
+        "“Fark ettiklerimiz” kartındaki bir gözlemi de tek dokunuşla soruya çevirebilirsiniz.",
+        fontSize = 13.sp, lineHeight = 19.sp, color = c.textMuted, textAlign = TextAlign.Center,
+        modifier = Modifier.fillMaxWidth().padding(start = 32.dp, end = 32.dp, top = 8.dp),
+    )
+}
+
+@Composable
+private fun PrepChip(icon: androidx.compose.ui.graphics.vector.ImageVector, tint: Color, text: String, modifier: Modifier, onClick: () -> Unit) {
     val c = LocalBebekColors.current
     Row(
-        Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = onClick).background(c.background).border(1.dp, c.border, RoundedCornerShape(8.dp)).padding(horizontal = 10.dp, vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
+        modifier.clip(RoundedCornerShape(8.dp)).background(c.surfaceSubtle).clickable(onClick = onClick).padding(8.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Icon(icon, null, tint = c.textMuted, modifier = Modifier.size(14.dp))
-        Spacer(Modifier.width(4.dp))
-        Text(text, fontSize = 13.sp, color = c.textStrong)
+        Icon(icon, null, tint = tint, modifier = Modifier.size(16.dp))
+        Text(text, fontSize = 13.sp, color = c.textStrong, maxLines = 1)
     }
 }
 
 @Composable
 private fun Tag(text: String) {
     val c = LocalBebekColors.current
-    Text(text, fontSize = 12.sp, fontWeight = FontWeight.Medium, color = c.textMuted,
-        modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(c.background).border(1.dp, c.border, RoundedCornerShape(6.dp)).padding(horizontal = 8.dp, vertical = 3.dp))
+    Text(text, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = c.textMuted,
+        modifier = Modifier.clip(RoundedCornerShape(4.dp)).border(1.dp, c.border, RoundedCornerShape(4.dp)).padding(horizontal = 6.dp, vertical = 1.dp))
+}
+
+@Composable
+private fun CheckBox(checked: Boolean, size: Int = 24, onClick: (() -> Unit)? = null) {
+    val c = LocalBebekColors.current
+    val cs = androidx.compose.material3.MaterialTheme.colorScheme
+    Box(
+        Modifier.size(48.dp).then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
+        contentAlignment = Alignment.TopStart,
+    ) {
+        Box(
+            Modifier.padding(top = 1.dp).size(size.dp).clip(RoundedCornerShape(6.dp))
+                .background(if (checked) cs.primary else Color.Transparent)
+                .then(if (checked) Modifier else Modifier.border(1.5.dp, c.textMuted, RoundedCornerShape(6.dp))),
+            contentAlignment = Alignment.Center,
+        ) { if (checked) Icon(LineIcons.Check, null, tint = cs.onPrimary, modifier = Modifier.size(16.dp)) }
+    }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun QuestionRow(q: DoctorItem, onClick: () -> Unit) {
+private fun QuestionRow(q: DoctorItem, onCheck: (() -> Unit)?, answer: String? = null, onClick: () -> Unit) {
     val c = LocalBebekColors.current
     val m = q.m()
-    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 20.dp, vertical = 12.dp), verticalAlignment = Alignment.Top) {
+    val done = q.done == 1L
+    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 12.dp), verticalAlignment = Alignment.Top) {
+        Box(Modifier.width(36.dp).height(26.dp)) {
+            Box(Modifier.offset(x = (-12).dp, y = (-12).dp)) { CheckBox(done, onClick = onCheck) }
+        }
         Column(Modifier.weight(1f)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(q.text, fontSize = 16.sp, fontWeight = if (m.important) FontWeight.SemiBold else FontWeight.Normal, color = c.textStrong, modifier = Modifier.weight(1f, fill = false))
-                if (m.important) Icon(LineIcons.Warning, "Önemli", tint = c.warning, modifier = Modifier.padding(start = 6.dp).size(14.dp))
+            Row(verticalAlignment = Alignment.Top) {
+                Text(q.text, fontSize = 16.sp, lineHeight = 22.sp, color = if (done) c.textMuted else c.textStrong, modifier = Modifier.weight(1f))
+                if (m.important) Icon(LineIcons.Warning, "Önemli", tint = c.warning, modifier = Modifier.padding(start = 6.dp, top = 3.dp).size(16.dp))
             }
-            FlowRow(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            FlowRow(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 m.topic?.let { Tag(it) }
-                m.attach?.let { a -> Tag("Ek: ${a.substringBefore(" — ")}") }
-                if (m.photos.isNotEmpty()) Tag("Fotoğraf · ${m.photos.size}")
+                val src = when {
+                    m.attach?.startsWith("Fark ettiklerimiz") == true -> LineIcons.Report to "Kayıtlardan önerildi"
+                    m.attach?.startsWith("Nini") == true || m.attach?.startsWith("Asistan") == true -> LineIcons.Chat to "Asistandan eklendi"
+                    m.attach != null -> LineIcons.Report to m.attach.substringBefore(" — ")
+                    m.photos.isNotEmpty() -> LineIcons.Image to "Fotoğraf · ${m.photos.size}"
+                    else -> null
+                }
+                src?.let { (ic, t) ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(ic, null, tint = c.textMuted, modifier = Modifier.size(14.dp)); Spacer(Modifier.width(4.dp))
+                        Text(t, fontSize = 12.sp, color = c.textMuted)
+                    }
+                }
+            }
+            answer?.let {
+                Text(
+                    androidx.compose.ui.text.buildAnnotatedString {
+                        pushStyle(androidx.compose.ui.text.SpanStyle(fontWeight = FontWeight.SemiBold)); append("Doktor: "); pop(); append(it)
+                    },
+                    fontSize = 14.sp, lineHeight = 20.sp, color = c.textStrong,
+                    modifier = Modifier.padding(top = 6.dp).fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(c.surfaceSubtle).padding(horizontal = 10.dp, vertical = 8.dp),
+                )
             }
         }
     }
-    RowDivider(inset = 20)
+    Box(Modifier.fillMaxWidth().height(1.dp).background(c.border))
+}
+
+@Composable
+private fun NoteRow(e: DoctorItem, qs: List<DoctorItem>, onOpen: () -> Unit) {
+    val c = LocalBebekColors.current
+    val d = e.day()
+    val m = e.m()
+    val eqs = qs.filter { it.m().apptId == e.id && it.done == 1L }
+    Row(Modifier.fillMaxWidth().clickable(enabled = e.kind == APPT, onClick = onOpen).padding(horizontal = 20.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.width(48.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text("${d?.dayOfMonth ?: ""}", fontSize = 20.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong)
+            Text(d?.let { MONTHS[it.monthNumber - 1].take(3).uppercase() } ?: "", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = c.textMuted)
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(if (e.kind == NOTE) "Doktor notu" else e.text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong)
+            val body = if (e.kind == NOTE) e.text else m.summary ?: eqs.mapNotNull { it.m().answer }.joinToString(" ").ifBlank { null }
+            body?.let { Text(it, fontSize = 14.sp, lineHeight = 20.sp, color = c.textMuted, maxLines = 2) }
+            if (e.kind == APPT) Text(listOfNotNull("${eqs.size} soru", m.todos.size.takeIf { it > 0 }?.let { "$it yapılacak" }).joinToString(" · "),
+                fontSize = 13.sp, color = c.textMuted, modifier = Modifier.padding(top = 4.dp))
+        }
+        if (e.kind == APPT) Icon(LineIcons.ChevronRight, null, tint = c.textMuted, modifier = Modifier.size(16.dp))
+    }
+    Box(Modifier.fillMaxWidth().height(1.dp).background(c.border))
 }
 
 // ---------------------------------------------------------------------------- soru ekle
@@ -484,84 +676,138 @@ private fun AppointmentSheet(repo: Repository, onDismiss: () -> Unit) {
 // ---------------------------------------------------------------------------- muayene modu
 
 @Composable
-private fun ExamMode(repo: Repository, appt: DoctorItem, questions: List<DoctorItem>, onBack: () -> Unit, onFinish: () -> Unit, modifier: Modifier) {
+private fun ExamMode(
+    repo: Repository, appt: DoctorItem, questions: List<DoctorItem>, onBack: () -> Unit, onFinish: () -> Unit, modifier: Modifier,
+    onMeds: () -> Unit = {}, onVaccines: () -> Unit = {},
+) {
     val c = LocalBebekColors.current
+    val cs = androidx.compose.material3.MaterialTheme.colorScheme
     val scope = rememberCoroutineScope()
     // Sorular cevaplandıkça listeden düşer; ilk açıldığı andaki sırayı sabitle.
     val list = remember(appt.id) { questions }
     var idx by remember { mutableIntStateOf(0) }
+    var answered by remember { mutableIntStateOf(0) }
     var todos by remember { mutableStateOf(appt.m().todos) }
+    var said by remember { mutableStateOf(appt.m().summary ?: "") }
     var answer by remember(idx) { mutableStateOf("") }
     var todoText by remember { mutableStateOf<String?>(null) }
     val speech = rememberSpeechInput { t -> if (t != null) answer = listOf(answer, t).filter { it.isNotBlank() }.joinToString(" ") }
+    val start = remember { kotlinx.datetime.Clock.System.now() }
+    var secs by remember { mutableStateOf(0L) }
+    LaunchedEffect(Unit) { while (true) { secs = (kotlinx.datetime.Clock.System.now() - start).inWholeSeconds; kotlinx.coroutines.delay(1000) } }
 
     suspend fun finish() {
-        save(repo, appt, appt.m().copy(todos = todos), done = true)
+        save(repo, appt, appt.m().copy(todos = todos, summary = said.trim().ifBlank { null }), done = true)
+        val note = buildString {
+            append("Doktor muayenesi · ${appt.text}")
+            if (said.isNotBlank()) append(" · ${said.trim()}")
+            if (todos.isNotEmpty()) append(" · Yapılacaklar: ${todos.joinToString(", ") { it.text }}")
+        }
+        repo.addEvent("NOTE", note)
         onFinish()
     }
 
     val q = list.getOrNull(idx)
     DetailPage("Muayene modu", onBack, modifier, subtitle = listOfNotNull(appt.m().doctor, appt.day()?.let(::trShortDate)).joinToString(" · ").ifBlank { appt.text },
-        action = "Bitir", onAction = { scope.launch { finish() } },
-        bottom = if (q == null) null else ({
-            Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                SecondaryAction("Geç", modifier = Modifier.weight(1f)) {
-                    scope.launch { save(repo, q, q.m().copy(apptId = appt.id, skipped = true)); if (idx + 1 >= list.size) finish() else idx++ }
-                }
-                PrimaryAction("Kaydet ve sonraki", modifier = Modifier.weight(2f), top = 0.dp) {
+        action = "Muayeneyi bitir", onAction = { scope.launch { finish() } },
+        bottom = if (q == null) ({ PrimaryAction("Muayeneyi bitir", top = 0.dp) { scope.launch { finish() } } }) else ({
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Box(
+                    Modifier.heightIn(min = 52.dp).clip(RoundedCornerShape(10.dp)).background(c.surface).border(1.dp, c.border, RoundedCornerShape(10.dp))
+                        .clickable {
+                            scope.launch { save(repo, q, q.m().copy(apptId = appt.id, skipped = true)); if (idx + 1 >= list.size) idx = list.size else idx++ }
+                        }.padding(horizontal = 16.dp),
+                    contentAlignment = Alignment.Center,
+                ) { Text("Geç", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong) }
+                PrimaryAction("Kaydet ve sonraki", modifier = Modifier.weight(1f), top = 0.dp) {
                     scope.launch {
                         save(repo, q, q.m().copy(apptId = appt.id, answer = answer.trim().ifBlank { null }, skipped = false), done = true)
-                        save(repo, appt, appt.m().copy(todos = todos))
-                        if (idx + 1 >= list.size) finish() else idx++
+                        save(repo, appt, appt.m().copy(todos = todos, summary = said.trim().ifBlank { null }))
+                        if (answer.isNotBlank()) answered++
+                        if (idx + 1 >= list.size) idx = list.size else idx++
                     }
                 }
             }
         }),
     ) {
-        if (q == null) {
-            Column(Modifier.padding(20.dp)) {
-                Text("Sorulacak soru yok", fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong)
-                Text("Randevu özetine geçip ölçümleri ve yapılacakları kaydedebilirsiniz.", fontSize = 15.sp, lineHeight = 22.sp, color = c.textMuted, modifier = Modifier.padding(top = 8.dp))
-                PrimaryAction("Özete geç", top = 20.dp) { scope.launch { finish() } }
+        Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp)) {
+            // Süre ve cevap sayacı
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(LineIcons.Clock, null, tint = c.textMuted, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(6.dp))
+                Text("${secs / 60}:${(secs % 60).toString().padStart(2, '0')}", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong,
+                    style = TextStyle(fontFeatureSettings = "tnum"), modifier = Modifier.weight(1f))
+                Text("$answered / ${list.size} cevaplandı", fontSize = 13.sp, color = c.textMuted)
             }
-            return@DetailPage
-        }
-        val m = q.m()
-        Column(Modifier.padding(horizontal = 20.dp, vertical = 16.dp)) {
-            Text("Soru ${idx + 1} / ${list.size}${m.topic?.let { " · $it" } ?: ""}", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = c.action)
-            Text(q.text, fontSize = 24.sp, lineHeight = 31.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong, modifier = Modifier.padding(top = 8.dp))
-            m.attach?.let { a ->
-                Column(
-                    Modifier.padding(top = 16.dp).fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(c.surface)
-                        .border(1.dp, c.border, RoundedCornerShape(12.dp)).padding(14.dp),
+            if (list.isNotEmpty()) {
+                Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    list.indices.forEach { i -> Box(Modifier.weight(1f).height(4.dp).clip(RoundedCornerShape(2.dp)).background(if (i <= idx) cs.primary else c.border)) }
+                }
+            }
+            if (q != null) {
+                val m = q.m()
+                Text("Soru ${idx + 1} / ${list.size}${m.topic?.let { " · $it" } ?: ""}", fontSize = 13.sp, color = c.textMuted, modifier = Modifier.padding(top = 8.dp))
+                Text(q.text, fontSize = 26.sp, lineHeight = 34.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong, modifier = Modifier.padding(top = 14.dp))
+                m.attach?.let { a ->
+                    Column(
+                        Modifier.padding(top = 14.dp).fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(c.surface)
+                            .border(1.dp, c.border, RoundedCornerShape(10.dp)).padding(12.dp),
+                    ) {
+                        Text("DOKTORA GÖSTER", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = c.textMuted)
+                        Text(a.substringBefore(" — "), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong, modifier = Modifier.padding(top = 8.dp))
+                        Text(a.substringAfter(" — ", ""), fontSize = 13.sp, color = c.textMuted, modifier = Modifier.padding(top = 4.dp))
+                    }
+                }
+                if (m.photos.isNotEmpty()) Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    m.photos.forEach { p ->
+                        coil3.compose.AsyncImage(com.berkeozkul.babylog.photo.photoUri(p), null, contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                            modifier = Modifier.weight(1f).height(140.dp).clip(RoundedCornerShape(10.dp)))
+                    }
+                }
+                Text("Doktorun cevabı", fontSize = 13.sp, fontWeight = FontWeight.Medium, color = c.textMuted, modifier = Modifier.padding(top = 16.dp))
+                Box(
+                    Modifier.padding(top = 4.dp).fillMaxWidth().heightIn(min = 72.dp).clip(RoundedCornerShape(10.dp)).background(c.surface)
+                        .border(2.dp, cs.primary, RoundedCornerShape(10.dp)).padding(14.dp),
                 ) {
-                    Text("DOKTORA GÖSTER", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.4.sp, color = c.textMuted)
-                    Text(a.substringBefore(" — "), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong, modifier = Modifier.padding(top = 6.dp))
-                    Text(a.substringAfter(" — ", ""), fontSize = 15.sp, color = c.textStrong, modifier = Modifier.padding(top = 2.dp))
+                    if (answer.isEmpty()) Text(if (speech.listening) speech.partial.ifBlank { "Dinliyorum…" } else "Doktorun cevabını yazın", fontSize = 16.sp, color = c.textMuted)
+                    BasicTextField(answer, { answer = it }, textStyle = TextStyle(fontSize = 16.sp, lineHeight = 23.sp, color = c.textStrong), cursorBrush = SolidColor(c.action), modifier = Modifier.fillMaxWidth())
                 }
-            }
-            if (m.photos.isNotEmpty()) Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                m.photos.forEach { p ->
-                    coil3.compose.AsyncImage(com.berkeozkul.babylog.photo.photoUri(p), null, contentScale = androidx.compose.ui.layout.ContentScale.Crop,
-                        modifier = Modifier.weight(1f).height(140.dp).clip(RoundedCornerShape(10.dp)))
+                Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    PrepButton(BtIcons.Mikrofon, if (speech.listening) "Durdur" else "Sesle not") { if (speech.listening) speech.stop() else speech.start() }
+                    PrepButton(null, "Yapılacak ekle") { todoText = "" }
                 }
+            } else if (list.isNotEmpty()) {
+                Text("Tüm sorular tamam", fontSize = 22.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong, modifier = Modifier.padding(top = 16.dp))
             }
-            FieldLabel("Doktorun cevabı")
+            Text("Doktorun söyledikleri", fontSize = 13.sp, fontWeight = FontWeight.Medium, color = c.textMuted, modifier = Modifier.padding(top = 20.dp))
             Box(
-                Modifier.fillMaxWidth().heightIn(min = 110.dp).clip(RoundedCornerShape(10.dp)).background(c.surface)
+                Modifier.padding(top = 4.dp).fillMaxWidth().heightIn(min = 72.dp).clip(RoundedCornerShape(10.dp)).background(c.surface)
                     .border(1.dp, c.border, RoundedCornerShape(10.dp)).padding(14.dp),
             ) {
-                if (answer.isEmpty()) Text(if (speech.listening) speech.partial.ifBlank { "Dinliyorum…" } else "Doktorun söylediklerini yazın", fontSize = 16.sp, color = c.textMuted)
-                BasicTextField(answer, { answer = it }, textStyle = TextStyle(fontSize = 16.sp, lineHeight = 23.sp, color = c.textStrong), cursorBrush = SolidColor(c.action), modifier = Modifier.fillMaxWidth())
+                if (said.isEmpty()) Text("Genel değerlendirme, öneriler…", fontSize = 16.sp, color = c.textMuted)
+                BasicTextField(said, { said = it }, textStyle = TextStyle(fontSize = 16.sp, lineHeight = 23.sp, color = c.textStrong), cursorBrush = SolidColor(c.action), modifier = Modifier.fillMaxWidth())
             }
-            Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                PrepButton(LineIcons.Mic, if (speech.listening) "Durdur" else "Sesle not") { if (speech.listening) speech.stop() else speech.start() }
-                PrepButton(LineIcons.Plus, "Yapılacak ekle") { todoText = "" }
+            Row(Modifier.fillMaxWidth().padding(top = 20.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("YAPILACAKLAR", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.52.sp, color = c.textMuted, modifier = Modifier.weight(1f))
+                Text("+ Ekle", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = cs.primary, modifier = Modifier.clickable { todoText = "" }.padding(8.dp))
             }
-            if (todos.isNotEmpty()) {
-                FieldLabel("Yapılacaklar")
-                todos.forEach { t -> Text("• ${t.text}", fontSize = 15.sp, color = c.textStrong, modifier = Modifier.padding(vertical = 3.dp)) }
+            if (todos.isEmpty()) Text("Doktorun önerdiği adımları ekleyin.", fontSize = 14.sp, color = c.textMuted)
+            todos.forEachIndexed { i, t ->
+                val kind = todoKind(t.text)
+                Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("• ${t.text}", fontSize = 16.sp, color = c.textStrong, modifier = Modifier.weight(1f))
+                    when (kind) {
+                        "MED" -> Text("İlaçlara ekle", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = cs.primary, modifier = Modifier.clickable {
+                            scope.launch { save(repo, appt, appt.m().copy(todos = todos, summary = said.trim().ifBlank { null })); onMeds() }
+                        }.padding(8.dp))
+                        "VAC" -> Text("Aşılara ekle", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = cs.primary, modifier = Modifier.clickable {
+                            scope.launch { save(repo, appt, appt.m().copy(todos = todos, summary = said.trim().ifBlank { null })); onVaccines() }
+                        }.padding(8.dp))
+                    }
+                    Text("Sil", fontSize = 13.sp, color = c.textMuted, modifier = Modifier.clickable { todos = todos.filterIndexed { j, _ -> j != i } }.padding(8.dp))
+                }
             }
+            Spacer(Modifier.height(16.dp))
         }
     }
     todoText?.let { tt ->
@@ -572,16 +818,25 @@ private fun ExamMode(repo: Repository, appt: DoctorItem, questions: List<DoctorI
     }
 }
 
+/** Yapılacak metninden ilaç / aşı önerisi tanıma. */
+private fun todoKind(t: String): String? {
+    val s = t.lowercase()
+    return when {
+        listOf("aşı", "asi ", "doz aşı").any { it in s } -> "VAC"
+        listOf("ilaç", "vitamin", "şurup", "damla", " mg", " ml ", "iu", "parasetamol", "ibuprofen", "antibiyotik", "demir").any { it in s } -> "MED"
+        else -> null
+    }
+}
+
 @Composable
-private fun PrepButton(icon: androidx.compose.ui.graphics.vector.ImageVector, text: String, onClick: () -> Unit) {
+private fun PrepButton(icon: androidx.compose.ui.graphics.vector.ImageVector?, text: String, onClick: () -> Unit) {
     val c = LocalBebekColors.current
     Row(
-        Modifier.heightIn(min = 44.dp).clip(RoundedCornerShape(10.dp)).border(1.dp, c.border, RoundedCornerShape(10.dp)).clickable(onClick = onClick).padding(horizontal = 14.dp),
+        Modifier.heightIn(min = 40.dp).clip(RoundedCornerShape(10.dp)).background(c.surface).border(1.dp, c.border, RoundedCornerShape(10.dp)).clickable(onClick = onClick).padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(icon, null, tint = c.textStrong, modifier = Modifier.size(16.dp))
-        Spacer(Modifier.width(6.dp))
-        Text(text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong)
+        if (icon != null) { Icon(icon, null, tint = c.textStrong, modifier = Modifier.size(16.dp)); Spacer(Modifier.width(6.dp)) }
+        Text(text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong)
     }
 }
 
@@ -613,23 +868,28 @@ private fun VisitSummary(repo: Repository, baby: Baby, appt: DoctorItem, questio
 
     DetailPage("Randevu özeti", onBack, modifier, subtitle = listOfNotNull(appt.day()?.let(::trShortDate), appt.text).joinToString(" · "),
         action = "Paylaş", onAction = { backupIo.shareMessage(shareText()) }) {
-        Row(Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf("KİLO" to fmt(g?.weightKg, "kg"), "BOY" to fmt(g?.heightCm, "cm").replace(",00 ", ",0 "), "AŞI" to if (vaccineDone) "Yapıldı" else "—").forEach { (l, v) ->
-                Column(Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).background(c.surface).border(1.dp, c.border, RoundedCornerShape(12.dp)).padding(12.dp)) {
-                    Text(l, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.4.sp, color = c.textMuted)
-                    Text(v, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = c.textStrong, modifier = Modifier.padding(top = 4.dp))
+        Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp)) {
+            Box(Modifier.fillMaxWidth().height(1.dp).background(c.border))
+            Row(Modifier.fillMaxWidth()) {
+                listOf("KİLO" to fmt(g?.weightKg, "kg"), "BOY" to fmt(g?.heightCm, "cm").replace(",00 ", ",0 "), "AŞI" to if (vaccineDone) "Yapıldı" else "—").forEach { (l, v) ->
+                    Column(Modifier.weight(1f).padding(vertical = 10.dp)) {
+                        Text(l, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = c.textMuted)
+                        Text(v, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = c.textStrong, style = TextStyle(fontFeatureSettings = "tnum"))
+                    }
                 }
             }
+            Box(Modifier.fillMaxWidth().height(1.dp).background(c.border))
         }
         FieldLabelPadded("Doktorun özeti")
         Box(Modifier.padding(horizontal = 20.dp)) {
             DesignInput(summary, { summary = it; scope.launch { save(repo, appt, m.copy(summary = it.ifBlank { null })) } }, "Örn. Gelişim normal, D vitamini devam")
         }
-        Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp, top = 20.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("YAPILACAKLAR", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.4.sp, color = c.textMuted, modifier = Modifier.weight(1f))
+        Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp, top = 24.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("YAPILACAKLAR", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.52.sp, color = c.textMuted, modifier = Modifier.weight(1f))
             Text("+ Ekle", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = c.action, modifier = Modifier.clickable { todoText = "" }.padding(8.dp))
         }
         if (m.todos.isEmpty()) FootNote("Doktorun önerdiği adımları ekleyin.", top = 4)
+        if (m.todos.isNotEmpty()) Box(Modifier.fillMaxWidth().height(1.dp).background(c.border))
         m.todos.forEachIndexed { i, t ->
             Row(
                 Modifier.fillMaxWidth().clickable {
@@ -638,17 +898,18 @@ private fun VisitSummary(repo: Repository, baby: Baby, appt: DoctorItem, questio
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Box(
-                    Modifier.size(22.dp).clip(CircleShape).background(if (t.done) c.action else c.surface).border(1.5.dp, if (t.done) c.action else c.border, CircleShape),
+                    Modifier.size(22.dp).clip(RoundedCornerShape(6.dp)).background(if (t.done) c.action else Color.Transparent)
+                        .then(if (t.done) Modifier else Modifier.border(1.5.dp, c.textMuted, RoundedCornerShape(6.dp))),
                     contentAlignment = Alignment.Center,
                 ) { if (t.done) Icon(LineIcons.Check, null, tint = c.surface, modifier = Modifier.size(14.dp)) }
                 Spacer(Modifier.width(12.dp))
                 Text(t.text, fontSize = 16.sp, color = if (t.done) c.textMuted else c.textStrong, textDecoration = if (t.done) TextDecoration.LineThrough else null, modifier = Modifier.weight(1f))
-                if (!t.done && notifier != null) Text("Hatırlat", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = c.action, modifier = Modifier.clickable { remindIdx = i }.padding(start = 8.dp))
+                if (!t.done && notifier != null) Text("Kur", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = c.action, modifier = Modifier.clickable { remindIdx = i }.padding(start = 8.dp))
                 Text("Sil", fontSize = 13.sp, color = c.textMuted, modifier = Modifier.clickable {
                     scope.launch { save(repo, appt, m.copy(todos = m.todos.filterIndexed { j, _ -> j != i })) }
                 }.padding(start = 8.dp))
             }
-            RowDivider(inset = 54)
+            Box(Modifier.fillMaxWidth().height(1.dp).background(c.border))
         }
         Row(
             Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp).fillMaxWidth().clip(RoundedCornerShape(10.dp))
@@ -659,28 +920,11 @@ private fun VisitSummary(repo: Repository, baby: Baby, appt: DoctorItem, questio
             Spacer(Modifier.width(10.dp))
             Text("Sonraki randevuyu ekle", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = c.action, modifier = Modifier.weight(1f))
         }
-        Text("CEVAPLAR · ${answered.count { it.m().answer != null }} / ${answered.size}", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.4.sp, color = c.textMuted,
+        Text("CEVAPLAR · ${answered.count { it.m().answer != null }} / ${answered.size}", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.52.sp, color = c.textMuted,
             modifier = Modifier.padding(start = 20.dp, top = 24.dp, bottom = 6.dp))
         if (answered.isEmpty()) FootNote("Bu randevuda soru kaydedilmedi.", top = 4)
-        answered.forEach { q ->
-            val qm = q.m()
-            Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(if (qm.answer != null) LineIcons.Check else LineIcons.Info, null, tint = if (qm.answer != null) c.success else c.textMuted, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text(q.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong, modifier = Modifier.weight(1f))
-                    qm.topic?.let { Tag(it) }
-                }
-                Text(
-                    androidx.compose.ui.text.buildAnnotatedString {
-                        pushStyle(androidx.compose.ui.text.SpanStyle(fontWeight = FontWeight.Bold)); append("Doktor: "); pop()
-                        append(qm.answer ?: if (qm.skipped) "sorulmadı" else "—")
-                    },
-                    fontSize = 15.sp, lineHeight = 21.sp, color = c.textStrong, modifier = Modifier.padding(start = 24.dp, top = 4.dp),
-                )
-            }
-            RowDivider(inset = 20)
-        }
+        else Box(Modifier.fillMaxWidth().height(1.dp).background(c.border))
+        answered.forEach { q -> QuestionRow(q, onCheck = null, answer = q.m().answer ?: if (q.m().skipped) "sorulmadı" else "—") {} }
         Spacer(Modifier.height(12.dp))
     }
     if (nextVisit) AppointmentSheet(repo) { nextVisit = false }
@@ -713,8 +957,9 @@ private fun FieldLabelPadded(text: String) {
 // ---------------------------------------------------------------------------- tüm notlar
 
 @Composable
-private fun DoctorNotesPage(items: List<DoctorItem>, onBack: () -> Unit, onOpen: (DoctorItem) -> Unit, modifier: Modifier) {
+private fun DoctorNotesPage(items: List<DoctorItem>, onBack: () -> Unit, onOpen: (DoctorItem) -> Unit, modifier: Modifier, onAddAppt: () -> Unit = {}) {
     val c = LocalBebekColors.current
+    val cs = androidx.compose.material3.MaterialTheme.colorScheme
     var query by remember { mutableStateOf("") }
     var filter by remember { mutableStateOf("Hepsi") }
     val qs = items.filter { it.kind == QUESTION }
@@ -726,8 +971,8 @@ private fun DoctorNotesPage(items: List<DoctorItem>, onBack: () -> Unit, onOpen:
     }.sortedByDescending { it.date }
     DetailPage("Doktor notları", onBack, modifier, subtitle = "Tüm randevular") {
         Row(
-            Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp).fillMaxWidth().height(48.dp).clip(RoundedCornerShape(10.dp))
-                .background(c.surface).border(1.dp, c.border, RoundedCornerShape(10.dp)).padding(horizontal = 14.dp),
+            Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp).fillMaxWidth().heightIn(min = 44.dp).clip(RoundedCornerShape(10.dp))
+                .background(c.surface).border(1.dp, c.border, RoundedCornerShape(10.dp)).padding(horizontal = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(BebekIcons.line("M11 4 a7 7 0 1 0 0 14 a7 7 0 0 0 0 -14zM20 20 l-4 -4"), null, tint = c.textMuted, modifier = Modifier.size(18.dp))
@@ -737,31 +982,36 @@ private fun DoctorNotesPage(items: List<DoctorItem>, onBack: () -> Unit, onOpen:
                 BasicTextField(query, { query = it }, singleLine = true, textStyle = TextStyle(fontSize = 15.sp, color = c.textStrong), cursorBrush = SolidColor(c.action), modifier = Modifier.fillMaxWidth())
             }
         }
-        Box(Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp)) { ChoiceRow(listOf("Hepsi") + VISIT_TYPES, filter, height = 40) { filter = it } }
-        if (entries.isEmpty()) FootNote(if (query.isBlank()) "Tamamlanan randevular ve notlar burada listelenir." else "“$query” için not bulunamadı.", top = 20)
-        entries.groupBy { it.date.take(4) }.forEach { (year, list) ->
-            SectionCaps(year, top = 18)
-            list.forEach { e ->
-                val d = e.day()
-                val m = e.m()
-                val eqs = qs.filter { it.m().apptId == e.id && it.done == 1L }
-                Row(Modifier.fillMaxWidth().clickable(enabled = e.kind == APPT) { onOpen(e) }.padding(horizontal = 20.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.width(44.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text("${d?.dayOfMonth ?: ""}", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = c.textStrong)
-                        Text(d?.let { trShortDate(it).substringAfter(' ').uppercase() } ?: "", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = c.textMuted)
-                    }
-                    Spacer(Modifier.width(12.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(if (e.kind == NOTE) "Doktor notu" else e.text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong)
-                        val body = if (e.kind == NOTE) e.text else m.summary ?: eqs.mapNotNull { it.m().answer }.joinToString(" ").ifBlank { null }
-                        body?.let { Text(it, fontSize = 14.sp, lineHeight = 20.sp, color = c.textStrong, maxLines = 2, modifier = Modifier.padding(top = 2.dp)) }
-                        if (e.kind == APPT) Text(listOfNotNull("${eqs.size} soru", m.todos.size.takeIf { it > 0 }?.let { "$it yapılacak" }).joinToString(" · "),
-                            fontSize = 13.sp, color = c.textMuted, modifier = Modifier.padding(top = 2.dp))
-                    }
-                    if (e.kind == APPT) Icon(LineIcons.ChevronRight, null, tint = c.textMuted, modifier = Modifier.size(16.dp))
+        Row(Modifier.padding(start = 20.dp, end = 20.dp, top = 18.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            (listOf("Hepsi") + VISIT_TYPES).forEach { f ->
+                val sel = f == filter
+                Row(
+                    Modifier.weight(1f).heightIn(min = 44.dp).clip(RoundedCornerShape(10.dp))
+                        .background(if (sel) cs.primaryContainer else Color.Transparent)
+                        .border(if (sel) 2.dp else 1.dp, if (sel) cs.primary else c.border, RoundedCornerShape(10.dp))
+                        .clickable { filter = f }.semantics { selected = sel },
+                    horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (sel) { Icon(LineIcons.Check, null, tint = cs.onPrimaryContainer, modifier = Modifier.size(16.dp)); Spacer(Modifier.width(6.dp)) }
+                    Text(f, fontSize = 15.sp, fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Normal, color = if (sel) cs.onPrimaryContainer else c.textMuted, maxLines = 1)
                 }
-                RowDivider(inset = 76)
             }
+        }
+        if (entries.isEmpty() && query.isBlank() && filter == "Hepsi") {
+            Column(Modifier.fillMaxWidth().padding(start = 32.dp, end = 32.dp, top = 56.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Box(Modifier.size(64.dp).clip(CircleShape).background(c.surface).border(1.dp, c.border, CircleShape), contentAlignment = Alignment.Center) {
+                    Icon(LineIcons.Doc, null, tint = c.textMuted, modifier = Modifier.size(28.dp))
+                }
+                Text("Henüz doktor notu yok", fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong, modifier = Modifier.padding(top = 16.dp))
+                Text("Muayene modunda aldığınız cevaplar ve yapılacaklar burada tarih sırasıyla birikir.", fontSize = 16.sp, lineHeight = 24.sp,
+                    color = c.textMuted, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 8.dp))
+                PrimaryAction("Randevu ekle", top = 20.dp, onClick = onAddAppt)
+            }
+        } else if (entries.isEmpty()) FootNote(if (query.isBlank()) "Bu filtrede not yok." else "“$query” için not bulunamadı.", top = 20)
+        entries.groupBy { it.date.take(4) }.forEach { (year, list) ->
+            SectionCaps(year, top = 24)
+            Box(Modifier.fillMaxWidth().height(1.dp).background(c.border))
+            list.forEach { e -> NoteRow(e, qs) { onOpen(e) } }
         }
         Spacer(Modifier.height(12.dp))
     }
