@@ -75,10 +75,10 @@ internal fun VaccineCalendarPage(
     LaunchedEffect(baby.id) {
         repo.settingsWithPrefix("vac_meta_${baby.id}_").forEach { (k, v) -> meta[k.removePrefix("vac_meta_${baby.id}_")] = v }
     }
-    val groups = (VACCINE_SCHEDULE + NEWBORN_CARE).sortedBy { it.monthDue }.groupBy { it.monthDue }.toList()
+    val groups = (VACCINE_SCHEDULE + com.berkeozkul.babylog.model.OPTIONAL_VACCINES + NEWBORN_CARE).sortedBy { it.monthDue }.groupBy { it.monthDue }.toList()
     val vacPeriods = VACCINE_SCHEDULE.groupBy { it.monthDue }
     val periodsDone = vacPeriods.count { (_, l) -> l.all { it.key in doneMap } }
-    val next = groups.firstOrNull { (_, l) -> l.any { it.key !in doneMap && (it.kind == "Aşı" || it.kind == "Tarama") } }
+    val next = groups.firstOrNull { (_, l) -> l.any { it.mandatory && it.key !in doneMap && (it.kind == "Aşı" || it.kind == "Tarama") } }
     val overdueKeys = birth?.let { b -> com.berkeozkul.babylog.model.vaccineStatuses(b, doneMap, today).filter { it.overdue }.map { it.def.key }.toSet() }.orEmpty()
     val late = groups.firstOrNull { (_, l) -> l.any { it.key in overdueKeys } }
     val expanded = remember { mutableStateMapOf<Int, Boolean>() }
@@ -93,7 +93,7 @@ internal fun VaccineCalendarPage(
         }
         next?.let { (m, list) ->
             val due = birth?.plus(DatePeriod(months = m))
-            val pending = list.filter { it.key !in doneMap && it.kind != "Destek" && it.kind != "Uygulama" }
+            val pending = list.filter { it.mandatory && it.key !in doneMap && it.kind != "Destek" && it.kind != "Uygulama" }
             Column(
                 Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp))
                     .background(c.surface).border(1.5.dp, c.action, RoundedCornerShape(14.dp)).padding(16.dp),
@@ -141,7 +141,7 @@ internal fun VaccineCalendarPage(
                 if (gi > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(c.border))
                 val due = birth?.plus(DatePeriod(months = m))
                 val doneCount = list.count { it.key in doneMap }
-                val allDone = doneCount == list.size
+                val allDone = list.filter { it.mandatory }.all { it.key in doneMap }
                 val isNext = next?.first == m
                 val open = expanded[m] ?: isNext
                 Row(
@@ -158,7 +158,7 @@ internal fun VaccineCalendarPage(
                             fontWeight = if (isNext) FontWeight.SemiBold else FontWeight.Medium, color = c.textStrong)
                         Text(
                             when {
-                                allDone -> "${list.size} / ${list.size} yapıldı"
+                                allDone -> "${list.count { it.mandatory }} zorunlu yapıldı" + list.count { !it.mandatory }.takeIf { it > 0 }?.let { n -> " · $n özel (${list.count { !it.mandatory && it.key in doneMap }} yapıldı)" }.orEmpty()
                                 open -> "${list.size} işlem"
                                 else -> list.filter { it.kind == "Aşı" }.ifEmpty { list }.joinToString(", ") { vShort(it) }
                             },
@@ -174,7 +174,21 @@ internal fun VaccineCalendarPage(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Column(Modifier.weight(1f)) {
-                            Text(vName(v), fontSize = 15.sp, color = c.textStrong)
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(vName(v), fontSize = 15.sp, color = c.textStrong, modifier = Modifier.weight(1f, fill = false))
+                                if (v.kind == "Aşı") {
+                                    val cs = androidx.compose.material3.MaterialTheme.colorScheme
+                                    Text(
+                                        if (v.mandatory) "Zorunlu" else "Özel",
+                                        fontSize = 11.sp, fontWeight = FontWeight.SemiBold,
+                                        color = if (v.mandatory) cs.onPrimaryContainer else c.textMuted,
+                                        modifier = Modifier.padding(start = 6.dp).clip(RoundedCornerShape(4.dp))
+                                            .background(if (v.mandatory) cs.primaryContainer else c.surfaceSubtle)
+                                            .then(if (v.mandatory) Modifier else Modifier.border(1.dp, c.border, RoundedCornerShape(4.dp)))
+                                            .padding(horizontal = 6.dp, vertical = 1.dp),
+                                    )
+                                }
+                            }
                             val place = meta[v.key]?.substringBefore("|")?.takeIf { it.isNotBlank() }
                             Text(listOfNotNull(v.kind, if (d != null) place?.let { when (it) { "Aile hekimi" -> "Aile hekiminde"; "Hastane" -> "Hastanede"; "Özel klinik" -> "Özel klinikte"; else -> it } } else v.note?.substringBefore(";")?.substringBefore(",")).joinToString(" · "),
                                 fontSize = 13.sp, color = c.textMuted, maxLines = 1)
@@ -191,7 +205,7 @@ internal fun VaccineCalendarPage(
                 }
             }
         }
-        FootNote("Takvim T.C. Sağlık Bakanlığı rutin takvimine göredir ve bilgilendirme amaçlıdır; özel aşılar ve tarihler için doktorunuza danışın. K vitamini, taramalar ve destekler aşı dönemi sayısına dahil değildir.")
+        FootNote("“Zorunlu” aşılar T.C. Sağlık Bakanlığı rutin takvimindedir ve aile hekiminde ücretsiz yapılır. “Özel” aşılar (rotavirüs, menenjit, grip) takvim dışıdır, ücretlidir; zamanları yaklaşıktır, uygulanıp uygulanmayacağına doktorunuzla karar verin. K vitamini, taramalar ve destekler aşı dönemi sayısına dahil değildir.")
         Spacer(Modifier.height(16.dp))
     }
 

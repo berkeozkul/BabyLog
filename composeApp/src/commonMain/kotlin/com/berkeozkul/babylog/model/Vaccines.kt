@@ -6,7 +6,11 @@ import kotlinx.datetime.plus
  * T.C. Sağlık Bakanlığı çocukluk dönemi aşı takvimi (özet).
  * monthDue: doğumdan itibaren ay cinsinden önerilen zaman.
  */
-data class VaccineDef(val key: String, val name: String, val monthDue: Int, val kind: String = "Aşı", val note: String? = null)
+data class VaccineDef(
+    val key: String, val name: String, val monthDue: Int, val kind: String = "Aşı", val note: String? = null,
+    /** true: devletin ücretsiz uyguladığı zorunlu (rutin) aşı; false: özel / ücretli, doktor önerisiyle. */
+    val mandatory: Boolean = true,
+)
 
 val VACCINE_SCHEDULE: List<VaccineDef> = listOf(
     VaccineDef("hepb_0", "Hepatit B — 1. doz", 0, note = "İlk 24 saat içinde, genelde hastanede"),
@@ -30,6 +34,21 @@ val VACCINE_SCHEDULE: List<VaccineDef> = listOf(
     VaccineDef("dabt_48", "DaBT-İPA — pekiştirme", 48),
 )
 
+/**
+ * Rutin takvimde olmayan, özel (ücretli) aşılar. Zamanlar yaygın kullanılan şemalara göre yaklaşık;
+ * marka ve doz sayısı değişebilir, kararı doktor verir. Gecikmiş sayılmaz.
+ */
+val OPTIONAL_VACCINES: List<VaccineDef> = listOf(
+    VaccineDef("rota_2", "Rotavirüs — 1. doz", 2, note = "Ağızdan damla; ilk doz en geç 15. haftada", mandatory = false),
+    VaccineDef("menb_2", "Meningokok B (Menenjit B) — 1. doz", 2, note = "Doz sayısı başlama yaşına göre değişir", mandatory = false),
+    VaccineDef("rota_4", "Rotavirüs — 2. doz", 4, note = "Ağızdan damla", mandatory = false),
+    VaccineDef("menb_4", "Meningokok B (Menenjit B) — 2. doz", 4, mandatory = false),
+    VaccineDef("rota_6", "Rotavirüs — 3. doz", 6, note = "Yalnız 3 dozlu aşıda", mandatory = false),
+    VaccineDef("grip_6", "İnfluenza (Grip)", 6, note = "6. aydan itibaren her yıl; ilk yıl 4 hafta arayla 2 doz", mandatory = false),
+    VaccineDef("menacwy_12", "Meningokok ACWY (Menenjit ACWY)", 12, note = "Aşının markasına göre daha erken de başlanabilir", mandatory = false),
+    VaccineDef("menb_12", "Meningokok B (Menenjit B) — pekiştirme", 12, mandatory = false),
+)
+
 /** Aşı dışındaki rutin yenidoğan uygulamaları, taramalar ve destekler (aşı sayacına girmez). */
 val NEWBORN_CARE: List<VaccineDef> = listOf(
     VaccineDef("kvit_0", "K vitamini", 0, "Uygulama", "Doğumdan hemen sonra, kas içi tek doz (kanamayı önler)"),
@@ -46,7 +65,8 @@ val NEWBORN_CARE: List<VaccineDef> = listOf(
 data class VaccineStatus(val def: VaccineDef, val due: kotlinx.datetime.LocalDate, val doneDate: String?, val overdue: Boolean)
 
 fun vaccineStatuses(birth: kotlinx.datetime.LocalDate, done: Map<String, String>, today: kotlinx.datetime.LocalDate): List<VaccineStatus> =
-    (VACCINE_SCHEDULE + NEWBORN_CARE).filter { it.kind == "Aşı" }.sortedBy { it.monthDue }.map { v ->
+    (VACCINE_SCHEDULE + OPTIONAL_VACCINES + NEWBORN_CARE).filter { it.kind == "Aşı" }.sortedBy { it.monthDue }.map { v ->
         val due = birth.plus(kotlinx.datetime.DatePeriod(months = v.monthDue))
-        VaccineStatus(v, due, done[v.key], done[v.key] == null && due < today)
+        // Özel aşılar isteğe bağlıdır; yapılmamış olmaları gecikme sayılmaz.
+        VaccineStatus(v, due, done[v.key], v.mandatory && done[v.key] == null && due < today)
     }

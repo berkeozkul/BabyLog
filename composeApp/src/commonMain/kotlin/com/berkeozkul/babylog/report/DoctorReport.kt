@@ -306,7 +306,7 @@ fun buildDoctorReport(input: ReportInput, s: ReportSections): PdfDoc = with(inpu
         sectionTitle("Aşılar", 8f)
         val vs = vaccines()
         val done = vs.filter { it.doneDate != null }.sortedBy { it.doneDate }.takeLast(2)
-        val pending = vs.filter { it.doneDate == null }.sortedBy { it.due }
+        val pending = vs.filter { it.doneDate == null && it.def.mandatory }.sortedBy { it.due }
         val shown = done.map { it to false } + (pending.filter { it.overdue }.take(3) + pending.filterNot { it.overdue }.take(1)).map { it to true }
         if (shown.isEmpty()) { b.text(pad, base(y + 2.5f * k, txt), "Kayıt yok", txt, color = muted); y += txt * 1.25f + 5f * k }
         shown.forEachIndexed { i, (v, open) ->
