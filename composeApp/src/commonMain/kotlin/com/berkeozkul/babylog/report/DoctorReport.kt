@@ -137,192 +137,211 @@ fun ReportInput.ageText(): String {
 
 private fun sexOf(b: Baby) = when (b.gender?.uppercase()) { "F", "K", "GIRL" -> Sex.GIRL; "M", "E", "BOY" -> Sex.BOY; else -> null }
 
+/** "14 sa 10" (tasarımdaki kısa saat biçimi). */
+internal fun hmShort(min: Int) = "${min / 60} sa ${(min % 60).toString().padStart(2, '0')}"
+private fun count(v: Double) = kotlin.math.round(v).toInt().toString()
+
+/** Rapor başlığındaki yaş: "7 günlük", "2 aylık". */
+fun ReportInput.ageShort(): String {
+    val birth = LocalDate.parse(baby.birthDate.take(10))
+    val days = (today.toEpochDays() - birth.toEpochDays()).toInt()
+    val months = birth.periodUntil(today).let { it.years * 12 + it.months }
+    return if (months < 1) "$days günlük" else "$months aylık"
+}
+
+/** Doğum kilosu: doğumdan sonraki ilk 3 gündeki en erken ölçüm. */
+fun ReportInput.birthWeight(): Double? {
+    val birth = LocalDate.parse(baby.birthDate.take(10))
+    return growth.mapNotNull { g -> runCatching { LocalDate.parse(g.date.take(10)) }.getOrNull()?.let { it to g } }
+        .filter { it.second.weightKg != null && (it.first.toEpochDays() - birth.toEpochDays()) in 0..3 }
+        .minByOrNull { it.first }?.second?.weightKg
+}
+
+/**
+ * Tek sayfa A4 (tasarım: Report2 · 300 px genişlikteki sayfa ×1,983).
+ */
 fun buildDoctorReport(input: ReportInput, s: ReportSections): PdfDoc = with(input) {
+    val k = PdfDoc.W / 300f
     val b = PdfBuilder()
-    val pad = 36f
+    val pad = 16f * k
     val right = PdfDoc.W - pad
     val width = right - pad
-    val body = 10f
-    val small = 8.5f
-    val head = 12f
-    val ink = 0xFF202522
-    val muted = 0xFF5D655F
-    val line = 0xFFD8DCD5
+    val ink = 0xFF1E2422
+    val grey = 0xFF555555
+    val muted = 0xFF666666
+    val rule = 0xFFDDDDDD
+    val boxBg = 0xFFF2F4F2
     val accent = 0xFF2E6F68
+    val light = 0xFFBFD6D0
     val warn = 0xFFA15C18
-    val soft = 0xFFF0EEE8
-    val footerTop = PdfDoc.H - pad - 22f   // alt bilgi her zaman sayfanın içinde
+    val txt = 6.5f * k
+    val titleS = 7.5f * k
+    val tiny = 5.5f * k
     val st = stats()
     val cov = coverage()
+    val birth = LocalDate.parse(baby.birthDate.take(10))
+    fun base(top: Float, size: Float) = top + size * 0.82f
     var y = pad
-    fun room(h: Float) = y + h <= footerTop - 6f
+    val footerMax = PdfDoc.H - pad - (tiny * 2.6f + 4f * k)
+    fun room(h: Float) = y + h <= footerMax - 14f * k
 
     // ---- Başlık
-    val birth = LocalDate.parse(baby.birthDate.take(10))
-    val sex = when (sexOf(baby)) { Sex.GIRL -> " · Kız"; Sex.BOY -> " · Erkek"; else -> "" }
-    b.text(pad, y + 20f, baby.name, 20f, bold = true, color = ink)
-    b.text(pad, y + 36f, "Doğum ${d(birth)} · ${ageText()}$sex", body, color = muted)
-    b.text(right, y + 20f, "${purpose.label} · Doktor raporu", body, bold = true, right = true, color = accent)
-    b.text(right, y + 36f, "Dönem: ${dm(from)} – ${d(to)}", body, right = true, color = muted)
-    y += 46f
-    b.line(pad, y, right, y, 1.5f, ink)
-    y += 12f
+    val sex = when (sexOf(baby)) { Sex.GIRL -> "Kız · "; Sex.BOY -> "Erkek · "; else -> "" }
+    b.text(pad, base(y, 13f * k), baby.name, 13f * k, bold = true, color = ink)
+    b.text(pad, base(y + 13f * k * 1.2f, txt), "${sex}doğum ${d(birth)} · ${ageShort()}", txt, color = grey)
+    val period = if (from.year == to.year && from.month == to.month) "${from.dayOfMonth}–${d(to)}" else "${dm(from)} – ${d(to)}"
+    b.text(right, base(y + 13f * k * 1.2f - txt * 1.25f, txt), if (purpose == ReportPurpose.ILLNESS) "Hastalık raporu" else "Rutin kontrol raporu", txt, color = grey, right = true)
+    b.text(right, base(y + 13f * k * 1.2f, txt), period, txt, bold = true, color = ink, right = true)
+    y += 13f * k * 1.2f + txt * 1.25f + 5f * k
+    b.line(pad, y, right, y, 1.5f * k, ink)
+    y += 8f * k
 
-    // ---- 4 özet kutusu
-    val boxes = listOf(
-        "Uyku / gün" to (st.sleepMin?.let(::hm) ?: "—"),
-        "Beslenme / gün" to (st.feeds?.let { "${fmt1(it)} kez" } ?: "—"),
-        "Bez / gün" to (st.diapers?.let(::fmt1) ?: "—"),
-        if (purpose == ReportPurpose.ILLNESS) "En yüksek ateş" to (st.maxTemp?.let { "${fmt1(it)} °C" } ?: "—")
-        else "Son kilo" to (st.lastWeight?.let { "${fmt2(it.second)} kg" } ?: "—"),
-    )
-    val gap = 8f
-    val bw = (width - gap * 3) / 4
-    boxes.forEachIndexed { i, (l, v) ->
+    // ---- Özet kutuları
+    val sx = sexOf(baby)
+    fun pct(m: GrowthMetric, dt: LocalDate, v: Double) = sx?.let { "P${whoPercentile(m, it, (dt.toEpochDays() - birth.toEpochDays()) / 30.44f, v.toFloat())}" }
+    val bw0 = birthWeight()
+    val boxes = buildList {
+        if (s.growth) {
+            add(Triple("Kilo", st.lastWeight?.let { "${fmt2(it.second)} kg" } ?: "—",
+                st.lastWeight?.let { (dt, w) -> listOfNotNull(pct(GrowthMetric.WEIGHT, dt, w), bw0?.let { "doğumda ${fmt2(it)}" }).joinToString(" · ") }.orEmpty()))
+            add(Triple("Boy", st.lastHeight?.let { "${fmt1(it.second)} cm" } ?: "—",
+                st.lastHeight?.let { (dt, h) -> pct(GrowthMetric.HEIGHT, dt, h) }.orEmpty()))
+        }
+        add(Triple("Uyku/gün", st.sleepMin?.let(::hmShort) ?: "—", "${st.days} tam gün"))
+        add(Triple("Beslenme/gün", st.feeds?.let { "${count(it)} kez" } ?: "—",
+            st.feeds?.takeIf { it > 0 }?.let { "ara ~${hmShort((24 * 60 / it).toInt())}" }.orEmpty()))
+        if (purpose == ReportPurpose.ILLNESS) st.maxTemp?.let { add(Triple("En yüksek ateş", "${fmt1(it)} °C", "")) }
+    }.take(4)
+    val gap = 5f * k
+    val bw = (width - gap * (boxes.size - 1)) / boxes.size
+    val bh = (6f + 6f * 1.25f + 10f * 1.25f + 5.5f * 1.25f + 6f) * k
+    boxes.forEachIndexed { i, (l, v, sub) ->
         val x = pad + i * (bw + gap)
-        b.rect(x, y, bw, 44f, soft, r = 6f)
-        b.text(x + 8f, y + 15f, l, small, color = muted)
-        b.text(x + 8f, y + 34f, v, 13f, bold = true, color = ink)
+        b.rect(x, y, bw, bh, boxBg, r = 5f * k)
+        var ty = y + 6f * k
+        b.text(x + 7f * k, base(ty, 6f * k), l, 6f * k, color = muted); ty += 6f * k * 1.25f
+        b.text(x + 7f * k, base(ty, 10f * k), v, 10f * k, bold = true, color = ink); ty += 10f * k * 1.25f
+        if (sub.isNotEmpty()) b.text(x + 7f * k, base(ty, tiny), sub, tiny, color = muted)
     }
-    y += 52f
-    val covText = "Ortalamalar ${st.days} tam günden hesaplandı" +
-        (if (cov.excluded.isEmpty()) "." else "; dışarıda bırakılan ${cov.excluded.size} gün: " + cov.excluded.joinToString(", ") { "${dm(it.first)} (${it.second})" } + ".")
-    wrap(covText, small, width).let { if (it.size > 3) it.take(3).dropLast(1) + (it[2].take(60) + " …") else it }.forEach { l ->
-        b.text(pad, y + small, l, small, color = muted); y += small * 1.4f
-    }
-    y += 6f
+    y += bh
 
-    // ---- Hastalık amacında ateş/ilaç önce
-    fun section(title: String) { b.text(pad, y + head, title, head, bold = true, color = ink); y += head + 6f }
-    fun healthBlock() {
+    fun sectionTitle(t: String, mt: Float) { y += mt * k; b.text(pad, base(y, titleS), t, titleS, bold = true, color = ink); y += titleS * 1.3f }
+    fun row(x0: Float, x1: Float, l: String, r: String, color: Long = ink, last: Boolean = false): Float {
+        val h = txt * 1.25f + 5f * k
+        b.text(x0, base(y + 2.5f * k, txt), l, txt, color = color)
+        b.text(x1, base(y + 2.5f * k, txt), r, txt, bold = true, color = color, right = true)
+        if (!last) b.line(x0, y + h, x1, y + h, 0.5f * k, rule)
+        return h
+    }
+
+    // ---- Ateş, belirti ve ilaç
+    fun healthBlock(mt: Float) {
         val list = healthEvents()
-        if (!s.health || list.isEmpty() || !room(head + 20f)) return
-        section(if (purpose == ReportPurpose.ILLNESS) "Ateş, ilaç ve belirtiler" else "Ateş ve ilaç")
-        val rowH = body + 7f
-        val max = ((footerTop - 6f - y - 40f) / rowH).toInt().coerceAtLeast(1)
-        list.take(max).forEach { e ->
+        if (!s.health || list.isEmpty() || !room(titleS * 2 + txt * 2)) return
+        sectionTitle("Ateş, belirti ve ilaç", mt)
+        val rowH = txt * 1.25f + 5f * k
+        val max = ((footerMax - 14f * k - y - 120f * k) / rowH).toInt().coerceIn(1, 8)
+        list.takeLast(max).forEach { e ->
             val t = runCatching { LocalDateTime.parse(e.at) }.getOrNull()
-            b.line(pad, y, right, y, 0.5f, line)
-            b.text(pad, y + body + 2f, t?.let { "${dm(it.date)} ${it.hour.toString().padStart(2, '0')}:${it.minute.toString().padStart(2, '0')}" } ?: "", body, color = muted)
-            val what = when (e.type) {
-                "TEMP" -> "Ateş " + e.detail.orEmpty().split(" · ").let { p -> p.first() + (p.getOrNull(1)?.let { " ($it)" } ?: "") }
-                "SYMPTOM" -> "Belirti: " + e.detail.orEmpty()
-                else -> e.detail.orEmpty().substringBefore(" · her")
+            val whenTxt = t?.let { "${dm(it.date)} ${it.hour.toString().padStart(2, '0')}:${it.minute.toString().padStart(2, '0')}" }.orEmpty()
+            val parts = e.detail.orEmpty().split(" · ")
+            val (l, r) = when (e.type) {
+                "TEMP" -> "$whenTxt · Ateş" to parts.joinToString(" ")
+                "SYMPTOM" -> "$whenTxt · Belirti" to e.detail.orEmpty()
+                else -> "$whenTxt · ${parts.first()}" to parts.drop(1).firstOrNull { !it.startsWith("her") }.orEmpty()
             }
             val hot = e.type == "TEMP" && (e.detail?.substringBefore("°")?.trim()?.replace(',', '.')?.toDoubleOrNull() ?: 0.0) >= 38.0
-            b.text(pad + 90f, y + body + 2f, what.take(80), body, bold = hot, color = if (hot) warn else ink)
-            y += rowH
+            y += row(pad, right, l, r.take(50), if (hot) warn else ink)
         }
-        if (list.size > max) { b.text(pad, y + small + 2f, "… ve ${list.size - max} kayıt daha", small, color = muted); y += small + 6f }
-        y += 8f
     }
-    if (purpose == ReportPurpose.ILLNESS) healthBlock()
+    if (purpose == ReportPurpose.ILLNESS) healthBlock(9f)
 
-    // ---- 7 günlük uyku çubukları | ortalamalar tablosu
-    if ((s.sleep || s.feed) && room(150f)) {
-        val colW = (width - 16f) / 2
-        val c2 = pad + colW + 16f
+    // ---- Günlük uyku çubukları | Ortalamalar
+    if ((s.sleep || s.feed) && room(70f * k)) {
+        y += 9f * k
+        val colGap = 10f * k
+        val colW = (width - colGap) / 2
         val top = y
-        var yl = y; var yr = y
+        var yl = top
         if (s.sleep) {
-            b.text(pad, yl + head, "Uyku · son 7 gün", head, bold = true, color = ink); yl += head + 8f
-            val chartH = 90f
-            val maxMin = (st.sleep7.mapNotNull { it.second }.maxOrNull() ?: 0).coerceAtLeast(60 * 12)
-            val slot = colW / 7
-            st.sleep7.forEachIndexed { i, (day, m) ->
-                val x = pad + i * slot + slot * 0.2f
-                val bwid = slot * 0.6f
-                if (m != null && m > 0) {
-                    val h = chartH * m / maxMin
-                    b.rect(x, yl + chartH - h, bwid, h, accent, r = 2f)
-                    b.text(x + bwid / 2 + 5f, yl + chartH - h - 3f, "${(m + 30) / 60}", small, color = muted, right = true)
-                } else {
-                    b.rect(x, yl + chartH - 3f, bwid, 3f, line)
-                }
-                b.text(x + bwid / 2 + 7f, yl + chartH + small + 4f, WD[day.dayOfWeek.ordinal], small, color = if (m == null) 0xFFAAAAAA else muted, right = true)
+            b.text(pad, base(yl, titleS), "Günlük uyku (saat)", titleS, bold = true, color = ink); yl += titleS * 1.3f + 4f * k
+            val chartH = 34f * k
+            val days = (6 downTo 0).map { to.minus(it, DateTimeUnit.DAY) }
+            val included = cov.included.toSet()
+            val byDay = events.groupBy { it.at.take(10) }
+            val mins = days.map { dd -> byDay[dd.toString()].orEmpty().filter { it.type == "SLEEP" }.sumOf { parseMinutes(it.detail) } }
+            val maxMin = (mins.maxOrNull() ?: 0).coerceAtLeast(60)
+            val barGap = 3f * k
+            val barW = (colW - barGap * 6) / 7
+            days.forEachIndexed { i, dd ->
+                val m = mins[i]
+                val h = if (m <= 0) 2f * k else chartH * m / maxMin
+                b.rect(pad + i * (barW + barGap), yl + chartH - h, barW, h, if (dd in included) accent else light, r = 1f * k)
             }
-            b.line(pad, yl + chartH, pad + colW, yl + chartH, 0.5f, line)
-            yl += chartH + small + 8f
-            b.text(pad, yl + small, "saat/gün · gri: ortalamaya katılmayan gün", small, color = muted); yl += small + 4f
+            yl += chartH + 2f * k
+            b.text(pad, base(yl, tiny), "Açık renk: eksik kayıtlı gün", tiny, color = muted); yl += tiny * 1.3f
         }
-        val tx = if (s.sleep) c2 else pad
-        val tr = right
-        b.text(tx, yr + head, "Ortalamalar (günlük)", head, bold = true, color = ink); yr += head + 6f
+        val tx = if (s.sleep) pad + colW + colGap else pad
+        y = top
+        b.text(tx, base(y, titleS), "Ortalamalar", titleS, bold = true, color = ink); y += titleS * 1.3f
         val rows = buildList {
             if (s.sleep) {
-                add("Uyku toplam" to (st.sleepMin?.let(::hm) ?: "—"))
-                add("Gece (19–07)" to (st.nightMin?.let(::hm) ?: "—"))
-                add("Gündüz" to (st.daySleepMin?.let(::hm) ?: "—"))
+                add("Gece uykusu" to (st.nightMin?.let(::hmShort) ?: "—"))
+                add("Gündüz uykusu" to (st.daySleepMin?.let(::hmShort) ?: "—"))
             }
             if (s.feed) {
-                add("Beslenme" to (st.feeds?.let { "${fmt1(it)} kez" } ?: "—"))
-                add("Emzirme" to (st.nurse?.let { "${fmt1(it)} kez" + (st.nurseMin?.let { m -> " · $m dk" } ?: "") } ?: "—"))
-                add("Formül" to (st.formula?.let { "${fmt1(it)} kez · ${st.formulaMl ?: 0} ml" } ?: "—"))
-                add("Bez" to (st.diapers?.let { "${fmt1(it)} (${fmt1(st.wet ?: 0.0)} ıslak, ${fmt1(st.dirty ?: 0.0)} kirli)" } ?: "—"))
+                add("Emzirme" to (st.nurse?.let { "${count(it)} kez" + (st.nurseMin?.let { m -> " · $m dk" } ?: "") } ?: "—"))
+                add("Formül" to (st.formula?.let { "${count(it)} kez · ${st.formulaMl ?: 0} ml" } ?: "—"))
+                add("Bez" to (st.diapers?.let { "${count(it)} (${count(st.wet ?: 0.0)} ıslak, ${count(st.dirty ?: 0.0)} kirli)" } ?: "—"))
             }
         }
-        rows.forEach { (l, v) ->
-            b.line(tx, yr, tr, yr, 0.5f, line)
-            b.text(tx, yr + body + 3f, l, body, color = muted); b.text(tr, yr + body + 3f, v, body, bold = true, right = true, color = ink)
-            yr += body + 8f
-        }
-        if (s.feed && st.excludedNursing > 0) {
-            b.text(tx, yr + small + 2f, "${st.excludedNursing} bitmemiş/90 dk üstü emzirme süre ortalamasına katılmadı.", small, color = muted); yr += small + 6f
-        }
-        y = maxOf(yl, yr, top) + 10f
+        rows.forEach { (l, v) -> y += row(tx, right, l, v) }
+        y = maxOf(y, yl)
     }
 
-    if (purpose == ReportPurpose.ROUTINE) healthBlock()
+    if (purpose == ReportPurpose.ROUTINE) healthBlock(9f)
 
-    // ---- Büyüme (metin)
-    if (s.growth && room(head + 24f)) {
-        val sx = sexOf(baby)
-        val txt = buildList {
-            st.lastWeight?.let { (dt, w) -> add("Kilo ${fmt2(w)} kg" + (sx?.let { " (~P${whoPercentile(GrowthMetric.WEIGHT, it, (dt.toEpochDays() - birth.toEpochDays()) / 30.44f, w.toFloat())})" } ?: "") + " · ${dm(dt)}") }
-            st.lastHeight?.let { (dt, h) -> add("Boy ${fmt1(h)} cm" + (sx?.let { " (~P${whoPercentile(GrowthMetric.HEIGHT, it, (dt.toEpochDays() - birth.toEpochDays()) / 30.44f, h.toFloat())})" } ?: "") + " · ${dm(dt)}") }
-        }.joinToString("   ").ifEmpty { "Ölçüm yok" }
-        section("Büyüme")
-        b.text(pad, y + body, txt, body, color = ink); y += body + 12f
-    }
-
-    // ---- Aşılar (gecikenler vurgulu)
-    if (s.vaccines && room(head + 24f)) {
-        section("Aşılar")
+    // ---- Aşılar
+    if (s.vaccines && room(titleS * 2 + txt * 2)) {
+        sectionTitle("Aşılar", 8f)
         val vs = vaccines()
-        val done = vs.filter { it.doneDate != null }
-        val over = vs.filter { it.overdue }
-        val lastDone = done.maxByOrNull { it.doneDate!! }
-        if (lastDone != null) { b.text(pad, y + body, "Son yapılan: ${lastDone.def.name} (${runCatching { dm(LocalDate.parse(lastDone.doneDate!!.take(10))) }.getOrDefault("")}) · toplam ${done.size} aşı", body, color = ink); y += body + 6f }
-        over.take(4).forEach { v ->
-            if (!room(body + 6f)) return@forEach
-            b.rect(pad, y, width, body + 8f, 0xFFF6EADB, r = 3f)
-            b.text(pad + 6f, y + body + 2f, "Gecikmiş: ${v.def.name} · planlanan ${dm(v.due)}, henüz yapılmadı", body, bold = true, color = warn)
-            y += body + 11f
+        val done = vs.filter { it.doneDate != null }.sortedBy { it.doneDate }.takeLast(2)
+        val pending = vs.filter { it.doneDate == null }.sortedBy { it.due }
+        val shown = done.map { it to false } + (pending.filter { it.overdue }.take(3) + pending.filterNot { it.overdue }.take(1)).map { it to true }
+        if (shown.isEmpty()) { b.text(pad, base(y + 2.5f * k, txt), "Kayıt yok", txt, color = muted); y += txt * 1.25f + 5f * k }
+        shown.forEachIndexed { i, (v, open) ->
+            if (!room(txt * 1.5f)) return@forEachIndexed
+            val name = v.def.name.replace(" — ", " · ")
+            val r = if (!open) "Yapıldı " + runCatching { dm(LocalDate.parse(v.doneDate!!.take(10))) }.getOrDefault("")
+                else if (v.overdue) "Gecikti · planlanan ${dm(v.due)}" else "Planlanan ${dm(v.due)}"
+            y += row(pad, right, name, r, if (open) warn else ink, last = i == shown.lastIndex)
         }
-        if (over.size > 4) { b.text(pad, y + small, "… ve ${over.size - 4} gecikmiş aşı daha", small, color = warn); y += small + 4f }
-        if (lastDone == null && over.isEmpty()) { b.text(pad, y + body, "Kayıt yok", body, color = muted); y += body + 6f }
-        y += 8f
     }
 
     // ---- Sorular
     val qs = questions()
-    if (s.questions && qs.isNotEmpty() && room(head + 20f)) {
-        section("Doktora sorularım")
-        var shown = 0
+    if (s.questions && qs.isNotEmpty() && room(titleS * 2 + txt * 2)) {
+        sectionTitle("Doktora sorularım", 8f)
+        y += 2f * k
+        var shownQ = 0
         for ((i, q) in qs.withIndex()) {
-            val lines = wrap("${i + 1}. ${q.text}", body, width - 8f)
-            if (!room(lines.size * (body * 1.4f))) break
-            lines.forEachIndexed { j, l -> b.text(pad + if (j == 0) 2f else 12f, y + body, l, body, color = ink); y += body * 1.4f }
-            shown++
+            val lines = wrap("${i + 1}. ${q.text}", txt, width)
+            if (!room(lines.size * txt * 1.4f)) break
+            lines.forEach { l -> b.text(pad, base(y, txt), l, txt, color = 0xFF444444); y += txt * 1.4f }
+            shownQ++
         }
-        if (shown < qs.size) { b.text(pad, y + small, "… ve ${qs.size - shown} soru daha", small, color = muted); y += small + 4f }
+        if (shownQ < qs.size) { b.text(pad, base(y, tiny), "… ve ${qs.size - shownQ} soru daha", tiny, color = muted); y += tiny * 1.4f }
     }
 
-    // ---- Alt bilgi: sabit konumda, sayfanın içinde
-    b.line(pad, footerTop, right, footerTop, 0.5f, line)
-    b.text(pad, footerTop + 13f, "Ebeveyn kayıtlarından oluşturulmuştur; tıbbi değerlendirme değildir.", small, color = muted)
-    b.text(right, footerTop + 13f, "BabyLog · ${d(today)}", small, color = muted, right = true)
+    // ---- Alt bilgi: içeriğin altında, ama her zaman sayfanın içinde
+    val fy = minOf(y + 14f * k, footerMax)
+    b.line(pad, fy, right, fy, 0.5f * k, 0xFFCCCCCC)
+    val foot = "Ebeveyn kayıtlarından oluşturulmuştur; tıbbi değerlendirme değildir" +
+        (if (cov.excluded.isNotEmpty()) " · ${cov.excluded.size} günde kayıt eksik, ortalamalara katılmadı" else "") +
+        " · BabyLog · ${d(today)}"
+    wrap(foot, tiny, width).take(2).forEachIndexed { i, l -> b.text(pad, base(fy + 4f * k + i * tiny * 1.3f, tiny), l, tiny, color = 0xFF777777) }
     b.build()
 }
+
 
 fun reportFileName(baby: Baby, today: LocalDate) = "${baby.name}_rapor_${today.dayOfMonth}${TR_MONTHS[today.monthNumber - 1]}.pdf"

@@ -12,6 +12,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -42,7 +47,7 @@ internal fun DoctorReportPage(repo: Repository, baby: Baby, backupIo: BackupIo, 
     val scope = rememberCoroutineScope()
     val today = Repository.today()
     var purpose by remember { mutableStateOf(ReportPurpose.ROUTINE) }
-    var range by remember { mutableStateOf("30 gün") }
+    var range by remember { mutableStateOf("Son 30 gün") }
     var customFrom by remember { mutableStateOf(today.minus(30, DateTimeUnit.DAY)) }
     var customTo by remember { mutableStateOf(today) }
     var picking by remember { mutableStateOf(0) } // 1 başlangıç, 2 bitiş
@@ -55,7 +60,7 @@ internal fun DoctorReportPage(repo: Repository, baby: Baby, backupIo: BackupIo, 
     var reload by remember { mutableStateOf(0) }
     var savedMsg by remember { mutableStateOf<String?>(null) }
 
-    val from = when (range) { "7 gün" -> today.minus(6, DateTimeUnit.DAY); "30 gün" -> today.minus(29, DateTimeUnit.DAY); else -> customFrom }
+    val from = when (range) { "Son 7 gün" -> today.minus(6, DateTimeUnit.DAY); "Son 30 gün" -> today.minus(29, DateTimeUnit.DAY); else -> customFrom }
     val to = if (range == "Özel") customTo else today
 
     val growth by repo.growth().collectAsState(initial = emptyList())
@@ -74,7 +79,7 @@ internal fun DoctorReportPage(repo: Repository, baby: Baby, backupIo: BackupIo, 
     val healthCount = input.healthEvents().size
     val overdue = input.overdueVaccines().size
     val qCount = input.questions().size
-    val hasGrowth = growthCount > 0
+    val hasGrowth = growth.isNotEmpty()
     val cov = if (events != null) input.coverage() else null
     val bad = input.badNursing()
     val fileName = reportFileName(baby, today)
@@ -114,105 +119,113 @@ internal fun DoctorReportPage(repo: Repository, baby: Baby, backupIo: BackupIo, 
         return
     }
 
-    DetailPage("Doktor raporu", onBack, modifier, subtitle = "PDF · tek sayfa A4", bottom = {
+    DetailPage("Doktor raporu", onBack, modifier, subtitle = "PDF · 1 sayfa", bottom = {
         PrimaryAction("Önizle", enabled = events != null) {
             scope.launch { preview = buildDoctorReport(input, sections) }
         }
     }) {
-        Column(Modifier.padding(horizontal = 20.dp)) {
-            FieldLabel("Rapor amacı")
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                ReportPurpose.entries.forEach { p ->
-                    val sel = p == purpose
-                    Column(
-                        Modifier.weight(1f).clip(RoundedCornerShape(12.dp))
-                            .background(if (sel) c.actionContainer else c.surface)
-                            .border(if (sel) 1.5.dp else 1.dp, if (sel) c.action else c.border, RoundedCornerShape(12.dp))
-                            .clickable { purpose = p; range = if (p == ReportPurpose.ILLNESS) "7 gün" else "30 gün" }
-                            .padding(14.dp),
-                    ) {
-                        Text(p.label, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = if (sel) c.actionContent else c.textStrong)
-                        Text(
-                            if (p == ReportPurpose.ROUTINE) "Büyüme, beslenme, uyku · 30 gün" else "Ateş, ilaç, belirtiler önce · 7 gün",
-                            fontSize = 13.sp, lineHeight = 18.sp, color = c.textMuted, modifier = Modifier.padding(top = 2.dp),
-                        )
-                    }
-                }
+        @Composable fun Head(t: String, meta: String = "") {
+            Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 22.dp, bottom = 8.dp), verticalAlignment = Alignment.Bottom) {
+                Text(t, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong, modifier = Modifier.weight(1f))
+                if (meta.isNotEmpty()) Text(meta, fontSize = 13.sp, color = c.textMuted)
             }
-            FieldLabel("Dönem")
-            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(c.surfaceSubtle).padding(3.dp)) {
-                listOf("7 gün", "30 gün", "Özel").forEach { o ->
-                    val sel = o == range
-                    Box(
-                        Modifier.weight(1f).height(38.dp).clip(RoundedCornerShape(8.dp)).background(if (sel) c.surface else Color.Transparent)
-                            .clickable { range = o },
-                        contentAlignment = Alignment.Center,
-                    ) { Text(o, fontSize = 15.sp, fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Normal, color = if (sel) c.textStrong else c.textMuted) }
-                }
-            }
-            if (range == "Özel") {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf(1 to customFrom, 2 to customTo).forEach { (i, d) ->
-                        Box(
-                            Modifier.weight(1f).padding(top = 8.dp).heightIn(min = 52.dp).clip(RoundedCornerShape(10.dp)).background(c.surface)
-                                .border(1.dp, c.border, RoundedCornerShape(10.dp)).clickable { picking = i }.padding(horizontal = 14.dp),
-                            contentAlignment = Alignment.CenterStart,
-                        ) { Text(trShortDate(d) + " ${d.year}", fontSize = 16.sp, color = c.textStrong) }
-                    }
-                }
-            }
-            Text("${d(from)} – ${d(to)}", fontSize = 13.sp, color = c.textMuted, modifier = Modifier.padding(top = 8.dp))
-
-            // Eksik veri uyarısı
-            val warnings = buildList {
-                if (cov != null && cov.excluded.isNotEmpty()) add("${cov.excluded.size} gün ortalamaya katılmadı (eksik kayıt veya gün bitmedi). Raporda listelenir.")
-                if (!hasGrowth && events != null) {
-                    val last = growth.maxByOrNull { it.date }?.date?.let { runCatching { LocalDate.parse(it.take(10)) }.getOrNull() }
-                    add("Bu dönemde büyüme ölçümü yok" + (last?.let { "; son ölçüm (${trShortDate(it)}) metin olarak yazılır." } ?: "."))
-                }
-                if (bad.isNotEmpty()) add("${bad.size} emzirme kaydı ortalamaya katılmadı (bitmemiş ya da 90 dk'dan uzun).")
-            }
-            if (warnings.isNotEmpty()) {
+        }
+        val cs = androidx.compose.material3.MaterialTheme.colorScheme
+        Head("Rapor ne için?")
+        Row(Modifier.padding(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            ReportPurpose.entries.forEach { p ->
+                val sel = p == purpose
                 Column(
-                    Modifier.padding(top = 16.dp).fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(c.warningContainer).padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    Modifier.weight(1f).clip(RoundedCornerShape(14.dp))
+                        .background(if (sel) cs.primaryContainer else c.surface)
+                        .border(if (sel) 2.dp else 1.dp, if (sel) cs.primary else c.border, RoundedCornerShape(14.dp))
+                        .clickable { purpose = p; range = if (p == ReportPurpose.ILLNESS) "Son 7 gün" else "Son 30 gün" }
+                        .semantics { selected = sel }
+                        .padding(12.dp),
                 ) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        androidx.compose.material3.Icon(LineIcons.Info, null, modifier = Modifier.size(18.dp), tint = c.warning)
-                        Text("Eksik veri", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong)
+                    val fg = if (sel) cs.onPrimaryContainer else c.textStrong
+                    Text(p.label, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = fg)
+                    Text(if (p == ReportPurpose.ROUTINE) "Büyüme, aşı, düzen" else "Ateş, belirti, ilaç", fontSize = 12.sp, color = fg.copy(alpha = 0.8f))
+                }
+            }
+        }
+        val period = if (from.year == to.year && from.month == to.month) "${from.dayOfMonth}–${to.dayOfMonth} ${MONTHS[to.monthNumber - 1].take(3)}"
+            else "${from.dayOfMonth} ${MONTHS[from.monthNumber - 1].take(3)} – ${to.dayOfMonth} ${MONTHS[to.monthNumber - 1].take(3)}"
+        Head("Dönem", period)
+        Row(Modifier.padding(horizontal = 20.dp).fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(c.surfaceSubtle).padding(4.dp)) {
+            listOf("Son 7 gün", "Son 30 gün", "Özel").forEach { o ->
+                val sel = o == range
+                Box(
+                    Modifier.weight(1f).height(40.dp).clip(RoundedCornerShape(9.dp)).background(if (sel) c.surface else Color.Transparent)
+                        .clickable { range = o }.semantics { selected = sel },
+                    contentAlignment = Alignment.Center,
+                ) { Text(o, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = if (sel) c.textStrong else c.textMuted) }
+            }
+        }
+        if (range == "Özel") {
+            Row(Modifier.padding(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(1 to customFrom, 2 to customTo).forEach { (i, d) ->
+                    Box(
+                        Modifier.weight(1f).padding(top = 8.dp).heightIn(min = 48.dp).clip(RoundedCornerShape(10.dp)).background(c.surface)
+                            .border(1.dp, c.border, RoundedCornerShape(10.dp)).clickable { picking = i }.padding(horizontal = 14.dp),
+                        contentAlignment = Alignment.CenterStart,
+                    ) { Text(trShortDate(d) + " ${d.year}", fontSize = 15.sp, color = c.textStrong) }
+                }
+            }
+        }
+        // Eksik veri notu (tasarımdaki gri not kutusu)
+        val notes = buildList {
+            if (cov != null && cov.excluded.any { it.second == "eksik kayıt" }) add("${cov.excluded.count { it.second == "eksik kayıt" }} günde beslenme ve bez kaydı az. Bu günler ortalamalara katılmaz, raporda belirtilir.")
+            if (bad.isNotEmpty()) add("${bad.size} emzirme kaydı bitmemiş ya da 90 dakikadan uzun; süre ortalamasına katılmaz.")
+        }
+        if (notes.isNotEmpty()) {
+            Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp).fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(c.surfaceSubtle).padding(horizontal = 12.dp, vertical = 10.dp)) {
+                notes.forEach { n ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        androidx.compose.material3.Icon(LineIcons.Info, null, modifier = Modifier.size(18.dp), tint = c.textMuted)
+                        Text(n, fontSize = 13.sp, lineHeight = 18.sp, color = c.textStrong)
                     }
-                    warnings.forEach { Text("• $it", fontSize = 14.sp, lineHeight = 20.sp, color = c.textStrong) }
-                    bad.take(5).forEach { e ->
-                        Row(
-                            Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(c.surface).padding(horizontal = 12.dp, vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(
-                                "Emzirme · ${e.at.take(10).let { runCatching { trShortDate(LocalDate.parse(it)) }.getOrDefault(it) }} ${e.at.drop(11).take(5)} · " +
-                                    (parseMinutes(e.detail).takeIf { it > 0 }?.let { "$it dk" } ?: "bitmedi"),
-                                fontSize = 14.sp, color = c.textStrong, modifier = Modifier.weight(1f),
-                            )
-                            Text("Düzelt", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = c.action, modifier = Modifier.clickable { fix = e })
-                        }
+                }
+                bad.take(3).forEach { e ->
+                    Row(Modifier.padding(start = 28.dp, top = 6.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            "Emzirme · ${e.at.take(10).let { runCatching { trShortDate(LocalDate.parse(it)) }.getOrDefault(it) }} ${e.at.drop(11).take(5)}",
+                            fontSize = 13.sp, color = c.textMuted, modifier = Modifier.weight(1f),
+                        )
+                        Text("Düzelt", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = c.action, modifier = Modifier.clickable { fix = e }.padding(4.dp))
                     }
                 }
             }
         }
-        SectionCaps("RAPORA DAHİL ET")
-        SwitchRow("Büyüme", if (hasGrowth) "$growthCount ölçüm" else "Bu dönemde ölçüm yok", s.growth && hasGrowth) { if (hasGrowth) s = s.copy(growth = it) }
-        SwitchRow("Beslenme", "${cov?.included?.size ?: 0} tam gün ortalaması", s.feed) { s = s.copy(feed = it) }
-        SwitchRow("Uyku", "Gece / gündüz · son 7 gün grafiği", s.sleep) { s = s.copy(sleep = it) }
-        SwitchRow("Ateş, ilaç" + if (purpose == ReportPurpose.ILLNESS) ", belirti" else "", if (healthCount == 0) "Kayıt yok" else "$healthCount kayıt", s.health) { s = s.copy(health = it) }
-        SwitchRow("Aşılar", if (overdue == 0) "Güncel" else "$overdue gecikmiş", s.vaccines) { s = s.copy(vaccines = it) }
-        if (qCount == 0) {
-            ListRow("Doktora sorularım", "Soru yok", chevron = false, end = {
-                Text("ekle", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = c.action, modifier = Modifier.clickable { addQ = true }.padding(8.dp))
-            })
-        } else {
-            SwitchRow("Doktora sorularım", "$qCount soru", questionsOn) { qTouched = true; s = s.copy(questions = it) }
+        Head("İçerik", "6 bölüm")
+        Column(Modifier.padding(horizontal = 20.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(c.surface).border(1.dp, c.border, RoundedCornerShape(14.dp))) {
+            @Composable fun Item(first: Boolean, icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, sub: @Composable () -> Unit, checked: Boolean, onChange: (Boolean) -> Unit) {
+                if (!first) Box(Modifier.fillMaxWidth().height(1.dp).background(c.border))
+                Row(
+                    Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    androidx.compose.material3.Icon(icon, null, modifier = Modifier.size(22.dp), tint = c.textMuted)
+                    Column(Modifier.weight(1f)) { Text(title, fontSize = 15.sp, color = c.textStrong); sub() }
+                    DesignSwitch(checked, onChange)
+                }
+            }
+            @Composable fun Sub(t: String) = Text(t, fontSize = 13.sp, color = c.textMuted)
+            Item(true, BtIcons.NavBuyume, "Büyüme", { Sub(if (growthCount > 0) "$growthCount ölçüm · persentil" else if (growth.isNotEmpty()) "Son ölçüm · persentil" else "Ölçüm yok") }, s.growth && hasGrowth) { if (hasGrowth) s = s.copy(growth = it) }
+            Item(false, BtIcons.Uyku, "Uyku", { Sub("Gece / gündüz ortalaması") }, s.sleep) { s = s.copy(sleep = it) }
+            Item(false, BtIcons.Biberon, "Beslenme ve bez", { Sub("Günlük ortalamalar") }, s.feed) { s = s.copy(feed = it) }
+            Item(false, BtIcons.Ates, "Ateş ve ilaç", { Sub(if (healthCount == 0) "Kayıt yok" else "$healthCount kayıt") }, s.health) { s = s.copy(health = it) }
+            Item(false, BtIcons.Asi, "Aşılar", { Sub(if (overdue == 0) "Güncel" else "$overdue gecikmiş") }, s.vaccines) { s = s.copy(vaccines = it) }
+            Item(false, BtIcons.Soru, "Doktora sorularım", {
+                if (qCount == 0) Row {
+                    Sub("Henüz soru yok · ")
+                    Text("ekle", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = c.action, modifier = Modifier.clickable { addQ = true })
+                } else Sub("$qCount soru")
+            }, questionsOn && qCount > 0) { if (qCount == 0) addQ = true else { qTouched = true; s = s.copy(questions = it) } }
         }
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(20.dp))
     }
+
 
     if (picking != 0) PastDatePicker(if (picking == 1) customFrom else customTo, onDismiss = { picking = 0 }) { dd ->
         if (picking == 1) { customFrom = dd; if (customTo < dd) customTo = dd } else { customTo = dd; if (customFrom > dd) customFrom = dd }
@@ -254,30 +267,72 @@ private fun ReportPreviewPage(
     onShare: () -> Unit, onSave: () -> Unit, onPrint: () -> Unit, onPresent: () -> Unit, modifier: Modifier,
 ) {
     val c = LocalBebekColors.current
-    DetailPage("Önizleme", onBack, modifier, subtitle = "$fileName · 1 sayfa", scroll = false, action = "Düzenle", onAction = onEdit, bottom = {
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            savedMsg?.let { Text("Kaydedildi: $it", fontSize = 13.sp, color = c.textMuted) }
-            PrimaryAction("Paylaş", top = 0.dp, onClick = onShare)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf("Kaydet" to onSave, "Yazdır" to onPrint, "Muayenede göster" to onPresent).forEach { (t, f) ->
-                    Box(
-                        Modifier.weight(if (t.length > 8) 1.6f else 1f).height(48.dp).clip(RoundedCornerShape(10.dp))
-                            .border(1.dp, c.border, RoundedCornerShape(10.dp)).clickable(onClick = f),
-                        contentAlignment = Alignment.Center,
-                    ) { Text(t, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong, maxLines = 1) }
-                }
-            }
+    var sheet by remember { mutableStateOf(false) }
+    DetailPage("Önizleme", onBack, modifier, subtitle = "$fileName · 1 sayfa", scroll = false, bottom = {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Box(
+                Modifier.heightIn(min = 52.dp).clip(RoundedCornerShape(10.dp)).background(c.surface).border(1.dp, c.border, RoundedCornerShape(10.dp))
+                    .clickable(onClick = onEdit).padding(horizontal = 16.dp),
+                contentAlignment = Alignment.Center,
+            ) { Text("Düzenle", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong) }
+            PrimaryAction("Paylaş", modifier = Modifier.weight(1f), top = 0.dp) { sheet = true }
         }
     }) {
-        BoxWithConstraints(
-            Modifier.fillMaxSize().background(androidx.compose.material3.MaterialTheme.colorScheme.surfaceVariant).padding(top = 16.dp),
-            contentAlignment = Alignment.TopCenter,
-        ) {
-            val w = minOf(340.dp, maxWidth - 32.dp)
-            PdfPreview(doc, Modifier.width(w).aspectRatio(PdfDoc.W / PdfDoc.H).shadow(4.dp).background(Color.White))
+        Column(Modifier.fillMaxSize()) {
+            var zoom by remember { mutableStateOf(1f) }
+            var pan by remember { mutableStateOf(Offset.Zero) }
+            Box(
+                Modifier.padding(top = 12.dp).fillMaxWidth().background(c.surfaceSubtle).padding(vertical = 16.dp)
+                    .pointerInput(Unit) {
+                        detectTransformGestures { _, p, z, _ ->
+                            zoom = (zoom * z).coerceIn(1f, 4f)
+                            pan = if (zoom == 1f) Offset.Zero else pan + p
+                        }
+                    },
+                contentAlignment = Alignment.TopCenter,
+            ) {
+                PdfPreview(
+                    doc,
+                    Modifier.width(300.dp).aspectRatio(PdfDoc.W / PdfDoc.H)
+                        .graphicsLayer { scaleX = zoom; scaleY = zoom; translationX = pan.x; translationY = pan.y }
+                        .shadow(5.dp).background(Color.White),
+                )
+            }
+            Text("Yakınlaştırmak için iki parmakla açın", fontSize = 12.sp, color = c.textMuted, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
+            savedMsg?.let { Text("Kaydedildi: $it", fontSize = 12.sp, color = c.textMuted, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = 4.dp)) }
+        }
+    }
+    if (sheet) {
+        DesignSheet("Raporu paylaş", onDismiss = { sheet = false }) {
+            Column(Modifier.padding(horizontal = 20.dp)) {
+                listOf(
+                    Triple(LineIcons.Chat, "WhatsApp / mesaj", "PDF olarak") to onShare,
+                    Triple(LineIcons.Doc, "Dosyalara kaydet", "") to onSave,
+                    Triple(PrinterIcon, "Yazdır", "A4") to onPrint,
+                    Triple(LineIcons.Eye, "Muayenede ekranda göster", "Büyük yazı") to onPresent,
+                ).forEachIndexed { i, (r, f) ->
+                    if (i > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(c.border))
+                    Row(
+                        Modifier.fillMaxWidth().clickable { sheet = false; f() }.padding(horizontal = 4.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        androidx.compose.material3.Icon(r.first, null, modifier = Modifier.size(22.dp), tint = c.textStrong)
+                        Text(r.second, fontSize = 15.sp, color = c.textStrong, modifier = Modifier.weight(1f))
+                        if (r.third.isNotEmpty()) Text(r.third, fontSize = 13.sp, color = c.textMuted)
+                    }
+                }
+                Text(
+                    "Rapor bebeğinizin sağlık bilgilerini içerir; yalnızca doktorunuzla paylaşın.",
+                    fontSize = 12.sp, color = c.textMuted, textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 34.dp),
+                )
+            }
         }
     }
 }
+
+private val PrinterIcon get() = BebekIcons.line("M7 8.5 V3.5 h10 v5M7 17.5 H5 a2 2 0 0 1 -2 -2 v-5 a2 2 0 0 1 2 -2 h14 a2 2 0 0 1 2 2 v5 a2 2 0 0 1 -2 2 h-2M7 14 h10 v6.5 H7z")
+
 
 /** Muayenede göster: telefonu doktora uzatmak için büyük yazılı tam ekran özet. */
 @Composable
