@@ -176,6 +176,8 @@ fun AssistantScreen(repo: Repository, baby: Baby, modifier: Modifier = Modifier,
 
     LaunchedEffect(Unit) {
         apiKey = repo.getSetting(KEY_GEMINI)?.ifBlank { null }
+        // Aileden biri anahtarı girdiyse eşitlemeyle gelir; ekran açıkken de algıla.
+        launch { while (apiKey == null) { kotlinx.coroutines.delay(3_000); apiKey = repo.getSetting(KEY_GEMINI)?.ifBlank { null } } }
         myName = repo.getSetting("sync_display_name")?.trim()?.ifEmpty { null }
         keyLoaded = true
         repo.getSetting(CHATS_KEY)?.let { raw -> runCatching { json.decodeFromString<List<Conversation>>(raw) }.getOrNull()?.let { chats.addAll(it) } }
@@ -387,7 +389,7 @@ private fun NiniSetup(repo: Repository, babyName: String, modifier: Modifier, on
                     }
                 }
                 Text(
-                    when (state) { KeyState.CHECKING -> "Anahtar kontrol ediliyor…"; KeyState.ERROR -> "Bu anahtar çalışmadı. Tamamını kopyaladığınızdan emin olun."; else -> "Anahtar yalnızca bu telefonda saklanır." },
+                    when (state) { KeyState.CHECKING -> "Anahtar kontrol ediliyor…"; KeyState.ERROR -> "Bu anahtar çalışmadı. Tamamını kopyaladığınızdan emin olun."; else -> "Aile paylaşımı açıksa anahtar ailedeki diğer telefonlara da gider; onların ayrıca girmesi gerekmez." },
                     fontSize = 13.sp, color = if (state == KeyState.ERROR) c.warning else c.textMuted, modifier = Modifier.padding(top = 6.dp),
                 )
             }
