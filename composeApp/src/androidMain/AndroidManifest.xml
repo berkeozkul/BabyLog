@@ -109,6 +109,36 @@
             android:foregroundServiceType="mediaPlayback" />
 
         <receiver
+            android:name="com.berkeozkul.babylog.widget.TodayGlanceReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/glance_today_info" />
+        </receiver>
+        <receiver
+            android:name="com.berkeozkul.babylog.widget.QuickGlanceReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/glance_quick_info" />
+        </receiver>
+        <receiver
+            android:name="com.berkeozkul.babylog.widget.MilkGlanceReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/glance_milk_info" />
+        </receiver>
+        <receiver
             android:name="com.berkeozkul.babylog.widget.BebekWidgetProvider"
             android:exported="true">
             <intent-filter>

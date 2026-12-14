@@ -57,6 +57,8 @@ kotlin {
             implementation(libs.androidx.activity.compose)
             implementation(libs.androidx.biometric)
             implementation(libs.androidx.work.runtime)
+            implementation(libs.glance.appwidget)
+            implementation(libs.glance.material3)
             implementation(libs.sqldelight.android.driver)
             implementation(libs.ktor.client.okhttp)
             implementation(compose.preview)

@@ -14,6 +14,7 @@ import com.berkeozkul.babylog.R
 import com.berkeozkul.babylog.data.Repository
 import com.berkeozkul.babylog.db.Event
 import com.berkeozkul.babylog.ui.formatMinutes
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.flow.first
 import kotlinx.datetime.LocalDateTime
@@ -40,6 +41,8 @@ class BebekWidgetProvider : AppWidgetProvider() {
                 ComponentName(context, BebekWidgetProvider::class.java)
             )
             ids.forEach { manager.updateAppWidget(it, buildViews(context)) }
+            @OptIn(kotlinx.coroutines.DelicateCoroutinesApi::class)
+            kotlinx.coroutines.GlobalScope.launch(kotlinx.coroutines.Dispatchers.Default) { refreshGlance(context.applicationContext) }
         }
 
         private fun todayEvents(repo: Repository): List<Event> = runBlocking {
