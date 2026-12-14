@@ -176,6 +176,63 @@ struct LiveActionIntent: LiveActivityIntent {
     }
 }
 
+// MARK: - Kontrol Merkezi uyku düğmesi (iOS 18) — widget hedefindeki aynı adlı türle eşleşir.
+@available(iOS 18.0, *)
+struct SleepToggleIntent: SetValueIntent, LiveActivityIntent {
+    static var title: LocalizedStringResource = "Uyku başlat / bitir"
+    static var isDiscoverable: Bool = false
+    @Parameter(title: "Uyuyor") var value: Bool
+    init() {}
+    func perform() async throws -> some IntentResult {
+        let action = value ? "sleep" : "wake"
+        await withCheckedContinuation { (c: CheckedContinuation<Void, Never>) in
+            DispatchQueue.main.async { MainViewControllerKt.performLiveAction(action: action) { c.resume() } }
+        }
+        return .result()
+    }
+}
+
+// MARK: - Siri: "Son beslenme ne zaman?" (uygulamayı açmadan yanıt + küçük kart)
+@available(iOS 16.0, *)
+struct LastFeedIntent: AppIntent {
+    static var title: LocalizedStringResource = "Son beslenme ne zaman?"
+    static var openAppWhenRun: Bool = false
+    func perform() async throws -> some IntentResult & ProvidesDialog & ShowsSnippetView {
+        let d = UserDefaults(suiteName: "group.com.berkeozkul.babylog") ?? .standard
+        let at = d.double(forKey: "widget_last_feed_at")
+        let side = d.string(forKey: "widget_last_feed_side") ?? ""
+        guard at > 0 else { return .result(dialog: "Henüz beslenme kaydı yok.", view: LastFeedSnippet(date: nil, side: "")) }
+        let date = Date(timeIntervalSince1970: at)
+        let mins = max(Int(Date().timeIntervalSince(date) / 60), 0)
+        let ago = mins >= 60 ? "\(mins / 60) saat \(mins % 60) dakika" : "\(mins) dakika"
+        let f = DateFormatter(); f.dateFormat = "HH:mm"
+        let what = side.isEmpty ? "" : (side == "Mama" ? " (mama)" : " (\(side) taraf)")
+        return .result(dialog: "Son beslenme \(ago) önce, \(f.string(from: date))'de\(what).", view: LastFeedSnippet(date: date, side: side))
+    }
+}
+
+@available(iOS 16.0, *)
+struct LastFeedSnippet: View {
+    let date: Date?
+    let side: String
+    var body: some View {
+        HStack(spacing: 12) {
+            Image(systemName: "drop.fill").font(.title2).foregroundStyle(.tint)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Son beslenme").font(.caption).foregroundStyle(.secondary)
+                if let d = date {
+                    (Text(d, style: .relative) + Text(" önce")).font(.title3.bold())
+                    if !side.isEmpty { Text(side).font(.subheadline).foregroundStyle(.secondary) }
+                } else {
+                    Text("Kayıt yok").font(.title3.bold())
+                }
+            }
+            Spacer()
+        }
+        .padding()
+    }
+}
+
 // MARK: - Sesle kayıt (Siri / Kısayollar)
 // Her komut uygulamayı açar ve eylemi Bugün ekranına iletir; ekranda onay ve "Geri al" görünür.
 @available(iOS 16.0, *)
@@ -287,6 +344,7 @@ struct BebekShortcuts: AppShortcutsProvider {
         AppShortcut(intent: VoicePoopIntent(), phrases: ["\(.applicationName)'te kaka", "\(.applicationName) kaka yaptı", "\(.applicationName) bez değişti kakalı"])
         AppShortcut(intent: VoiceNurseRightIntent(), phrases: ["\(.applicationName)'te sağ emzirme başladı", "\(.applicationName) sağ emzirme"])
         AppShortcut(intent: VoiceFeedIntent(), phrases: ["\(.applicationName)'te mama", "\(.applicationName) mama verdim"])
+        AppShortcut(intent: LastFeedIntent(), phrases: ["\(.applicationName) son beslenme ne zaman", "\(.applicationName)'te son beslenme", "\(.applicationName) en son ne zaman emzirdim"])
     }
 }
 

@@ -42,6 +42,11 @@ fun MainViewController() = ComposeUIViewController {
             .getOrNull()
     }
 
+    // Widget aile akışı: "ben" kim? (kendi kayıtlarım aile akışında gösterilmez)
+    androidx.compose.runtime.LaunchedEffect(repo) {
+        val me = repo?.getSetting("sync_display_name").orEmpty()
+        platform.Foundation.NSUserDefaults(suiteName = "group.com.berkeozkul.babylog").setObject(me, forKey = "widget_me")
+    }
     if (repo == null || startupError != null) {
         AppTheme {
             Surface(color = MaterialTheme.colorScheme.background) {
@@ -72,7 +77,24 @@ fun MainViewController() = ComposeUIViewController {
 /** Kilit ekranı / Dynamic Island düğmesi (LiveActivityIntent): uygulamayı açmadan işlemi yapar. */
 fun performLiveAction(action: String, done: () -> Unit) {
     kotlinx.coroutines.MainScope().launch {
-        runCatching { com.berkeozkul.babylog.live.LiveBackground.handle(repository, action.substringAfterLast('/')) }
+        val act = action.substringAfterLast('/')
+        val group = platform.Foundation.NSUserDefaults(suiteName = "group.com.berkeozkul.babylog")
+        when (act) {
+            // Ana ekran hızlı kayıt widget'ı: kayıt + "Geri al" için son kimlik App Group'ta.
+            "w_feed", "w_diaper" -> runCatching {
+                val id = repository.addEventReturningId(if (act == "w_feed") "FEED" else "DIAPER", null)
+                group.setObject("$id", forKey = "widget_undo_id")
+                group.setObject(if (act == "w_feed") "Mama" else "Bez", forKey = "widget_undo_label")
+            }
+            "w_undo" -> runCatching {
+                group.stringForKey("widget_undo_id")?.toLongOrNull()?.let { repository.deleteEvent(it) }
+                group.removeObjectForKey("widget_undo_id")
+            }
+            else -> {
+                if (act == "sleep" || act == "wake") group.removeObjectForKey("widget_undo_id")
+                runCatching { com.berkeozkul.babylog.live.LiveBackground.handle(repository, act) }
+            }
+        }
         done()
     }
 }

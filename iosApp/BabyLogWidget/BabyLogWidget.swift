@@ -106,7 +106,13 @@ struct BabyLogWidget: Widget {
 }
 
 @main
-struct BabyLogWidgetBundle: WidgetBundle { var body: some Widget { BabyLogWidget(); BabyLockWidget(); BabyLiveActivity() } }
+struct BabyLogWidgetBundle: WidgetBundle {
+    var body: some Widget {
+        BabyLogWidget(); BabyLockWidget(); BabyLiveActivity()
+        BabyTodayWidget(); BabyQuickWidget(); BabyMemoryWidget(); BabyMilkWidget(); BabyFamilyWidget()
+        if #available(iOSApplicationExtension 18.0, *) { SleepControl() }
+    }
+}
 
 // MARK: - Kilit ekranı: saatin üstündeki widget'lar (tasarım: "gece emzirme + saatin üstünde widget'lar")
 struct LockEntry: TimelineEntry {
@@ -611,4 +617,243 @@ struct BabyLiveActivity: Widget {
             .widgetURL(URL(string: "babylog://open"))
         }
     }
+}
+
+// MARK: - Yeni ana ekran widget'ları (Bugün · Hızlı kayıt · Anı · Süt stoğu · Aile akışı)
+
+/// Uygulamanın açık tema renkleri + seçili aksan (StandBy / tonlu modda sistem renklendirir).
+private enum W {
+    static var bg: Color { LA.container }
+    static var ink: Color { LA.onContainer }
+    static var muted: Color { LA.onContainer.opacity(0.7) }
+    static var primary: Color { LA.accentPrimary }
+}
+
+struct SimpleEntry: TimelineEntry { let date: Date }
+struct SimpleProvider: TimelineProvider {
+    func placeholder(in context: Context) -> SimpleEntry { .init(date: Date()) }
+    func getSnapshot(in context: Context, completion: @escaping (SimpleEntry) -> Void) { completion(.init(date: Date())) }
+    func getTimeline(in context: Context, completion: @escaping (Timeline<SimpleEntry>) -> Void) {
+        completion(Timeline(entries: [.init(date: Date())], policy: .after(Date().addingTimeInterval(15 * 60))))
+    }
+}
+
+/// Ortak çerçeve: StandBy ve tonlu modda arka plan kaldırılabilir; metin renkleri sisteme bırakılır.
+private struct WidgetCard<Content: View>: View {
+    @Environment(\.widgetRenderingMode) private var mode
+    let url: String
+    @ViewBuilder let content: () -> Content
+    var body: some View {
+        content()
+            .foregroundStyle(mode == .fullColor ? W.ink : Color.primary)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .containerBackground(for: .widget) { W.bg }
+            .widgetURL(URL(string: url))
+    }
+}
+
+private func dayEvents() -> [(type: String, time: String)] {
+    (groupDefaults.string(forKey: "widget_day_events") ?? "").split(separator: "\n").compactMap { line in
+        let p = line.split(separator: "|", maxSplits: 1).map(String.init)
+        return p.count == 2 ? (p[0], p[1]) : nil
+    }
+}
+
+private func minutesOfDay(_ hhmm: String) -> Double {
+    let p = hhmm.split(separator: ":").compactMap { Double($0) }
+    return p.count >= 2 ? p[0] * 60 + p[1] : 0
+}
+
+private func dotColor(_ type: String) -> Color {
+    switch type {
+    case "SLEEP", "WAKE": return Color(hex: 0x6F7FB8)
+    case "NURSE", "FEED", "FOOD": return W.primary
+    case "DIAPER", "PEE", "POOP": return Color(hex: 0xB8894F)
+    default: return W.muted
+    }
+}
+
+/// systemLarge: Bugün özeti + gün şeridi (00–24 saat, her kayıt bir nokta).
+struct BabyTodayWidget: Widget {
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: "BabyTodayWidget", provider: SimpleProvider()) { _ in
+            let ev = dayEvents()
+            WidgetCard(url: "babylog://open") {
+                VStack(alignment: .leading, spacing: 10) {
+                    Text("\(groupDefaults.string(forKey: "widget_baby_name") ?? "Bebeğiniz") · bugün").font(.headline)
+                    let status = groupDefaults.string(forKey: "widget_status") ?? ""
+                    if !status.isEmpty { Text(status).font(.subheadline.weight(.semibold)).foregroundStyle(W.primary).widgetAccentable() }
+                    GeometryReader { g in
+                        ZStack(alignment: .leading) {
+                            Capsule().fill(W.ink.opacity(0.12)).frame(height: 8)
+                            ForEach(Array(ev.enumerated()), id: \.offset) { _, e in
+                                Circle().fill(dotColor(e.type)).frame(width: 10, height: 10)
+                                    .offset(x: CGFloat(minutesOfDay(e.time) / 1440) * (g.size.width - 10))
+                            }
+                        }
+                    }
+                    .frame(height: 12)
+                    HStack { Text("00"); Spacer(); Text("12"); Spacer(); Text("24") }.font(.caption2).foregroundStyle(W.muted)
+                    HStack(spacing: 8) {
+                        TodayStat(label: "Beslenme", value: ev.filter { ["NURSE", "FEED", "FOOD"].contains($0.type) }.count)
+                        TodayStat(label: "Bez", value: ev.filter { ["DIAPER", "PEE", "POOP"].contains($0.type) }.count)
+                        TodayStat(label: "Uyku", text: groupDefaults.string(forKey: "widget_sleep_today") ?? "0:00")
+                    }
+                    Text("SON KAYITLAR").font(.caption2.bold()).foregroundStyle(W.muted)
+                    ForEach(Array(ev.suffix(4).reversed().enumerated()), id: \.offset) { _, e in
+                        HStack { Circle().fill(dotColor(e.type)).frame(width: 8, height: 8); Text(trType(e.type)); Spacer(); Text(e.time).monospacedDigit().foregroundStyle(W.muted) }
+                            .font(.subheadline)
+                    }
+                    Spacer(minLength: 0)
+                }
+            }
+        }
+        .configurationDisplayName("Bugün")
+        .description("Günün şeridi ve son kayıtlar.")
+        .supportedFamilies([.systemLarge])
+    }
+}
+
+private func trType(_ t: String) -> String {
+    switch t { case "SLEEP": return "Uyku"; case "WAKE": return "Uyandı"; case "NURSE": return "Emzirme"; case "FEED": return "Mama"; case "FOOD": return "Ek gıda"; case "DIAPER", "PEE", "POOP": return "Bez"; default: return "Kayıt" }
+}
+
+private struct TodayStat: View {
+    let label: String; var value: Int = 0; var text: String? = nil
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(text ?? "\(value)").font(.title3.bold()).monospacedDigit()
+            Text(label).font(.caption).foregroundStyle(W.muted)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading).padding(10)
+        .background(W.ink.opacity(0.08), in: RoundedRectangle(cornerRadius: 12))
+    }
+}
+
+/// systemMedium: etkileşimli hızlı kayıt (uygulamayı açmadan), kayıttan sonra "Geri al".
+struct BabyQuickWidget: Widget {
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: "BabyQuickWidget", provider: SimpleProvider()) { _ in
+            let sleeping = (groupDefaults.string(forKey: "widget_status") ?? "").hasPrefix("Uyuyor")
+            let undo = groupDefaults.string(forKey: "widget_undo_id") != nil
+            WidgetCard(url: "babylog://open") {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(groupDefaults.string(forKey: "widget_baby_name") ?? "Bebeğiniz").font(.headline)
+                    HStack(spacing: 8) {
+                        QuickButton(title: sleeping ? "Uyandı" : "Uyudu", icon: sleeping ? "sun.max" : "moon", action: sleeping ? "wake" : "sleep")
+                        QuickButton(title: "Mama", icon: "drop", action: "w_feed")
+                        QuickButton(title: "Bez", icon: "figure.child", action: "w_diaper")
+                    }
+                    if undo {
+                        Button(intent: LiveActionIntent(action: "w_undo")) {
+                            Text("\(groupDefaults.string(forKey: "widget_undo_label") ?? "Kayıt") kaydedildi · Geri al")
+                                .font(.caption.weight(.semibold)).frame(maxWidth: .infinity, minHeight: 28)
+                                .background(W.ink.opacity(0.08), in: Capsule())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+        }
+        .configurationDisplayName("Hızlı kayıt")
+        .description("Uyku, mama ve bezi tek dokunuşla kaydedin.")
+        .supportedFamilies([.systemMedium])
+    }
+}
+
+private struct QuickButton: View {
+    let title: String, icon: String, action: String
+    var body: some View {
+        Button(intent: LiveActionIntent(action: action)) {
+            VStack(spacing: 4) { Image(systemName: icon); Text(title).font(.caption.bold()) }
+                .foregroundStyle(.white)
+                .frame(maxWidth: .infinity, minHeight: 56)
+                .background(W.primary, in: RoundedRectangle(cornerRadius: 14))
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+/// systemSmall: en yeni ilk an.
+struct BabyMemoryWidget: Widget {
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: "BabyMemoryWidget", provider: SimpleProvider()) { _ in
+            WidgetCard(url: "babylog://open") {
+                VStack(alignment: .leading, spacing: 4) {
+                    Image(systemName: "sparkles").foregroundStyle(W.primary).widgetAccentable()
+                    Spacer(minLength: 0)
+                    if let t = groupDefaults.string(forKey: "widget_memory_title") {
+                        Text(t).font(.headline).lineLimit(2)
+                        Text(groupDefaults.string(forKey: "widget_memory_date") ?? "").font(.caption).foregroundStyle(W.muted)
+                    } else {
+                        Text("İlk anlar burada birikecek").font(.subheadline)
+                    }
+                }
+            }
+        }
+        .configurationDisplayName("Anı").description("En yeni ilk an.").supportedFamilies([.systemSmall])
+    }
+}
+
+/// systemSmall: süt stoğu.
+struct BabyMilkWidget: Widget {
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: "BabyMilkWidget", provider: SimpleProvider()) { _ in
+            WidgetCard(url: "babylog://open") {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Süt stoğu").font(.caption).foregroundStyle(W.muted)
+                    Spacer(minLength: 0)
+                    Text("\(groupDefaults.integer(forKey: "widget_milk_ml")) ml").font(.title2.bold()).monospacedDigit().widgetAccentable()
+                    Text("\(groupDefaults.integer(forKey: "widget_milk_bags")) poşet").font(.caption).foregroundStyle(W.muted)
+                }
+            }
+        }
+        .configurationDisplayName("Süt stoğu").description("Saklanan süt miktarı.").supportedFamilies([.systemSmall])
+    }
+}
+
+/// systemSmall: aile akışı (diğer ebeveynlerin son kayıtları).
+struct BabyFamilyWidget: Widget {
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: "BabyFamilyWidget", provider: SimpleProvider()) { _ in
+            let rows = (groupDefaults.string(forKey: "widget_family") ?? "").split(separator: "\n").map { $0.split(separator: "|").map(String.init) }.filter { $0.count == 3 }
+            WidgetCard(url: "babylog://open") {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Aile akışı").font(.caption).foregroundStyle(W.muted)
+                    if rows.isEmpty { Text("Ailedeki diğer kişilerin kayıtları burada görünür").font(.caption) }
+                    ForEach(Array(rows.enumerated()), id: \.offset) { _, r in
+                        VStack(alignment: .leading, spacing: 0) {
+                            Text("\(r[0]) · \(r[1])").font(.caption.weight(.semibold)).lineLimit(1)
+                            Text(r[2]).font(.caption2).foregroundStyle(W.muted).monospacedDigit()
+                        }
+                    }
+                    Spacer(minLength: 0)
+                }
+            }
+        }
+        .configurationDisplayName("Aile akışı").description("Diğer ebeveynlerin son kayıtları.").supportedFamilies([.systemSmall])
+    }
+}
+
+// MARK: - Kontrol Merkezi (iOS 18): uyku başlat / bitir
+@available(iOSApplicationExtension 18.0, *)
+struct SleepControl: ControlWidget {
+    var body: some ControlWidgetConfiguration {
+        StaticControlConfiguration(kind: "BabySleepControl") {
+            ControlWidgetToggle("Uyku", isOn: (groupDefaults.string(forKey: "widget_status") ?? "").hasPrefix("Uyuyor"), action: SleepToggleIntent()) { on in
+                Label(on ? "Uyuyor" : "Uyanık", systemImage: on ? "moon.fill" : "sun.max")
+            }
+        }
+        .displayName("Uyku başlat / bitir")
+    }
+}
+
+/// Uygulama hedefinde de aynı adla tanımlı; LiveActivityIntent olduğu için uygulama sürecinde çalışır.
+@available(iOSApplicationExtension 18.0, *)
+struct SleepToggleIntent: SetValueIntent, LiveActivityIntent {
+    static var title: LocalizedStringResource = "Uyku başlat / bitir"
+    static var isDiscoverable: Bool = false
+    @Parameter(title: "Uyuyor") var value: Bool
+    init() {}
+    func perform() async throws -> some IntentResult { .result() }
 }

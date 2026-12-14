@@ -107,7 +107,23 @@ final class BabyLogStore: ObservableObject {
         defaults.set(value.baby?.name ?? "Bebeğiniz", forKey: "widget_baby_name")
         if let event = value.events.first { defaults.set(widgetTitle(event.type), forKey: "widget_last_record"); defaults.set(event.at.timeOnly, forKey: "widget_last_time") }
         else { defaults.set("", forKey: "widget_last_record"); defaults.set("", forKey: "widget_last_time") }  // boş: widget "—" / "İlk kaydı ekleyin"
+        // Bugün özeti (gün şeridi): bugünkü kayıtlar "TÜR|saat" satırları.
+        let today = Date().isoDay
+        let todays = value.events.filter { $0.at.hasPrefix(today) }
+        defaults.set(todays.map { "\($0.type)|\($0.at.timeOnly)" }.joined(separator: "\n"), forKey: "widget_day_events")
+        // Süt stoğu
+        defaults.set(value.milkBags.reduce(0) { $0 + Int($1.ml) }, forKey: "widget_milk_ml")
+        defaults.set(value.milkBags.count, forKey: "widget_milk_bags")
+        // Anı: en yeni ilk an
+        if let m = value.milestones.max(by: { $0.date < $1.date }) {
+            defaults.set(m.title, forKey: "widget_memory_title"); defaults.set(m.date, forKey: "widget_memory_date")
+        } else { defaults.removeObject(forKey: "widget_memory_title") }
+        // Aile akışı: başka bir aile üyesinin son 3 kaydı "kişi|tür|saat"
+        let me = defaults.string(forKey: "widget_me")
+        let family = value.events.filter { ($0.author ?? "").isEmpty == false && $0.author != me }.prefix(3)
+        defaults.set(family.map { "\($0.author ?? "")|\(widgetTitle($0.type))|\($0.at.timeOnly)" }.joined(separator: "\n"), forKey: "widget_family")
         WidgetCenter.shared.reloadTimelines(ofKind: "BabyLogWidget")
+        for k in ["BabyTodayWidget", "BabyQuickWidget", "BabyMemoryWidget", "BabyMilkWidget", "BabyFamilyWidget"] { WidgetCenter.shared.reloadTimelines(ofKind: k) }
         WidgetCenter.shared.reloadTimelines(ofKind: "BabyLockWidget")
     }
     /// "1 sa 30 dk" / "45 dk" → dakika

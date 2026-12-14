@@ -37,6 +37,7 @@ data class IOSEvent(
     val type: String,
     val at: String,
     val detail: String?,
+    val author: String? = null,
 )
 
 data class IOSGrowth(
@@ -334,5 +335,5 @@ class IOSAppController {
     }
 }
 
-private fun Event.toIOS() = IOSEvent(id, type, at, detail)
+private fun Event.toIOS() = IOSEvent(id, type, at, detail, author)
 private fun Growth.toIOS() = IOSGrowth(id, date, heightCm, weightKg)
