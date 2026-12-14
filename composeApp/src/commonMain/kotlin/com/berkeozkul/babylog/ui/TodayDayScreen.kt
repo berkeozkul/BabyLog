@@ -463,7 +463,7 @@ fun TodayDayScreen(
         liveInitial = false
     }
     // Sesle kayıt sonrası onay / hata bildirimi: (metin, kalın kısım, düğme, eylem)
-    data class VoiceToast(val bold: String, val rest: String, val action: String, val nini: NiniState = NiniState.NOD, val run: () -> Unit)
+    data class VoiceToast(val bold: String, val rest: String, val action: String, val nini: NiniState = NiniState.NOD, val undo: (() -> Unit)? = null, val run: () -> Unit)
     var voiceToast by remember { mutableStateOf<VoiceToast?>(null) }
     fun showVoice(t: VoiceToast) { voiceToast = t; scope.launch { delay(8_000); if (voiceToast == t) voiceToast = null } }
     suspend fun addAndConfirm(type: String, detail: String?, label: String) {
@@ -493,14 +493,15 @@ fun TodayDayScreen(
         }
         val nowMs = Clock.System.now().toEpochMilliseconds()
         val prevFoods = if (type == "FOOD") repo.eventsOfType("FOOD", 300).first().count { e -> e.detail == detail } else 0
+        val undo = { scope.launch { added?.let { repo.deleteEvent(it.id) }; voiceToast = null }; Unit }
         if (type == "FOOD" && !detail.isNullOrBlank() && prevFoods <= 1) {
-            showVoice(VoiceToast(label, " · yeni besin", "3 gün izle", NiniState.SPOON) {
+            showVoice(VoiceToast(label, " · yeni besin", "3 gün izle", NiniState.SPOON, undo) {
                 (1..3).forEach { i -> notifier.schedule("allergy_${added?.id}_$i", "Alerji takibi · $i. gün", "${baby.name}: $detail sonrası kızarıklık, kusma, ishal var mı?", nowMs + i * 86_400_000L) }
                 voiceToast = null
             }); return
         }
         if (type == "VACCINE") {
-            showVoice(VoiceToast(label, " · aşı sonrası", "Ateş hatırlat", NiniState.BRAVE) {
+            showVoice(VoiceToast(label, " · aşı sonrası", "Ateş hatırlat", NiniState.BRAVE, undo) {
                 listOf(6, 12, 24).forEach { h -> notifier.schedule("vacfever_${added?.id}_$h", "Aşı sonrası ateş ölçümü", "${baby.name} için ateşi ölçmeyi unutmayın.", nowMs + h * 3_600_000L) }
                 voiceToast = null
             }); return
@@ -1057,6 +1058,10 @@ fun TodayDayScreen(
                     },
                     color = DaySurface, fontSize = 15.sp, lineHeight = 19.sp, modifier = Modifier.weight(1f),
                 )
+                t.undo?.let { u ->
+                    Text("Geri al", color = DaySurface.copy(alpha = 0.8f), fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.clickable { u() }.padding(horizontal = 10.dp, vertical = 14.dp))
+                }
                 Text(
                     t.action, color = Color(0xFF9FD3C9), fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.clickable { t.run() }.padding(horizontal = 14.dp, vertical = 14.dp),
