@@ -139,7 +139,8 @@ final class BabyLiveActivityHost: NSObject, LiveActivityHost {
             summary: summary.isEmpty ? nil : summary,
             name: babyName,
             rows: parsedRows.isEmpty ? nil : parsedRows)
-        let content = ActivityContent(state: state, staleDate: nil)
+        // Uyanık kartı: tahmini uyku saati gelince sistem kartı "bayat" sayar ve uyarı görünümüne geçer.
+        let content = ActivityContent(state: state, staleDate: kind == "AWAKE" ? state.windowTo : nil)
         Task {
             if !summary.isEmpty {
                 // Kayıt bitti: özet 5 sn kilit ekranında kalır, sonra kapanır ("Geri al" bu sürede çalışır).

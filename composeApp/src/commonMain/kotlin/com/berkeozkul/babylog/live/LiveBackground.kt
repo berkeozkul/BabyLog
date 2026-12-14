@@ -9,6 +9,7 @@ import kotlinx.datetime.DatePeriod
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.minus
+import kotlinx.datetime.monthsUntil
 import kotlinx.coroutines.flow.first
 import kotlinx.datetime.toInstant
 import kotlinx.datetime.toLocalDateTime
@@ -67,10 +68,24 @@ object LiveBackground {
     /** Eşitlemeyle başka telefondan canlı durum geldiğinde ekranı yeniden okut. */
     fun refresh() { tick++ }
 
-    val ACTIONS = setOf("nurse_pause", "nurse_left", "nurse_right", "nurse_end", "wake", "sleep", "live_undo")
+    val ACTIONS = setOf("nurse_pause", "nurse_left", "nurse_right", "nurse_end", "wake", "sleep", "live_undo", "feed")
 
     private fun ms(t: LocalDateTime) = t.toInstant(TimeZone.currentSystemDefault()).toEpochMilliseconds()
     private fun secs(a: LocalDateTime, b: LocalDateTime) = ((ms(b) - ms(a)) / 1000).coerceAtLeast(0)
+
+    /** Uyanış anından hesaplanan uyanıklık penceresiyle "uyanık" kartı. */
+    suspend fun awakeState(repo: Repository, name: String, wakeAt: LocalDateTime): LiveState? = runCatching {
+        val baby = repo.baby().first() ?: return@runCatching null
+        val age = runCatching { kotlinx.datetime.LocalDate.parse(baby.birthDate.take(10)).let { b -> b.monthsUntil(wakeAt.date) } }.getOrDefault(0)
+        val r = com.berkeozkul.babylog.model.computeWakeWindow(
+            wakeAt, age, repo.eventsSince(wakeAt.date.minus(DatePeriod(days = 7)).toString()),
+            repo.getSetting(com.berkeozkul.babylog.model.WakeWindowKeys.MODE) ?: "personal",
+            repo.getSetting(com.berkeozkul.babylog.model.WakeWindowKeys.CUSTOM)?.toIntOrNull() ?: 105,
+            with(com.berkeozkul.babylog.ui.WakeOffsetAccess) { repo.offset() },
+        )
+        fun hm(t: LocalDateTime) = "${t.hour.toString().padStart(2, '0')}:${t.minute.toString().padStart(2, '0')}"
+        LiveState(LiveState.Kind.AWAKE, name.ifEmpty { baby.name }, ms(r.wakeAt), hm(r.start), hm(r.end), windowStartMs = ms(r.start), windowEndMs = ms(r.end))
+    }.getOrNull()
 
     suspend fun handle(repo: Repository, action: String): Boolean {
         if (action !in ACTIONS) return false
@@ -103,6 +118,11 @@ object LiveBackground {
                 LiveHub.undo(name, state)
                 runCatching { LivePush.broadcast(repo, state, false) }
                 return true
+            }
+            "feed" -> {
+                // Kilit ekranı "Süt": son miktarla tek dokunuş kayıt; kart olduğu gibi kalır.
+                val ml = Regex("(\\d+)\\s*ml").find(repo.lastEventOfType("FEED")?.detail ?: "")?.groupValues?.get(1)
+                repo.addEvent("FEED", ml?.let { "$it ml" })
             }
             "nurse_pause" -> {
                 val (start, side) = nursing ?: return false
@@ -174,8 +194,8 @@ object LiveBackground {
                     repo.addEvent("WAKE", mins?.let { "Uyku: ${formatMinutes(it)}" })
                     val wakeId = repo.lastEventOfType("WAKE")?.id
                     repo.setSetting(UNDO_KEY, "SLEEP|${wakeId ?: ""}|${sleeping.at}|${sleeping.id}")
-                    state = null
-                    if (start != null) { summary = LiveState.Kind.SLEEP to "Uyandı · ${mins?.let(::formatMinutes) ?: ""} uyudu"; summaryStart = ms(start) }
+                    // Uyku bitti: kart "uyanık" durumuna döner (özetle kapanmaz).
+                    state = awakeState(repo, name, now)
                 }
             }
         }

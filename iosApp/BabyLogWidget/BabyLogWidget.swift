@@ -284,6 +284,9 @@ private enum LA {
     static var onContainer: Color { switch accentName { case "Blue": return Color(hex: 0x28384F); case "Pink": return Color(hex: 0x4A2D38); default: return Color(hex: 0x173F3B) } }
     static var accentPrimary: Color { switch accentName { case "Blue": return Color(hex: 0x496489); case "Pink": return Color(hex: 0x815264); default: return Color(hex: 0x2E6F68) } }
     /// Dynamic Island (siyah zemin) için aksanın açık tonu.
+    /// Uyanıklık penceresi geçti: kart ve Dynamic Island uyarı tonları.
+    static var warn: Color { Color(hex: 0xA15C18) }
+    static var warnIsland: Color { Color(hex: 0xE0A46A) }
     static var islandLight: Color { switch accentName { case "Blue": return Color(hex: 0x8CACD2); case "Pink": return Color(hex: 0xCB98AC); default: return Color(hex: 0x79B7AD) } }
     static var ink: Color { onContainer }
     static var muted: Color { onContainer.opacity(0.7) }
@@ -503,7 +506,7 @@ private struct SummaryCard: View {
 
 
 // MARK: - Nini (tasarımdaki baykuş, viewBox 100)
-enum NiniPose { case sleep, happy, awake }
+enum NiniPose { case sleep, happy, awake, think }
 struct NiniGlyph: View {
     var body_: Color
     var eye: Color
@@ -533,6 +536,13 @@ struct NiniGlyph: View {
                     ctx.fill(Path(ellipseIn: CGRect(x: (cx - 5) * k, y: 40 * k, width: 10 * k, height: 10 * k)), with: .color(body_))
                     ctx.fill(Path(ellipseIn: CGRect(x: (cx + 0.4) * k, y: 41.4 * k, width: 3.2 * k, height: 3.2 * k)), with: .color(eye))
                 }
+            case .think:
+                // Düşünceli: gözbebekleri yukarı-yana, tek kaş kalkık.
+                for cx in [36.0, 64.0] {
+                    ctx.fill(Path(ellipseIn: CGRect(x: (cx - 1) * k, y: 36 * k, width: 9 * k, height: 9 * k)), with: .color(body_))
+                }
+                var brow = Path(); brow.move(to: p(55, 27)); brow.addQuadCurve(to: p(73, 26), control: p(64, 21))
+                ctx.stroke(brow, with: .color(body_), style: StrokeStyle(lineWidth: 3 * k, lineCap: .round))
             case .sleep, .happy:
                 var l = Path()
                 let y0: CGFloat = pose == .sleep ? 45 : 47, cy: CGFloat = pose == .sleep ? 50 : 40
@@ -691,6 +701,7 @@ private extension Date {
 private struct LockCard: View {
     let name: String
     let s: BabyActivityAttributes.ContentState
+    var stale: Bool = false
     var body: some View {
         if s.summary != nil {
             SummaryCard(name: name, s: s)
@@ -698,6 +709,8 @@ private struct LockCard: View {
             SleepDesignCard(name: name, s: s)
         } else if s.kind == "NURSE" && (s.rows ?? []).isEmpty {
             NurseDesignCard(name: name, s: s)
+        } else if s.kind == "AWAKE" && (s.rows ?? []).isEmpty && s.windowTo != nil {
+            AwakeDesignCard(name: name, s: s, stale: stale)
         } else {
             main
         }
@@ -795,24 +808,26 @@ private struct LockCard: View {
 struct BabyLiveActivity: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: BabyActivityAttributes.self) { ctx in
-            LockCard(name: ctx.state.who(ctx.attributes.babyName), s: ctx.state)
+            LockCard(name: ctx.state.who(ctx.attributes.babyName), s: ctx.state, stale: ctx.isStale)
                 .activityBackgroundTint(LA.container)
                 .activitySystemActionForegroundColor(LA.onContainer)
         } dynamicIsland: { ctx in
             let s = ctx.state
             let name = s.who(ctx.attributes.babyName)
-            let pose: NiniPose = s.summary != nil ? .happy : (s.kind == "SLEEP" ? .sleep : (s.kind == "NURSE" ? .happy : .awake))
+            let over = s.awakeOverdue(stale: ctx.isStale)
+            let pose: NiniPose = s.summary != nil ? .happy : (s.kind == "SLEEP" ? .sleep : (s.kind == "NURSE" ? .happy : (s.kind == "AWAKE" ? (over ? .think : .happy) : .awake)))
+            let islandTint: Color = over ? LA.warnIsland : LA.islandLight
             return DynamicIsland {
                 // Tasarım "GENİŞ": Nini 58 · ad (açık ton) · 30pt sayaç · sağda tek düğme
                 DynamicIslandExpandedRegion(.leading) {
-                    NiniGlyph(body_: LA.islandLight, eye: Color(hex: 0x141A1C), pose: pose, size: 58).padding(.leading, 4)
+                    NiniGlyph(body_: islandTint, eye: Color(hex: 0x141A1C), pose: pose, size: 58).padding(.leading, 4)
                 }
                 DynamicIslandExpandedRegion(.center) {
                     VStack(alignment: .leading, spacing: 0) {
                         if let summary = s.summary {
                             Text(summary).font(.system(size: 14, weight: .bold)).foregroundStyle(.white).lineLimit(2)
                         } else {
-                            Text("\(name) \(s.statusWord)").font(.system(size: 13, weight: .semibold)).foregroundStyle(LA.islandLight)
+                            Text("\(name) \(s.statusWord)").font(.system(size: 13, weight: .semibold)).foregroundStyle(islandTint)
                             ElapsedText(state: s).font(.system(size: 30, weight: .semibold)).monospacedDigit().foregroundStyle(.white)
                         }
                     }
@@ -826,7 +841,7 @@ struct BabyLiveActivity: Widget {
                             case "SLEEP": IslandPill(title: "Uyandı", action: "wake")
                             case "NURSE": IslandPill(title: s.paused ? "Devam" : "Bitir", action: s.paused ? "nurse_pause" : "nurse_end")
                             case "PUMP": Link(destination: URL(string: "babylog://live/pump_end")!) { IslandPillLabel(title: "Bitir") }
-                            default: IslandPill(title: "Uyudu", action: "sleep")
+                            default: IslandPill(title: "Uyku başlat", action: "sleep", tint: islandTint)
                             }
                         }
                     }
@@ -837,13 +852,13 @@ struct BabyLiveActivity: Widget {
                     if let rows = s.rows, !rows.isEmpty, s.summary == nil { OtherRows(rows: rows, island: true).padding(.horizontal, 4) }
                 }
             } compactLeading: {
-                NiniGlyph(body_: LA.islandLight, eye: .black, pose: pose, size: 26)
+                NiniGlyph(body_: islandTint, eye: .black, pose: pose, size: 26)
             } compactTrailing: {
                 Group { if s.summary == nil { ElapsedText(state: s) } else { Text("Bitti") } }
                     .font(.system(size: 14, weight: .semibold)).monospacedDigit()
-                    .foregroundStyle(LA.islandLight).frame(maxWidth: 52)
+                    .foregroundStyle(islandTint).frame(maxWidth: 52)
             } minimal: {
-                NiniGlyph(body_: LA.islandLight, eye: .black, pose: pose, size: 26)
+                NiniGlyph(body_: islandTint, eye: .black, pose: pose, size: 26)
             }
             .widgetURL(URL(string: "babylog://open"))
         }
@@ -852,14 +867,92 @@ struct BabyLiveActivity: Widget {
 
 private struct IslandPillLabel: View {
     let title: String
+    var tint: Color = LA.islandLight
     var body: some View {
         Text(title).font(.system(size: 15, weight: .bold)).foregroundStyle(Color(hex: 0x0B1514))
-            .padding(.horizontal, 14).frame(height: 40).background(LA.islandLight, in: Capsule())
+            .padding(.horizontal, 14).frame(height: 40).background(tint, in: Capsule())
     }
 }
 private struct IslandPill: View {
     let title: String, action: String
-    var body: some View { Button(intent: LiveActionIntent(action: action)) { IslandPillLabel(title: title) }.buttonStyle(.plain) }
+    var tint: Color = LA.islandLight
+    var body: some View { Button(intent: LiveActionIntent(action: action)) { IslandPillLabel(title: title, tint: tint) }.buttonStyle(.plain) }
+}
+
+extension BabyActivityAttributes.ContentState {
+    /// Uyanık kartında tahmini uyku saati (pencere sonu) geçti mi? staleDate o ana kurulur.
+    func awakeOverdue(stale: Bool) -> Bool {
+        guard kind == "AWAKE", let to = windowTo else { return false }
+        return stale || Date() >= to
+    }
+}
+
+/// Uyanık kartı: Nini (mutlu / pencere geçince düşünceli) · "{ad} uyanık" + sayaç · sıradaki uyku · çubuk + ideal bant · son beslenme · Süt / Uyku başlat.
+private struct AwakeDesignCard: View {
+    let name: String
+    let s: BabyActivityAttributes.ContentState
+    let stale: Bool
+    var body: some View {
+        let over = s.awakeOverdue(stale: stale)
+        let accent: Color = over ? LA.warn : LA.accentPrimary
+        let to = s.windowTo ?? s.start.addingTimeInterval(3600)
+        let from = s.windowFrom ?? to
+        let feedAt: Date? = { let t = groupDefaults.double(forKey: "widget_last_feed_at"); return t > 0 ? Date(timeIntervalSince1970: t) : nil }()
+        let feedSide = groupDefaults.string(forKey: "widget_last_feed_side") ?? ""
+        VStack(alignment: .leading, spacing: 0) {
+            CardHeader()
+            HStack(spacing: 12) {
+                NiniGlyph(body_: accent, eye: LA.container, pose: over ? .think : .happy, size: 60)
+                VStack(alignment: .leading, spacing: 0) {
+                    Text("\(name) uyanık").font(.system(size: 13, weight: .semibold)).opacity(0.8)
+                    Text(timerInterval: s.start...Date.distantFuture, countsDown: false)
+                        .font(.system(size: 34, weight: .bold)).monospacedDigit()
+                    Text("Sıradaki uyku ~\(hhmm(from))").font(.system(size: 12)).opacity(0.75)
+                }
+                Spacer(minLength: 0)
+            }
+            // Uyanış → tahmini uyku; ideal aralık soluk bant.
+            GeometryReader { g in
+                let w = g.size.width
+                let total = max(to.timeIntervalSince(s.start), 60)
+                let fx = CGFloat(min(max(from.timeIntervalSince(s.start) / total, 0), 1))
+                ZStack(alignment: .leading) {
+                    Capsule().fill(Color.white.opacity(0.6)).frame(height: 8)
+                    Capsule().fill(accent.opacity(0.18)).frame(width: max((1 - fx) * w, 6), height: 8).offset(x: fx * w)
+                    if over {
+                        Capsule().fill(accent).frame(height: 8)
+                    } else {
+                        ProgressView(timerInterval: s.start...to, countsDown: false, label: { EmptyView() }, currentValueLabel: { EmptyView() })
+                            .progressViewStyle(.linear).tint(accent)
+                            .scaleEffect(x: 1, y: 2, anchor: .center)
+                    }
+                }
+            }
+            .frame(height: 8)
+            .padding(.top, 14)
+            HStack {
+                Text(hhmm(s.start)); Spacer()
+                if let f = feedAt { Text("son beslenme \(hhmm(f))" + (feedSide.isEmpty ? "" : " · \(feedSide)")); Spacer() }
+                Text("~\(hhmm(to))")
+            }
+            .font(.system(size: 11)).opacity(0.7).padding(.top, 6)
+            if over {
+                (Text("Uyku penceresi ") + Text(to, style: .relative) + Text(" önce geçti · Yorulmuş olabilir"))
+                    .font(.system(size: 13, weight: .semibold)).foregroundStyle(accent).padding(.top, 8)
+            }
+            HStack(spacing: 8) {
+                OutlineTile(title: "Süt", action: "feed")
+                Button(intent: LiveActionIntent(action: "sleep")) {
+                    Text("Uyku başlat").font(.system(size: 15, weight: .semibold)).foregroundStyle(.white)
+                        .frame(maxWidth: .infinity, minHeight: 44).background(accent, in: Capsule())
+                }
+                .buttonStyle(.plain)
+            }
+            .padding(.top, 12)
+        }
+        .foregroundStyle(LA.onContainer)
+        .padding(.horizontal, 16).padding(.vertical, 14)
+    }
 }
 
 // MARK: - Yeni ana ekran widget'ları (Bugün · Hızlı kayıt · Anı · Süt stoğu · Aile akışı)

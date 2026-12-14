@@ -231,3 +231,6 @@ private fun ExplainRow(title: String, sub: String, value: String, strong: Boolea
     }
 }
 
+
+/** Canlı etkinlik (ui dışı) için ofset erişimi. */
+object WakeOffsetAccess { suspend fun Repository.offset(): Int = wakeOffsetToday() }
