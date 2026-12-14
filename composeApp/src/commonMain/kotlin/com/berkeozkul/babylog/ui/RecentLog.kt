@@ -60,7 +60,7 @@ private fun partOfDay(at: String): String {
 
 private data class RecentRow(val title: String, val sub: String, val value: String?, val ongoing: Boolean)
 
-private fun recentRow(e: Event, now: LocalDateTime, activeSleepId: Long? = null): RecentRow {
+private fun recentRow(e: Event, now: LocalDateTime, activeSleepId: Long? = null, all: List<Event> = emptyList()): RecentRow {
     val time = rlTime(e.at)
     val detail = e.detail?.trim().orEmpty()
     return when (e.type) {
@@ -80,6 +80,20 @@ private fun recentRow(e: Event, now: LocalDateTime, activeSleepId: Long? = null)
                     val end = (start.hour * 60 + start.minute + min) % 1440
                     RecentRow(title, "$time–${(end / 60).toString().padStart(2, '0')}:${(end % 60).toString().padStart(2, '0')}", hm(min), false)
                 }
+            }
+        }
+        "WAKE" -> {
+            // Uyanık kalma süresi: bu uyanıştan sonraki ilk uykuya kadar (yoksa sürüyor).
+            val start = runCatching { LocalDateTime.parse(e.at) }.getOrNull()
+            val next = all.filter { it.type == "SLEEP" && it.at > e.at }.minByOrNull { it.at }
+            val nextStart = next?.let { runCatching { LocalDateTime.parse(it.at) }.getOrNull() }
+            fun mins(a: LocalDateTime, b: LocalDateTime) = ((b.hour * 60 + b.minute) - (a.hour * 60 + a.minute) + 1440) % 1440
+            when {
+                start == null -> RecentRow("Uyandı", detail, null, false)
+                nextStart != null -> RecentRow("Uyanık", "$time–${rlTime(next.at)}", hm(mins(start, nextStart)), false)
+                all.none { (it.type == "WAKE" || it.type == "SLEEP") && it.at > e.at } ->
+                    RecentRow("Uyanık", "${hm(mins(start, now))} · ${time}’ten beri", null, true)
+                else -> RecentRow("Uyandı", detail, null, false)
             }
         }
         "GROWTH" -> RecentRow("Büyüme ölçümü", detail, null, false)
@@ -158,7 +172,7 @@ internal fun RecentLogSection(
             }
             lastPart = part
             androidx.compose.runtime.key(e.id) {
-                SwipeRow(e, recentRow(e, now, activeSleepId ?: -1L), isLast = i == sorted.lastIndex, swipeable = e.type != "GROWTH", appear = e.id in fresh, onEdit = { onEdit(e) }, onDelete = { onDelete(e) })
+                SwipeRow(e, recentRow(e, now, activeSleepId ?: -1L, sorted), isLast = i == sorted.lastIndex, swipeable = e.type != "GROWTH", appear = e.id in fresh, onEdit = { onEdit(e) }, onDelete = { onDelete(e) })
             }
         }
     }
