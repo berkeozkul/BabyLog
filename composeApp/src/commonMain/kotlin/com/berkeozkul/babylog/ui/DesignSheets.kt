@@ -1,6 +1,9 @@
 package com.berkeozkul.babylog.ui
 
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -73,6 +76,7 @@ internal fun DesignSheet(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val c = LocalBebekColors.current
+    val pick = remember { if (title == "Ne kaydedelim?") null else QuickPick.take() }
     val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     // Sürükledikçe karartma da açılır: açıklık oranı = (ekran altı − sayfa üstü) / (en açık hâlde aynı fark).
     val winH = androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.height.toFloat()
@@ -94,7 +98,9 @@ internal fun DesignSheet(
             Modifier.fillMaxWidth().dismissKeyboardOnTap().imePadding().verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, bottom = 28.dp),
         ) {
             Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.Top) {
+                if (pick != null) { QuickNiniHeader(pick); Spacer(Modifier.width(18.dp)) }
                 Column(Modifier.weight(1f).padding(top = 6.dp)) {
+                    if (pick != null) Text("Hızlı ekle", fontSize = 12.sp, color = c.textMuted)
                     Text(title, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong)
                     if (subtitle != null) Text(subtitle, fontSize = 13.sp, color = c.textMuted, modifier = Modifier.padding(top = 2.dp))
                 }
@@ -310,14 +316,20 @@ fun AllRecordsSheet(
             kinds.chunked(3).forEach { row ->
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     row.forEach { k ->
+                        var play by remember { mutableIntStateOf(0) }
+                        val reduce = com.berkeozkul.babylog.ui.motion.LocalReduceMotion.current
+                        LaunchedEffect(play) {
+                            if (play > 0) { if (!reduce) kotlinx.coroutines.delay(600); QuickPick.type = k.type; onSelect(k.type) }
+                        }
                         Box(
-                            Modifier.weight(1f).height(80.dp).clip(RoundedCornerShape(10.dp)).background(c.surface)
-                                .border(1.dp, c.border, RoundedCornerShape(10.dp)).clickable { onSelect(k.type) },
+                            Modifier.weight(1f).height(92.dp).clip(RoundedCornerShape(16.dp)).background(c.surfaceSubtle)
+                                .clickable(onClickLabel = k.label) { if (play == 0) play = 1 }
+                                .semantics(mergeDescendants = true) { contentDescription = k.label },
                         ) {
                             Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
-                                BebekIcon(k.icon, null, size = 22.dp, tint = c.textStrong)
-                                Spacer(Modifier.height(8.dp))
-                                Text(k.label, fontSize = 13.sp, fontWeight = FontWeight.Medium, color = c.textStrong)
+                                QuickNini(k.type, 40.dp, play)
+                                Spacer(Modifier.height(4.dp))
+                                Text(k.label, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong)
                             }
                         }
                     }
