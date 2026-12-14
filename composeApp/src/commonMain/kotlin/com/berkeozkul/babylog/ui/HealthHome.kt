@@ -263,9 +263,8 @@ internal fun HealthHome(repo: Repository, baby: Baby, modifier: Modifier, onNavi
                 }
             }
             if (recent.isEmpty()) item {
-                Text("Henüz sağlık kaydı yok. Ateş, ilaç ya da aşı eklediğinizde burada görünür.", fontSize = 14.sp, color = c.textMuted,
-                    modifier = Modifier.fillMaxWidth().drawBehind { drawLine(c.border, androidx.compose.ui.geometry.Offset(0f, 0f), androidx.compose.ui.geometry.Offset(size.width, 0f), 1.dp.toPx()) }
-                        .padding(horizontal = 20.dp, vertical = 14.dp))
+                EmptyLayout(EmptySection.HEALTH, "Henüz sağlık kaydı yok", "Ateş, ilaç ya da aşı eklediğinizde burada görünür.",
+                    "Ateş kaydet") { onNavigate(HealthTab.ILLNESS) }
             }
             recent.forEach { (k, x) ->
                 when (x) {

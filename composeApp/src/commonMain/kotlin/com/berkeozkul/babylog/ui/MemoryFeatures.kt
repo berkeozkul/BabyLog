@@ -11,6 +11,10 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
@@ -58,6 +62,9 @@ internal data class MonthlyStats(
     val months: Int, val date: LocalDate,
     val weight: Pair<Double, Double>?, val height: Pair<Double, Double>?,
     val firsts: List<Milestone>, val nightAvg: Int?,
+    /** Ay boyunca günlük ortalama toplam uyku (dk); kayıtlı uyku olan günlere göre. */
+    val dayAvg: Int? = null,
+    val prevDate: LocalDate? = null,
 )
 
 internal fun monthlyStats(birth: LocalDate, today: LocalDate, growth: List<Growth>, all: List<Milestone>, sleeps: List<Event>): MonthlyStats? {
@@ -79,7 +86,10 @@ internal fun monthlyStats(birth: LocalDate, today: LocalDate, growth: List<Growt
     }
     val days = nights.map { it.at.take(10) }.distinct().size
     val nightAvg = if (days == 0) null else nights.sumOf { parseMinutes(it.detail) } / days
-    return MonthlyStats(months, date, pair { it.weightKg }, pair { it.heightCm }, firsts, nightAvg)
+    val monthSleeps = sleeps.filter { e -> e.at.take(10) > prev.toString() && e.at.take(10) <= date.toString() }
+    val sleepDays = monthSleeps.map { it.at.take(10) }.distinct().size
+    val dayAvg = if (sleepDays == 0) null else monthSleeps.sumOf { parseMinutes(it.detail) } / sleepDays
+    return MonthlyStats(months, date, pair { it.weightKg }, pair { it.heightCm }, firsts, nightAvg, dayAvg, prev)
 }
 
 private data class StatCell(val label: String, val value: String, val sub: String)
@@ -155,50 +165,109 @@ private val STORY_THEMES = listOf(
     StoryTheme("Gece", Color(0xFF0B0F10), Color(0xFFE7ECE8)),
 )
 
+/** Ayın fotoğrafları: önce favoriler, sonra en yeniler; en fazla 3. */
+internal fun monthPhotos(s: MonthlyStats, all: List<Milestone>, favs: Set<Long>, cover: String?): List<String> {
+    val from = (s.prevDate ?: s.date).toString(); val to = s.date.toString()
+    val inMonth = all.filter { it.photoPath != null && it.date > from && it.date <= to }
+        .sortedWith(compareByDescending<Milestone> { it.id in favs }.thenByDescending { it.date })
+        .mapNotNull { it.photoPath }
+    return (listOfNotNull(cover) + inMonth).distinct().take(3)
+}
+
+/**
+ * Aylık anı kartı: 4:5, PNG olarak tam 1080×1350 piksel çıkar.
+ * İçerik ayrı bir yoğunlukta (270dp = 1080px) çizilir, ekranda ölçeklenip gösterilir.
+ */
 @Composable
-internal fun StoryPreviewPage(babyName: String, s: MonthlyStats, photo: String?, backupIo: BackupIo, onBack: () -> Unit, modifier: Modifier = Modifier) {
+internal fun StoryPreviewPage(babyName: String, s: MonthlyStats, photo: String?, backupIo: BackupIo, onBack: () -> Unit, modifier: Modifier = Modifier, photos: List<String> = listOfNotNull(photo)) {
     val scope = rememberCoroutineScope()
     var theme by remember { mutableStateOf(STORY_THEMES[0]) }
+    var hideHealth by remember { mutableStateOf(false) }
     val layer = rememberGraphicsLayer()
-    DetailPage("Hikâye önizleme", onBack, modifier, subtitle = "9:16 · 1080×1920", bottom = {
+    DetailPage("Aylık anı kartı", onBack, modifier, subtitle = "4:5 · 1080×1350 PNG", bottom = {
         PrimaryAction("Paylaş") {
             scope.launch { backupIo.shareImage("${babyName}_${s.months}_ay.png", layer.toImageBitmap()) }
         }
     }) {
         Box(Modifier.fillMaxWidth().padding(top = 20.dp), contentAlignment = Alignment.TopCenter) {
+            val shownW = 280.dp; val shownH = 350.dp
             Box(
-                Modifier.width(270.dp).height(480.dp).shadow(12.dp, RoundedCornerShape(16.dp))
-                    .drawWithContent { layer.record { this@drawWithContent.drawContent() }; drawLayer(layer) }
-                    .clip(RoundedCornerShape(16.dp)).background(theme.bg),
+                Modifier.size(shownW, shownH).shadow(12.dp, RoundedCornerShape(16.dp))
+                    .androidx_layout_card(shownW, shownH)
+                    .drawWithContent { layer.record { this@drawWithContent.drawContent() }; drawLayer(layer) },
             ) {
-                Box(Modifier.fillMaxWidth().height(270.dp).background(Color(0xFFD6CBD2))) {
-                    photo?.let { AsyncImage(com.berkeozkul.babylog.photo.photoUri(it), null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
-                    Box(Modifier.matchParentSize().background(Brush.verticalGradient(0.6f to Color.Transparent, 1f to theme.bg)))
-                }
-                Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 228.dp)) {
-                    Text("${s.date.dayOfMonth} ${MONTHS_UP[s.date.monthNumber - 1]} ${s.date.year}", fontSize = 12.sp, letterSpacing = 1.4.sp, fontWeight = FontWeight.SemiBold, color = theme.fg.copy(alpha = .8f))
-                    Text("$babyName\n${s.months} aylık oldu", fontSize = 28.sp, lineHeight = 31.sp, fontWeight = FontWeight.SemiBold, color = theme.fg, modifier = Modifier.padding(top = 4.dp))
-                    Column(Modifier.padding(top = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        cells(s).chunked(2).forEach { row ->
-                            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                row.forEach { cell ->
-                                    Column(Modifier.weight(1f)) {
-                                        Text(cell.label, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = theme.fg.copy(alpha = .75f))
-                                        Text(cell.value, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = theme.fg)
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-                Row(Modifier.align(Alignment.BottomStart).padding(start = 20.dp, bottom = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Icon(LineIcons.Baby, null, tint = theme.fg.copy(alpha = .85f), modifier = Modifier.size(18.dp))
-                    Text("BabyLog", fontSize = 12.sp, color = theme.fg.copy(alpha = .85f))
+                androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(4f, 1f)) {
+                    MonthlyShareCard(babyName, s, photos, theme, hideHealth)
                 }
             }
         }
         Box(Modifier.padding(start = 20.dp, end = 20.dp, top = 22.dp)) {
             ChoiceRow(STORY_THEMES.map { it.name }, theme.name, height = 44) { n -> theme = STORY_THEMES.first { it.name == n } }
+        }
+        Row(
+            Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp).fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(LocalBebekColors.current.surface)
+                .border(1.dp, LocalBebekColors.current.border, RoundedCornerShape(12.dp)).padding(horizontal = 14.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text("Kilo ve sağlık bilgisini gizle", fontSize = 15.sp, color = LocalBebekColors.current.textStrong)
+                Text("Paylaşılan görselde kilo değişimi görünmez", fontSize = 12.sp, color = LocalBebekColors.current.textMuted)
+            }
+            DesignSwitch(hideHealth) { hideHealth = it }
+        }
+    }
+}
+
+/** Kartın içeriğini 1080×1350 px'te ölçüp ekrandaki boyuta küçülterek yerleştirir. */
+private fun Modifier.androidx_layout_card(w: androidx.compose.ui.unit.Dp, h: androidx.compose.ui.unit.Dp): Modifier = this.layout { m, _ ->
+    val p = m.measure(androidx.compose.ui.unit.Constraints.fixed(1080, 1350))
+    val ww = w.roundToPx(); val hh = h.roundToPx()
+    layout(ww, hh) {
+        p.placeWithLayer(0, 0) {
+            scaleX = ww / 1080f; scaleY = hh / 1350f
+            transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0f)
+        }
+    }
+}
+
+/** 270×337.5 "dp" (yoğunluk 4 → 1080×1350 px). */
+@Composable
+private fun MonthlyShareCard(babyName: String, s: MonthlyStats, photos: List<String>, theme: StoryTheme, hideHealth: Boolean) {
+    Column(Modifier.fillMaxSize().clip(RoundedCornerShape(16.dp)).background(theme.bg)) {
+        Row(Modifier.fillMaxWidth().height(150.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+            if (photos.isEmpty()) Box(Modifier.fillMaxSize().background(Color(0xFFD6CBD2)), contentAlignment = Alignment.Center) {
+                Icon(LineIcons.Image, null, tint = Color(0xFF5D655F), modifier = Modifier.size(28.dp))
+            } else photos.forEachIndexed { i, ph ->
+                Box(Modifier.weight(if (i == 0 && photos.size == 3) 1.4f else 1f).fillMaxHeight().background(Color(0xFFD6CBD2))) {
+                    AsyncImage(com.berkeozkul.babylog.photo.photoUri(ph), null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                }
+            }
+        }
+        Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+            Text("${s.date.dayOfMonth} ${MONTHS_UP[s.date.monthNumber - 1]} ${s.date.year}", fontSize = 9.sp, letterSpacing = 1.2.sp, fontWeight = FontWeight.SemiBold, color = theme.fg.copy(alpha = .8f))
+            Text("$babyName ${s.months} aylık oldu", fontSize = 20.sp, lineHeight = 23.sp, fontWeight = FontWeight.SemiBold, color = theme.fg, modifier = Modifier.padding(top = 2.dp))
+            val stats = listOfNotNull(
+                if (hideHealth) null else ("KİLO" to (s.weight?.let { "${signed(it.second - it.first)} kg" } ?: "—")),
+                "GÜNLÜK UYKU" to (s.dayAvg?.let { hm(it) } ?: "—"),
+                "İLKLER" to "${s.firsts.size}",
+            )
+            Row(Modifier.padding(top = 10.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                stats.forEach { (l, v) ->
+                    Column(Modifier.weight(1f)) {
+                        Text(l, fontSize = 8.sp, fontWeight = FontWeight.SemiBold, color = theme.fg.copy(alpha = .75f))
+                        Text(v, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = theme.fg)
+                    }
+                }
+            }
+            if (s.firsts.isNotEmpty()) {
+                Text("BU AYIN İLKLERİ", fontSize = 8.sp, fontWeight = FontWeight.SemiBold, color = theme.fg.copy(alpha = .75f), modifier = Modifier.padding(top = 10.dp))
+                s.firsts.take(4).forEach { f -> Text("• ${f.title}", fontSize = 11.sp, color = theme.fg, maxLines = 1) }
+            }
+        }
+        Spacer(Modifier.weight(1f))
+        Row(Modifier.padding(start = 16.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            Icon(LineIcons.Baby, null, tint = theme.fg.copy(alpha = .85f), modifier = Modifier.size(12.dp))
+            Text("BabyLog", fontSize = 9.sp, color = theme.fg.copy(alpha = .85f))
         }
     }
 }
@@ -214,17 +283,8 @@ internal fun FirstsPage(babyName: String, all: List<Milestone>, onBack: () -> Un
     val firsts = all.filter(::isFirst).sortedByDescending { it.date }
     if (firsts.isEmpty()) {
         DetailPage("İlkler", onBack, modifier, subtitle = babyName) {
-            Column(Modifier.fillMaxWidth().padding(start = 32.dp, end = 32.dp, top = 110.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Box(Modifier.size(64.dp).clip(RoundedCornerShape(32.dp)).background(c.surface).border(1.dp, c.border, RoundedCornerShape(32.dp)), contentAlignment = Alignment.Center) {
-                    Icon(BebekIcons.line(BebekIcons.Heart), null, tint = c.textMuted, modifier = Modifier.size(28.dp))
-                }
-                Text("İlk anlar burada birikecek", fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong, modifier = Modifier.padding(top = 16.dp))
-                Text(
-                    "İlk gülüş, ilk diş, ilk adım… Tarihini ve isterseniz bir fotoğrafını ekleyin.",
-                    fontSize = 16.sp, lineHeight = 24.sp, color = c.textMuted, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 8.dp),
-                )
-                PrimaryAction("İlk ekle", top = 20.dp) { onAdd(null) }
-            }
+            EmptyLayout(EmptySection.MEMORIES, "İlk anlar burada birikecek", "İlk gülüş, ilk diş, ilk adım… Tarihini ve isterseniz bir fotoğrafını ekleyin.",
+                "İlk ekle", Modifier.padding(top = 60.dp)) { onAdd(null) }
             @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
             FlowRow(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) {
                 FIRST_PRESETS.forEach { p ->

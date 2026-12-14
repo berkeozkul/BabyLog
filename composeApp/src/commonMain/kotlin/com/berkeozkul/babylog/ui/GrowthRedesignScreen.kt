@@ -1211,23 +1211,8 @@ private fun GrowthNoData(onAdd: () -> Unit) {
     val dGrowthBandOuter = GrowthBandOuter
     val dGrowthOutline = GrowthOutline
     Column(Modifier.padding(horizontal = 20.dp, vertical = 12.dp)) {
-        Canvas(Modifier.fillMaxWidth().height(120.dp)) {
-            drawLine(dGrowthOutline, Offset(0f, 0f), Offset(0f, size.height), 1.dp.toPx())
-            drawLine(dGrowthOutline, Offset(0f, size.height), Offset(size.width, size.height), 1.dp.toPx())
-            drawRect(dGrowthBandOuter, topLeft = Offset(1f, size.height * .30f), size = androidx.compose.ui.geometry.Size(size.width - 1f, size.height * .50f))
-        }
-        Text("Henüz ölçüm yok", fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = GrowthInk, modifier = Modifier.padding(top = 24.dp))
-        Text(
-            "Doğum kilosu ve boyuyla başlayın. Kontrollerde ölçülen değerleri eklediğinizde DSÖ persentilleriyle karşılaştırırız.",
-            fontSize = 16.sp, lineHeight = 23.sp, color = GrowthMuted, modifier = Modifier.padding(top = 8.dp),
-        )
-        Button(
-            onClick = onAdd, modifier = Modifier.padding(top = 20.dp).fillMaxWidth().height(52.dp),
-            shape = RoundedCornerShape(10.dp), colors = ButtonDefaults.buttonColors(containerColor = GrowthTeal, contentColor = LocalBebekColors.current.actionContent),
-        ) { Text("Doğum ölçülerini ekle", fontSize = 16.sp, fontWeight = FontWeight.SemiBold) }
-        Box(Modifier.fillMaxWidth().height(48.dp).clickable(onClick = onAdd), contentAlignment = Alignment.Center) {
-            Text("Bugünkü ölçümü ekle", fontSize = 15.sp, fontWeight = FontWeight.Medium, color = GrowthTeal)
-        }
+        EmptyLayout(EmptySection.GROWTH, "Henüz ölçüm yok",
+            "Doğum kilosu ve boyuyla başlayın; eklediğiniz ölçümleri DSÖ persentilleriyle karşılaştırırız.", "Doğum ölçülerini ekle", onClick = onAdd)
     }
 }
 

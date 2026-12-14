@@ -68,7 +68,7 @@ fun MemoriesScreen(
     val c = LocalBebekColors.current
     val scope = rememberCoroutineScope()
     val all by repo.milestones().collectAsState(initial = emptyList())
-    var filter by remember { mutableStateOf("Tümü") }
+    var filter by remember { mutableStateOf(MemoriesOpenFilter.pending?.also { MemoriesOpenFilter.pending = null } ?: "Tümü") }
     var adding by remember { mutableStateOf(false) }
     var addingNoPhoto by remember { mutableStateOf(false) }
     var viewing by remember { mutableStateOf<Long?>(null) }
@@ -104,7 +104,8 @@ fun MemoriesScreen(
         }
     }
     if (story && stats != null && backupIo != null) {
-        StoryPreviewPage(babyName, stats, monthPhoto, backupIo, onBack = { story = false }, modifier = modifier)
+        StoryPreviewPage(babyName, stats, monthPhoto, backupIo, onBack = { story = false }, modifier = modifier,
+            photos = monthPhotos(stats, all, favs, monthPhoto))
         return
     }
     viewing?.let { id ->
@@ -184,8 +185,9 @@ fun MemoriesScreen(
                 if (stats.height == null) FootNote("Boy ölçümü bu ay girilmediyse ilgili kutu “Ölçüm yok” olarak görünür.")
             }
             if (shown.isEmpty()) {
-                Text(if (filter == "Favoriler") "Henüz favori anı yok. Bir anıyı açıp kalbe dokunun." else "Bu bölümde henüz anı yok.",
-                    fontSize = 15.sp, lineHeight = 22.sp, color = c.textMuted, modifier = Modifier.padding(20.dp))
+                EmptyLayout(EmptySection.MEMORIES, if (filter == "Favoriler") "Henüz favori anı yok" else "Henüz anı yok",
+                    if (filter == "Favoriler") "Bir anıyı açıp kalbe dokunduğunuzda burada toplanır." else "İlk gülüş, ilk banyo ya da sıradan bir gün; ilk anıyı ekleyin.",
+                    if (filter == "Favoriler") null else "Anı ekle") { addingFirst = "" }
             }
             // Takvim ayına göre grupla: "Aralık 2026"
             val groups = shown.groupBy { m -> runCatching { LocalDate.parse(m.date) }.getOrNull()?.let { it.year * 100 + it.monthNumber } ?: 0 }

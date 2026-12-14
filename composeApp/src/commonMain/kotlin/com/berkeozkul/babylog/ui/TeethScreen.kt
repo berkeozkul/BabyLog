@@ -129,13 +129,8 @@ internal fun TeethPage(repo: Repository, baby: Baby, onBack: () -> Unit, modifie
 
     DetailPage("Dişler", onBack, modifier, action = "+ Diş", onAction = { recordKey = next?.key ?: ERUPTION.first().key }) {
         if (done.isEmpty()) {
-            Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                TeethMap(emptyMap(), next?.key, Modifier.width(240.dp).height(200.dp)) { recordKey = it }
-                Text("Henüz diş yok", fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong, modifier = Modifier.padding(top = 16.dp))
-                Text("İlk diş genelde 6–10. ayda çıkar; bazı bebeklerde 1 yaşa kadar beklemek olağandır.",
-                    fontSize = 14.sp, color = c.textMuted, modifier = Modifier.padding(top = 6.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-                PrimaryAction("İlk dişi kaydet", modifier = Modifier.padding(top = 4.dp)) { recordKey = ERUPTION.first().key }
-            }
+            EmptyLayout(EmptySection.TEETH, "Henüz diş yok", "İlk diş genelde 6–10. ayda çıkar; bazı bebeklerde 1 yaşa kadar beklemek olağandır.",
+                "İlk dişi kaydet") { recordKey = ERUPTION.first().key }
             SectionTitle("Dişler genelde hangi sırayla çıkar?")
             Column(Modifier.padding(horizontal = 20.dp).clip(RoundedCornerShape(16.dp)).background(c.surface).border(1.dp, c.border, RoundedCornerShape(16.dp))) {
                 ORDER_GROUPS.forEachIndexed { i, (n, r) ->

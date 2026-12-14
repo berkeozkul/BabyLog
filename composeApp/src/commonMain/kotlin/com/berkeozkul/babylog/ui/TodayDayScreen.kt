@@ -610,6 +610,7 @@ fun TodayDayScreen(
     }
 
     var showHistory by remember { mutableStateOf(false) }
+    var showFamily by remember { mutableStateOf(false) }
     var showMilk by remember { mutableStateOf(false) }
     var leftover by remember { mutableStateOf<MilkUse?>(null) }
     var milkEditing by remember { mutableStateOf(false) }
@@ -632,6 +633,10 @@ fun TodayDayScreen(
     if (showFeedAlarm) FeedAlarmSheet(repo, notifier) { showFeedAlarm = false }
     if (showMilk) {
         MilkStockPage(repo, onBack = { showMilk = false }, modifier = modifier)
+        return
+    }
+    if (showFamily) {
+        FamilyActivityScreen(repo, onBack = { showFamily = false }, modifier = modifier)
         return
     }
     if (showHistory) {
@@ -714,6 +719,8 @@ fun TodayDayScreen(
             }
             shiftPlan?.let { p -> item { ShiftStrip(p, now, shiftNight) { handover = true } } }
             item { PartnerShiftRequestCard(repo) }
+            item { MonthlyBanner(repo, baby.name, baby.birthDate, onOpenMemories, Modifier.padding(start = 20.dp, end = 20.dp, bottom = 8.dp)) }
+            item { NightActivityCard(repo, events.size, { showFamily = true }, Modifier.padding(start = 20.dp, end = 20.dp, bottom = 8.dp)) }
             val emptyDay = events.isEmpty() && sleepingEvent == null && nursing == null && pump == null && !selectedAnalysis
             item { NowPlayingBar(onOpen = onOpenSounds) }
 
@@ -896,6 +903,7 @@ fun TodayDayScreen(
                             onEdit = { e -> if (e.type != "GROWTH") editEvent = e else editGrowth = growthAll.firstOrNull { it.id == -e.id } },
                             onDelete = { e -> scope.launch { repo.deleteEvent(e.id); deletedEvent = e; delay(8_000); if (deletedEvent?.id == e.id) deletedEvent = null } },
                             activeSleepId = sleepingEvent?.id,
+                            onAdd = { dialogFor = "ALL" },
                         )
                     }
                 }

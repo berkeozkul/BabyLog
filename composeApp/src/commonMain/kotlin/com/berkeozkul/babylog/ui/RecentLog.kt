@@ -122,19 +122,18 @@ internal fun RecentLogSection(
     onEdit: (Event) -> Unit,
     onDelete: (Event) -> Unit,
     activeSleepId: Long? = null,
+    onAdd: (() -> Unit)? = null,
 ) {
     val c = LocalBebekColors.current
     val sorted = events.sortedByDescending { it.at }
 
     if (sorted.isEmpty()) {
         Text("Son kayıtlar", fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong, modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 12.dp))
-        Column(Modifier.fillMaxWidth().padding(horizontal = 32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Box(Modifier.size(64.dp).then(with(com.berkeozkul.babylog.ui.motion.AliveMods) { Modifier.breathing() }).clip(CircleShape).background(c.surface).border(1.dp, c.border, CircleShape), contentAlignment = Alignment.Center) {
-                BebekIcon(BebekIcons.Calendar, null, size = 26.dp, tint = c.textMuted)
-            }
-            Text("Bugün henüz kayıt yok", fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 16.dp))
-            Text("Sağ alttaki + düğmesiyle ilk kaydı ekleyin.", fontSize = 16.sp, lineHeight = 24.sp, color = c.textMuted, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 8.dp))
-        }
+        EmptyLayout(
+            if (com.berkeozkul.babylog.ui.motion.isNightHours(now.hour)) EmptySection.SLEEP else EmptySection.FEED,
+            "Bugün henüz kayıt yok", "Uyku, beslenme ya da bez; ilk kaydı ekleyince gün burada akmaya başlar.",
+            if (onAdd != null) "İlk kaydı ekle" else null, onClick = onAdd ?: {},
+        )
         return
     }
 
