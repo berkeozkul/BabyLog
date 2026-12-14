@@ -1,6 +1,7 @@
 import SwiftUI
 import ComposeApp
 import AppIntents
+import BackgroundTasks
 #if canImport(ActivityKit)
 import ActivityKit
 #endif
@@ -8,10 +9,12 @@ import ActivityKit
 @main
 struct iOSApp: App {
     // Keeps widget data in sync with the shared database.
-    @StateObject private var store = BabyLogStore()
+    @StateObject private var store = BabyLogStore.shared
+    @Environment(\.scenePhase) private var scenePhase
 
     init() {
         if #available(iOS 16.2, *) { LiveActivityBridge.shared.host = BabyLiveActivityHost() }
+        BackgroundSync.register()
     }
 
     var body: some Scene {
@@ -24,6 +27,9 @@ struct iOSApp: App {
                     store.handleDeepLink(url)
                     DeepLinks.shared.handle(urlOrAction: url.absoluteString)
                 }
+        }
+        .onChange(of: scenePhase) { phase in
+            if phase == .background { BackgroundSync.schedule() }
         }
     }
 }
@@ -271,5 +277,44 @@ struct BebekShortcuts: AppShortcutsProvider {
         AppShortcut(intent: VoicePoopIntent(), phrases: ["\(.applicationName)'te kaka", "\(.applicationName) kaka yaptı", "\(.applicationName) bez değişti kakalı"])
         AppShortcut(intent: VoiceNurseRightIntent(), phrases: ["\(.applicationName)'te sağ emzirme başladı", "\(.applicationName) sağ emzirme"])
         AppShortcut(intent: VoiceFeedIntent(), phrases: ["\(.applicationName)'te mama", "\(.applicationName) mama verdim"])
+    }
+}
+
+
+/// Uygulama kapalıyken aile verisini eşitler; değişen kayıtlar widget'a yansır.
+/// iOS çalıştırma zamanını kendisi belirler (pil, kullanım alışkanlığı); 15 dakikadan önce istenmez.
+enum BackgroundSync {
+    static let id = "com.berkeozkul.babylog.sync"
+
+    static func register() {
+        BGTaskScheduler.shared.register(forTaskWithIdentifier: id, using: nil) { task in
+            guard let refresh = task as? BGAppRefreshTask else { task.setTaskCompleted(success: false); return }
+            handle(refresh)
+        }
+    }
+
+    static func schedule() {
+        let request = BGAppRefreshTaskRequest(identifier: id)
+        request.earliestBeginDate = Date(timeIntervalSinceNow: 15 * 60)
+        try? BGTaskScheduler.shared.submit(request)
+    }
+
+    private static func handle(_ task: BGAppRefreshTask) {
+        schedule()
+        var finished = false
+        let finish: (Bool) -> Void = { ok in
+            DispatchQueue.main.async {
+                guard !finished else { return }
+                finished = true
+                task.setTaskCompleted(success: ok)
+            }
+        }
+        task.expirationHandler = { finish(false) }
+        DispatchQueue.main.async {
+            BabyLogStore.shared.syncFamily { _ in
+                // Veritabanı değişikliği gözlemciye ve widget'a ulaşsın diye kısa bekle.
+                DispatchQueue.main.asyncAfter(deadline: .now() + 2) { finish(true) }
+            }
+        }
     }
 }

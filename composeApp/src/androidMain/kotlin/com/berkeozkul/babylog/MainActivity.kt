@@ -1,5 +1,7 @@
 package com.berkeozkul.babylog
 
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.launch
 import android.os.Bundle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -28,6 +30,13 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         com.berkeozkul.babylog.live.LiveStatus.appContext = applicationContext
+        com.berkeozkul.babylog.sync.SyncWorker.schedule(applicationContext)
+        // Aileden gelen kayıtlar da dahil, bugünkü kayıtlar değişince ana ekran widget'ını yenile.
+        lifecycleScope.launch {
+            AppGraph.repository(applicationContext).eventsForDay(com.berkeozkul.babylog.data.Repository.today()).collect {
+                runCatching { com.berkeozkul.babylog.widget.BebekWidgetProvider.updateAll(applicationContext) }
+            }
+        }
         com.berkeozkul.babylog.security.Biometric.activity = java.lang.ref.WeakReference(this)
         handle(intent)
         val photoPicker = PhotoPicker(this)

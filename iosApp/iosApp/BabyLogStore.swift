@@ -4,6 +4,8 @@ import WidgetKit
 import ComposeApp
 
 final class BabyLogStore: ObservableObject {
+    /// Uygulama ve arka plan eşitlemesi aynı nesneyi kullanır.
+    static let shared = BabyLogStore()
     @Published var state: IOSAppState?
     @Published var error: String?
     @Published var showSplash = true
