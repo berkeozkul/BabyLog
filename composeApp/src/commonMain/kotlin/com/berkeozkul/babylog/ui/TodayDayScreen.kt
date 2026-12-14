@@ -473,7 +473,7 @@ fun TodayDayScreen(
     val speech = rememberSpeechInput { text ->
         if (voiceOpen) {
             if (text.isNullOrBlank()) voiceStage = if (voiceDenied()) VoiceStage.NO_PERMISSION else { voiceSaid = ""; voiceParse = VoiceParse(emptyList(), false); VoiceStage.RESULT }
-            else { voiceSaid = text; voiceParse = parseVoiceRecords(text); voiceStage = VoiceStage.RESULT }
+            else scope.launch { voiceSaid = text; voiceParse = smartVoiceParse(repo, text); voiceStage = VoiceStage.RESULT }
         } else if (text != null) DeepLinks.pending = "voice_text:$text"
         else showVoice(VoiceToast("", "Ses anlaşılamadı · mikrofon/konuşma izni açık mı?", "Tamam") { voiceToast = null })
     }
@@ -488,7 +488,29 @@ fun TodayDayScreen(
         scope.launch {
             val ids = mutableListOf<Long>()
             val tz = kotlinx.datetime.TimeZone.currentSystemDefault()
+            fun atOf(r: VoiceRecord) = kotlinx.datetime.Instant.fromEpochMilliseconds(Repository.now().toInstant(tz).toEpochMilliseconds() - r.minutesAgo * 60_000L).toLocalDateTime(tz)
             plain.forEach { r ->
+                // Saatli uyku: o saatte başlat / o saatte bitir.
+                if (r.type == "SLEEP" && r.detail == null) {
+                    val open = repo.eventsSince(today.minus(DatePeriod(days = 2)).toString()).filter { it.type == "SLEEP" || it.type == "WAKE" }.maxByOrNull { it.at }
+                    if (open?.type == "SLEEP" && open.detail == null) return@forEach
+                    EventClock.set(atOf(r)); repo.addEvent("SLEEP", null)
+                    repo.lastEventOfType("SLEEP")?.let { ids += it.id }
+                    notifier.cancel(NotifyIds.SLEEP_WINDOW); LiveBackground.refresh()
+                    return@forEach
+                }
+                if (r.type == "WAKE") {
+                    val open = repo.eventsSince(today.minus(DatePeriod(days = 2)).toString()).filter { it.type == "SLEEP" || it.type == "WAKE" }.maxByOrNull { it.at }
+                        ?.takeIf { it.type == "SLEEP" && it.detail == null }
+                    val end = atOf(r)
+                    val start = open?.let { runCatching { LocalDateTime.parse(it.at) }.getOrNull() }
+                    val mins = start?.let { ((end.toInstant(tz).toEpochMilliseconds() - it.toInstant(tz).toEpochMilliseconds()) / 60_000).toInt() }?.takeIf { it > 0 }
+                    if (open != null && mins != null) repo.updateEventDetail(open.id, formatMinutes(mins))
+                    EventClock.set(end); repo.addEvent("WAKE", mins?.let { "Uyku: ${formatMinutes(it)}" })
+                    repo.lastEventOfType("WAKE")?.let { ids += it.id }
+                    LiveBackground.refresh(); scheduleSleepReminder()
+                    return@forEach
+                }
                 if (r.minutesAgo > 0) EventClock.set(kotlinx.datetime.Instant.fromEpochMilliseconds(Repository.now().toInstant(tz).toEpochMilliseconds() - r.minutesAgo * 60_000L).toLocalDateTime(tz))
                 repo.addEvent(r.type, r.detail)
                 repo.lastEventOfType(r.type)?.let { ids += it.id }
@@ -502,7 +524,8 @@ fun TodayDayScreen(
     LaunchedEffect(VoiceRequest.pttText) {
         val said = VoiceRequest.pttText ?: return@LaunchedEffect
         VoiceRequest.pttText = null
-        val p = parseVoiceRecords(said)
+        val p = smartVoiceParse(repo, said)
+        if (p.records.isEmpty()) { showVoice(VoiceToast("", "“$said” anlaşılamadı", "Tekrar") { openVoice(); voiceToast = null }); return@LaunchedEffect }
         if (p.records.any { it.options.isNotEmpty() }) { voiceSaid = said; voiceParse = p; voiceStage = VoiceStage.RESULT; voiceOpen = true }
         else saveVoice(p.records)
     }
@@ -520,7 +543,12 @@ fun TodayDayScreen(
         DeepLinks.pending = null
         val action = if (link.startsWith("voice_text:")) {
             val said = link.removePrefix("voice_text:")
-            parseVoiceCommand(said) ?: run {
+            // Siri / kısayol: yapay zekâ (varsa) birden çok kaydı ve saati anlar.
+            val p = smartVoiceParse(repo, said)
+            if (p.records.isNotEmpty() && p.records.none { it.options.isNotEmpty() } && (p.records.size > 1 || p.records[0].action == null)) {
+                saveVoice(p.records); return@LaunchedEffect
+            }
+            p.records.firstOrNull()?.action ?: parseVoiceCommand(said) ?: run {
                 showVoice(VoiceToast("", "“$said” anlaşılamadı · örn. “kaka yaptı”, “120 ml mama”", "Tamam") { voiceToast = null })
                 return@LaunchedEffect
             }

@@ -61,6 +61,9 @@ private class IosSpeech(private val deliver: (String?) -> Unit) : SpeechInput {
         // Ses cihazda yazıya çevrilir (destekleniyorsa sunucuya gönderilmez); ses kaydı saklanmaz.
         val req = SFSpeechAudioBufferRecognitionRequest().apply {
             shouldReportPartialResults = true
+            // Tanıyıcıya uygulamanın sözcüklerini öğret: "çiş", "kaka" vb. daha doğru yazılır.
+            contextualStrings = listOf("çiş", "kaka", "çiş kaka", "bez", "emzirme", "sol meme", "sağ meme", "mama", "formül", "anne sütü",
+                "uyudu", "uyandı", "ateş", "süt sağma", "ek gıda", "buçukta")
             if (recognizer.supportsOnDeviceRecognition) requiresOnDeviceRecognition = true
         }
         val eng = AVAudioEngine()

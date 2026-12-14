@@ -85,10 +85,10 @@ private fun minutesAgo(t: String): Int {
 }
 
 /** Bir cümleden birden çok kayıt çıkarır (ör. emzirme + bez). */
-internal fun parseVoiceRecords(raw: String): VoiceParse {
-    val t = " " + trLower(raw).replace(Regex("""[!?.;:"“”']"""), " ").replace(Regex("""\s+"""), " ").trim() + " "
+internal fun parseVoiceRecords(raw: String, now: LocalDateTime = com.berkeozkul.babylog.data.Repository.now()): VoiceParse {
+    val t = " " + trLower(raw).replace(Regex("""[!?;"“”']"""), " ").replace(Regex("""(?<!\d)[.:](?!\d)"""), " ").replace(Regex("""\s+"""), " ").trim() + " "
     fun has(vararg w: String) = w.any { t.contains(it) }
-    val ago = minutesAgo(t)
+    val ago = minutesAgo(t).takeIf { it > 0 } ?: clockMinutesAgo(t, now) ?: 0
     val out = mutableListOf<VoiceRecord>()
     var ambiguous = false
 
@@ -110,8 +110,8 @@ internal fun parseVoiceRecords(raw: String): VoiceParse {
         has("anne sütü") && ml != null -> out += VoiceRecord("FEED", formulaDetail(ml, "Anne sütü"), "Anne sütü", "$ml ml", ago)
         has("mama") -> { ambiguous = true; out += VoiceRecord("FEED", null, "Mama", raw.trim().take(40), ago, options = VOICE_OPTIONS) }
     }
-    val pee = has("çiş", "ıslak", "işedi", "işemiş")
-    val poop = has("kaka", "kirli", "dışkı")
+    val pee = has("çiş", "ıslak", "işedi", "işemiş", "sidik", "pipi")
+    val poop = has("kaka", "kirli", "dışkı", "büyük tuvalet", "ikisi de", "ikisini de").let { it || (pee && has(" ikisi")) }
     if (pee || poop) {
         val (d, s) = when { pee && poop -> "Çiş + kaka" to "Islak + kirli"; poop -> "Kaka" to "Kirli"; else -> "Çiş" to "Islak" }
         out += VoiceRecord("DIAPER", d, "Bez", s, ago)
@@ -125,7 +125,12 @@ internal fun parseVoiceRecords(raw: String): VoiceParse {
                 else -> eventStyle(a.removePrefix("voice_").uppercase()).label
             }
             val sub = if (a.startsWith("voice_temp_")) "${a.removePrefix("voice_temp_").replace('.', ',')} °C" else "Şimdi"
-            out += VoiceRecord("", null, title, sub, 0, a)
+            out += when {
+                // Saat söylendiyse uyku o saatte başlar / biter.
+                a == "voice_sleep" && ago > 0 -> VoiceRecord("SLEEP", null, "Uyudu", "Uyku başladı", ago)
+                a == "voice_wake" && ago > 0 -> VoiceRecord("WAKE", null, "Uyandı", "Uyku bitti", ago)
+                else -> VoiceRecord("", null, title, sub, 0, a)
+            }
         }
     }
     return VoiceParse(out, ambiguous)
