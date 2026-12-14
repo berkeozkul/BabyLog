@@ -99,7 +99,13 @@ private fun recentRow(e: Event, now: LocalDateTime, activeSleepId: Long? = null,
         "GROWTH" -> RecentRow("Büyüme ölçümü", detail, null, false)
         "NURSE" -> {
             val total = Regex("(\\d+)\\s*dk").findAll(detail).sumOf { it.groupValues[1].toInt() }
-            RecentRow("Emzirme", detail, total.takeIf { it > 0 }?.let { hm(it) }, false)
+            // Kayıt saati emzirmenin bittiği an; başlangıç = bitiş − süre.
+            val endAt = runCatching { kotlinx.datetime.LocalDateTime.parse(e.at) }.getOrNull()
+            val range = if (endAt != null && total > 0) {
+                val st = ((endAt.hour * 60 + endAt.minute - total) % 1440 + 1440) % 1440
+                "${(st / 60).toString().padStart(2, '0')}:${(st % 60).toString().padStart(2, '0')}–$time · "
+            } else ""
+            RecentRow("Emzirme", range + detail, total.takeIf { it > 0 }?.let { hm(it) }, false)
         }
         "FEED", "PUMP" -> {
             val ml = Regex("(\\d+)\\s*ml", RegexOption.IGNORE_CASE).find(detail)
