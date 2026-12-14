@@ -150,3 +150,14 @@ fun localRecordCount(localJson: String): Int = runCatching {
     val l = syncJson.decodeFromString<BackupData>(localJson)
     l.events.size + l.growth.size + l.milestones.size
 }.getOrDefault(0)
+
+/** Anne bölümünün kayıt türleri; anne bölümü gizliyken aileyle paylaşılmaz. */
+val MOM_EVENT_TYPES = setOf("PERIOD", "MOMSLEEP", "MOOD", "RECOVERY", "EPDS", "WATER")
+const val MOM_PRIVATE_DEVICE = "mom_private_device"
+
+fun stripMom(cloudJson: String): String {
+    val b = syncJson.decodeFromString<BackupData>(cloudJson)
+    return syncJson.encodeToString(
+        b.copy(events = b.events.filterNot { it.type in MOM_EVENT_TYPES }, care = b.care.filterNot { it.key.startsWith("mom_") })
+    )
+}

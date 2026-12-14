@@ -127,6 +127,46 @@ fun MomRedesignScreen(repo: Repository, baby: Baby, modifier: Modifier = Modifie
         "doctor" -> if (backupIo != null) { DoctorPage(repo, baby, backupIo, { page = null }, modifier, notifier, profile = DoctorProfile.Mother); return }
     }
 
+    // Anne bölümü gizliliği: gizleyen telefon dışındakilerde bölüm kilitli görünür.
+    var privateOwner by remember { mutableStateOf<String?>(null) }
+    var myDevice by remember { mutableStateOf("") }
+    var inFamily by remember { mutableStateOf(false) }
+    var privacySheet by remember { mutableStateOf(false) }
+    LaunchedEffect(com.berkeozkul.babylog.live.LiveBackground.tick, events) {
+        myDevice = com.berkeozkul.babylog.live.LivePush.deviceId(repo)
+        privateOwner = repo.getSetting(com.berkeozkul.babylog.sync.MOM_PRIVATE_DEVICE)?.ifBlank { null }
+        inFamily = !repo.getSetting("sync_family_code").isNullOrBlank()
+    }
+    val lockedHere = privateOwner != null && privateOwner != myDevice
+    if (privacySheet) DesignSheet("Anne bölümü kimde görünsün?", { privacySheet = false }) {
+        val hidden = privateOwner == myDevice
+        Text(
+            "Ruh hali, uyku, iyileşme, EPDS ve regl kayıtları. Süt stoğu ve bebek kayıtları her durumda aileyle paylaşılır.",
+            fontSize = 14.sp, lineHeight = 20.sp, color = LocalBebekColors.current.textMuted, modifier = Modifier.padding(top = 4.dp),
+        )
+        ChoiceTile("Yalnızca bu telefonda", hidden, Modifier.padding(top = 12.dp).fillMaxWidth(), 52) {
+            scope.launch { repo.setSetting(com.berkeozkul.babylog.sync.MOM_PRIVATE_DEVICE, myDevice); privateOwner = myDevice; privacySheet = false }
+        }
+        ChoiceTile("Aileyle paylaş", !hidden, Modifier.padding(top = 8.dp).fillMaxWidth(), 52) {
+            scope.launch { repo.setSetting(com.berkeozkul.babylog.sync.MOM_PRIVATE_DEVICE, ""); privateOwner = null; privacySheet = false }
+        }
+        NoteBox("Gizlediğinizde ailedeki diğer telefonlarda Anne bölümü kilitli görünür ve daha önce eşitlenmiş anne kayıtları oradan silinir. Bu telefondaki kayıtlarınız kalır.")
+    }
+    if (lockedHere) {
+        Column(modifier.fillMaxSize().background(MomBackground)) {
+            TabTopBar(repo, baby, "Anne", meta = { TopBarMeta("Gizli", LineIcons.Lock) })
+            Column(Modifier.fillMaxWidth().padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Icon(LineIcons.Lock, null, tint = LocalBebekColors.current.textMuted, modifier = Modifier.size(36.dp))
+                Text("Anne bölümü gizli", fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = LocalBebekColors.current.textStrong, modifier = Modifier.padding(top = 14.dp))
+                Text(
+                    "Bu bölüm annenin telefonunda kişisel tutuluyor. Süt stoğuna ana sayfadaki “Süt” ve süt stoğu kartından ulaşabilirsiniz.",
+                    fontSize = 15.sp, lineHeight = 22.sp, color = LocalBebekColors.current.textMuted, textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.padding(top = 8.dp),
+                )
+            }
+        }
+        return
+    }
+
     LaunchedEffect(events) {
         lastEpds = repo.lastEventOfType("EPDS")
         lastPeriod = repo.lastEventOfType("PERIOD")
@@ -159,7 +199,14 @@ fun MomRedesignScreen(repo: Repository, baby: Baby, modifier: Modifier = Modifie
         modifier.fillMaxSize().background(MomBackground),
         contentPadding = PaddingValues(bottom = 12.dp),
     ) {
-        item { TabTopBar(repo, baby, "Anne", meta = { TopBarMeta("Yalnızca sizde", LineIcons.Lock) }) }
+        item {
+            TabTopBar(repo, baby, "Anne", meta = {
+                Box(Modifier.clip(RoundedCornerShape(8.dp)).clickable { privacySheet = true }.padding(vertical = 2.dp)) {
+                    if (!inFamily || privateOwner == myDevice) TopBarMeta("Yalnızca sizde · değiştir", LineIcons.Lock)
+                    else TopBarMeta("Aileyle paylaşılıyor · değiştir", LineIcons.Family)
+                }
+            })
+        }
         item {
             MomMoodCard(
                 moodEvent,

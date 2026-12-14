@@ -113,6 +113,12 @@ INSERT INTO event(babyId, type, at, detail, author) VALUES (?, ?, ?, ?, ?);
 deleteEvent:
 DELETE FROM event WHERE id = ?;
 
+deleteMomData:
+DELETE FROM event WHERE type IN ('PERIOD', 'MOMSLEEP', 'MOOD', 'RECOVERY', 'EPDS', 'WATER');
+
+deleteMomCare:
+DELETE FROM careDone WHERE itemKey LIKE 'mom_%';
+
 updateEventDetail:
 UPDATE event SET detail = ? WHERE id = ?;
 

@@ -23,7 +23,7 @@ class FamilySyncController(val repo: Repository) {
         val code = client.createFamily(displayName, babyNames)
         saveConnection(url, anonKey, token, code)
         repo.setSetting(SYNC_REFRESH, client.refreshToken)
-        val state = sanitizeForCloud(repo.exportJson())
+        val state = cloudState()
         val version = client.pushState(state, 0)
         repo.setSetting(SYNC_VERSION, version.toString())
         repo.setSetting(SYNC_LAST_STATE, state)
@@ -81,13 +81,13 @@ class FamilySyncController(val repo: Repository) {
         repo.wipeRecords()
         repo.importJson(restoreLocalSyncSettings(state, keep)).getOrThrow()
         if (mode == LocalMode.MERGE && localRecordCount(local) > 0 && relation.let(::defaultPerms) != "read") {
-            val merged = sanitizeForCloud(repo.exportJson())
+            val merged = cloudState()
             val v = runCatching { client.pushState(merged, remote.version) }.getOrNull()
             repo.setSetting(SYNC_VERSION, (v ?: remote.version).toString())
-            repo.setSetting(SYNC_LAST_STATE, if (v != null) merged else sanitizeForCloud(remote.state))
+            repo.setSetting(SYNC_LAST_STATE, if (v != null) merged else cloudOf(remote.state))
         } else {
             repo.setSetting(SYNC_VERSION, remote.version.toString())
-            repo.setSetting(SYNC_LAST_STATE, sanitizeForCloud(repo.exportJson()))
+            repo.setSetting(SYNC_LAST_STATE, cloudState())
         }
         pending = null
         return code
@@ -112,12 +112,14 @@ class FamilySyncController(val repo: Repository) {
         return code
     }
 
-    suspend fun syncOnce(): Boolean {
+    suspend fun syncOnce(): Boolean = syncInner().also { runCatching { enforceMomPrivacy() } }
+
+    private suspend fun syncInner(): Boolean {
         val client = connected() ?: return false
         val remote = authed(client) { it.fetchState() }
         val localVersion = repo.getSetting(SYNC_VERSION)?.toLongOrNull() ?: 0
 
-        var localState = sanitizeForCloud(repo.exportJson())
+        var localState = cloudState()
         val lastAgreed = repo.getSetting(SYNC_LAST_STATE)
         if (remote.version > localVersion) {
             if (lastAgreed == null || localState == lastAgreed) {
@@ -125,13 +127,13 @@ class FamilySyncController(val repo: Repository) {
                 return true
             }
             // Bu cihazda gönderilmemiş değişiklik var: buluttakiyle birleştir, sonra gönder.
-            val merged = mergeStates(lastAgreed, localState, sanitizeForCloud(remote.state))
+            val merged = mergeStates(lastAgreed, localState, cloudOf(remote.state))
             repo.importJson(restoreLocalSyncSettings(merged, syncSettings())).getOrThrow()
-            localState = sanitizeForCloud(repo.exportJson())
+            localState = cloudState()
             val version = runCatching { authed(client) { it.pushState(localState, remote.version) } }.getOrElse {
                 // Bu arada başka bir cihaz gönderdi; bir sonraki turda yeniden birleşir.
                 repo.setSetting(SYNC_VERSION, remote.version.toString())
-                repo.setSetting(SYNC_LAST_STATE, sanitizeForCloud(remote.state))
+                repo.setSetting(SYNC_LAST_STATE, cloudOf(remote.state))
                 return true
             }
             repo.setSetting(SYNC_VERSION, version.toString())
@@ -153,6 +155,17 @@ class FamilySyncController(val repo: Repository) {
     }
 
     suspend fun familyCode(): String? = repo.getSetting(SYNC_FAMILY_CODE)
+
+    /** Anne bölümü bir telefonda gizlendiyse anne kayıtları buluta gitmez. */
+    private suspend fun momPrivate() = !repo.getSetting(MOM_PRIVATE_DEVICE).isNullOrBlank()
+    private suspend fun cloudOf(json: String) = sanitizeForCloud(json).let { if (momPrivate()) stripMom(it) else it }
+    private suspend fun cloudState() = cloudOf(repo.exportJson())
+
+    /** Gizleyen telefon değilsek, eşitlemeyle gelmiş eski anne kayıtlarını bu cihazdan kaldır. */
+    private suspend fun enforceMomPrivacy() {
+        val owner = repo.getSetting(MOM_PRIVATE_DEVICE)?.takeIf { it.isNotBlank() } ?: return
+        if (owner != com.berkeozkul.babylog.live.LivePush.deviceId(repo)) repo.deleteMomData()
+    }
 
     /** Runs [block]; if the access token expired (401), refreshes it once, saves it and retries. */
     private suspend fun <T> authed(client: SupabaseSyncClient, block: suspend (SupabaseSyncClient) -> T): T =
@@ -204,7 +217,7 @@ class FamilySyncController(val repo: Repository) {
         val result = repo.importJson(restoreLocalSyncSettings(remote.state, syncSettings()))
         result.getOrThrow()
         repo.setSetting(SYNC_VERSION, remote.version.toString())
-        repo.setSetting(SYNC_LAST_STATE, sanitizeForCloud(repo.exportJson()))
+        repo.setSetting(SYNC_LAST_STATE, cloudState())
     }
 
     private suspend fun syncSettings(): List<KeyValueDto> = listOf(

@@ -311,6 +311,9 @@ class Repository(private val driverFactory: DriverFactory) {
 
     /** Yedeği mevcut kayıtlarla birleştirir; cihazdaki veriyi silmez. */
     /** Bebek kayıtlarını siler, ayarlara dokunmaz (aileye katılırken yerel veriyi aile verisiyle değiştirmek için). */
+    /** Anne bölümü kayıtlarını bu cihazdan siler (anne bölümü başka bir telefonda gizlendiğinde). */
+    suspend fun deleteMomData() = withContext(Dispatchers.Default) { db.transaction { q.deleteMomData(); q.deleteMomCare() } }
+
     suspend fun wipeRecords() = withContext(Dispatchers.Default) {
         db.transaction {
             q.wipeEvent(); q.wipeGrowth(); q.wipeVaccine(); q.wipeMilestone(); q.wipeCare()
