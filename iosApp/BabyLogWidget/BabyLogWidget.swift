@@ -513,6 +513,8 @@ struct NiniGlyph: View {
     var pose: NiniPose = .sleep
     var size: CGFloat = 60
     var z: Bool = true
+    /// Düşünceli pozda gözbebekleri ve düşünce baloncukları (tasarım: kartta primary, adada #E0A46A).
+    var pupil: Color? = nil
     var body: some View {
         Canvas { ctx, sz in
             let k = sz.width / 100
@@ -537,12 +539,10 @@ struct NiniGlyph: View {
                     ctx.fill(Path(ellipseIn: CGRect(x: (cx + 0.4) * k, y: 41.4 * k, width: 3.2 * k, height: 3.2 * k)), with: .color(eye))
                 }
             case .think:
-                // Düşünceli: gözbebekleri yukarı-yana, tek kaş kalkık.
-                for cx in [36.0, 64.0] {
-                    ctx.fill(Path(ellipseIn: CGRect(x: (cx - 1) * k, y: 36 * k, width: 9 * k, height: 9 * k)), with: .color(body_))
-                }
-                var brow = Path(); brow.move(to: p(55, 27)); brow.addQuadCurve(to: p(73, 26), control: p(64, 21))
-                ctx.stroke(brow, with: .color(body_), style: StrokeStyle(lineWidth: 3 * k, lineCap: .round))
+                let pc = pupil ?? body_
+                for cx in [38.0, 66.0] { ctx.fill(Path(ellipseIn: CGRect(x: (cx - 5) * k, y: 36 * k, width: 10 * k, height: 10 * k)), with: .color(pc)) }
+                ctx.fill(Path(ellipseIn: CGRect(x: 82 * k, y: 12 * k, width: 8 * k, height: 8 * k)), with: .color(pc.opacity(0.5)))
+                ctx.fill(Path(ellipseIn: CGRect(x: 89 * k, y: 1 * k, width: 10 * k, height: 10 * k)), with: .color(pc.opacity(0.35)))
             case .sleep, .happy:
                 var l = Path()
                 let y0: CGFloat = pose == .sleep ? 45 : 47, cy: CGFloat = pose == .sleep ? 50 : 40
@@ -820,7 +820,7 @@ struct BabyLiveActivity: Widget {
             return DynamicIsland {
                 // Tasarım "GENİŞ": Nini 58 · ad (açık ton) · 30pt sayaç · sağda tek düğme
                 DynamicIslandExpandedRegion(.leading) {
-                    NiniGlyph(body_: islandTint, eye: Color(hex: 0x141A1C), pose: pose, size: 58).padding(.leading, 4)
+                    NiniGlyph(body_: LA.islandLight, eye: Color(hex: 0x141A1C), pose: pose, size: 58, pupil: islandTint).padding(.leading, 4)
                 }
                 DynamicIslandExpandedRegion(.center) {
                     VStack(alignment: .leading, spacing: 0) {
@@ -852,13 +852,13 @@ struct BabyLiveActivity: Widget {
                     if let rows = s.rows, !rows.isEmpty, s.summary == nil { OtherRows(rows: rows, island: true).padding(.horizontal, 4) }
                 }
             } compactLeading: {
-                NiniGlyph(body_: islandTint, eye: .black, pose: pose, size: 26)
+                NiniGlyph(body_: LA.islandLight, eye: .black, pose: pose, size: 26, pupil: islandTint)
             } compactTrailing: {
                 Group { if s.summary == nil { ElapsedText(state: s) } else { Text("Bitti") } }
                     .font(.system(size: 14, weight: .semibold)).monospacedDigit()
                     .foregroundStyle(islandTint).frame(maxWidth: 52)
             } minimal: {
-                NiniGlyph(body_: islandTint, eye: .black, pose: pose, size: 26)
+                NiniGlyph(body_: LA.islandLight, eye: .black, pose: pose, size: 26, pupil: islandTint)
             }
             .widgetURL(URL(string: "babylog://open"))
         }
@@ -887,64 +887,75 @@ extension BabyActivityAttributes.ContentState {
     }
 }
 
-/// Uyanık kartı: Nini (mutlu / pencere geçince düşünceli) · "{ad} uyanık" + sayaç · sıradaki uyku · çubuk + ideal bant · son beslenme · Süt / Uyku başlat.
+/// Uyanık kartı (tasarım "Kilit ekranı · açık kart · uyanık" / "uyanık · pencere geçti" birebir).
 private struct AwakeDesignCard: View {
     let name: String
     let s: BabyActivityAttributes.ContentState
     let stale: Bool
+    private func dur(_ a: Date, _ b: Date) -> String { let m = max(Int(b.timeIntervalSince(a) / 60), 0); return String(format: "%d:%02d", m / 60, m % 60) }
     var body: some View {
         let over = s.awakeOverdue(stale: stale)
-        let accent: Color = over ? LA.warn : LA.accentPrimary
         let to = s.windowTo ?? s.start.addingTimeInterval(3600)
         let from = s.windowFrom ?? to
+        // Çubuk uyanıştan tahmini uykuya; ideal aralık soluk bant (tasarımda sonda pay kalır).
+        let end = s.start.addingTimeInterval(max(to.timeIntervalSince(s.start) / 0.83, 60))
         let feedAt: Date? = { let t = groupDefaults.double(forKey: "widget_last_feed_at"); return t > 0 ? Date(timeIntervalSince1970: t) : nil }()
-        let feedSide = groupDefaults.string(forKey: "widget_last_feed_side") ?? ""
+        let feedDetail = groupDefaults.string(forKey: "widget_last_feed_detail") ?? ""
         VStack(alignment: .leading, spacing: 0) {
             CardHeader()
             HStack(spacing: 12) {
-                NiniGlyph(body_: accent, eye: LA.container, pose: over ? .think : .happy, size: 60)
+                NiniGlyph(body_: LA.accentPrimary, eye: LA.container, pose: over ? .think : .happy, size: 60, pupil: LA.accentPrimary)
                 VStack(alignment: .leading, spacing: 0) {
                     Text("\(name) uyanık").font(.system(size: 13, weight: .semibold)).opacity(0.8)
                     Text(timerInterval: s.start...Date.distantFuture, countsDown: false)
                         .font(.system(size: 34, weight: .bold)).monospacedDigit()
-                    Text("Sıradaki uyku ~\(hhmm(from))").font(.system(size: 12)).opacity(0.75)
+                    Group {
+                        if over { Text("Uyku penceresi ") + Text(to, style: .relative) + Text(" önce geçti") }
+                        else { Text("Sıradaki uyku ~\(hhmm(to))") }
+                    }
+                    .font(.system(size: 12)).opacity(0.75)
                 }
                 Spacer(minLength: 0)
             }
-            // Uyanış → tahmini uyku; ideal aralık soluk bant.
             GeometryReader { g in
                 let w = g.size.width
-                let total = max(to.timeIntervalSince(s.start), 60)
-                let fx = CGFloat(min(max(from.timeIntervalSince(s.start) / total, 0), 1))
+                let total = end.timeIntervalSince(s.start)
+                let f = { (d: Date) -> CGFloat in CGFloat(min(max(d.timeIntervalSince(s.start) / total, 0), 1)) }
                 ZStack(alignment: .leading) {
-                    Capsule().fill(Color.white.opacity(0.6)).frame(height: 8)
-                    Capsule().fill(accent.opacity(0.18)).frame(width: max((1 - fx) * w, 6), height: 8).offset(x: fx * w)
+                    RoundedRectangle(cornerRadius: 4).fill(Color.white.opacity(0.6))
+                    RoundedRectangle(cornerRadius: 4).fill(LA.accentPrimary.opacity(0.25))
+                        .frame(width: max((f(to) - f(from)) * w, 6)).offset(x: f(from) * w)
                     if over {
-                        Capsule().fill(accent).frame(height: 8)
+                        RoundedRectangle(cornerRadius: 4).fill(LA.warn)
                     } else {
-                        ProgressView(timerInterval: s.start...to, countsDown: false, label: { EmptyView() }, currentValueLabel: { EmptyView() })
-                            .progressViewStyle(.linear).tint(accent)
-                            .scaleEffect(x: 1, y: 2, anchor: .center)
+                        ProgressView(timerInterval: s.start...end, countsDown: false, label: { EmptyView() }, currentValueLabel: { EmptyView() })
+                            .progressViewStyle(.linear).tint(LA.accentPrimary).scaleEffect(x: 1, y: 2, anchor: .center)
                     }
                 }
             }
             .frame(height: 8)
-            .padding(.top, 14)
+            .padding(.top, 12)
             HStack {
-                Text(hhmm(s.start)); Spacer()
-                if let f = feedAt { Text("son beslenme \(hhmm(f))" + (feedSide.isEmpty ? "" : " · \(feedSide)")); Spacer() }
+                Text("uyandı \(hhmm(s.start))"); Spacer()
+                Text("ideal \(dur(s.start, from))–\(dur(s.start, to))"); Spacer()
                 Text("~\(hhmm(to))")
             }
-            .font(.system(size: 11)).opacity(0.7).padding(.top, 6)
+            .font(.system(size: 11)).opacity(0.7).padding(.top, 4)
             if over {
-                (Text("Uyku penceresi ") + Text(to, style: .relative) + Text(" önce geçti · Yorulmuş olabilir"))
-                    .font(.system(size: 13, weight: .semibold)).foregroundStyle(accent).padding(.top, 8)
+                HStack(spacing: 6) {
+                    Circle().fill(LA.warn).frame(width: 8, height: 8)
+                    Text("Yorulmuş olabilir · esneme, göz ovma")
+                }
+                .font(.system(size: 12)).padding(.top, 8)
+            } else if let f = feedAt {
+                Text("Son beslenme \(hhmm(f))" + (feedDetail.isEmpty ? "" : " · \(feedDetail)"))
+                    .font(.system(size: 12)).opacity(0.75).padding(.top, 8)
             }
             HStack(spacing: 8) {
                 OutlineTile(title: "Süt", action: "feed")
                 Button(intent: LiveActionIntent(action: "sleep")) {
-                    Text("Uyku başlat").font(.system(size: 15, weight: .semibold)).foregroundStyle(.white)
-                        .frame(maxWidth: .infinity, minHeight: 44).background(accent, in: Capsule())
+                    Text("Uyku başlat").font(.system(size: 15, weight: .bold)).foregroundStyle(.white)
+                        .frame(maxWidth: .infinity, minHeight: 44).background(LA.accentPrimary, in: Capsule())
                 }
                 .buttonStyle(.plain)
             }

@@ -103,6 +103,9 @@ final class BabyLogStore: ObservableObject {
             let side = feed.type == "NURSE" ? (feed.detail?.components(separatedBy: "·").first?.trimmingCharacters(in: .whitespaces) ?? "") : "Mama"
             defaults.set(side, forKey: "widget_last_feed_side")
             defaults.set(Self.epoch(feed.at), forKey: "widget_last_feed_at")
+            // Uyanık kartı: "Son beslenme 13:20 · 90 ml" (mamada ml, emzirmede taraf).
+            let ml = feed.detail?.range(of: #"\d+\s*ml"#, options: .regularExpression).map { String(feed.detail![$0]) }
+            defaults.set(feed.type == "FEED" ? (ml ?? "") : side, forKey: "widget_last_feed_detail")
         }
         defaults.set(value.baby?.name ?? "Bebeğiniz", forKey: "widget_baby_name")
         // Siri: bebek adlarıyla sorulabilsin ("Ela en son ne zaman beslendi").
