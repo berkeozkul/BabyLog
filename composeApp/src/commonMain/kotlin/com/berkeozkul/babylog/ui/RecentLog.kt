@@ -60,13 +60,15 @@ private fun partOfDay(at: String): String {
 
 private data class RecentRow(val title: String, val sub: String, val value: String?, val ongoing: Boolean)
 
-private fun recentRow(e: Event, now: LocalDateTime): RecentRow {
+private fun recentRow(e: Event, now: LocalDateTime, activeSleepId: Long? = null): RecentRow {
     val time = rlTime(e.at)
     val detail = e.detail?.trim().orEmpty()
     return when (e.type) {
         "SLEEP" -> {
             val start = runCatching { LocalDateTime.parse(e.at) }.getOrNull()
-            if (e.detail == null && start != null) {
+            if (e.detail == null && start != null && activeSleepId != null && e.id != activeSleepId) {
+                RecentRow("Uyku", "$time · bitiş girilmedi · bitirmek için dokunun", null, false)
+            } else if (e.detail == null && start != null) {
                 val m = ((now.hour * 60 + now.minute) - (start.hour * 60 + start.minute) + 1440) % 1440
                 RecentRow("Uyku", "${hm(m)} · ${time}’ten beri", null, true)
             } else {
@@ -105,6 +107,7 @@ internal fun RecentLogSection(
     onHistory: () -> Unit,
     onEdit: (Event) -> Unit,
     onDelete: (Event) -> Unit,
+    activeSleepId: Long? = null,
 ) {
     val c = LocalBebekColors.current
     val sorted = events.sortedByDescending { it.at }
@@ -155,7 +158,7 @@ internal fun RecentLogSection(
             }
             lastPart = part
             androidx.compose.runtime.key(e.id) {
-                SwipeRow(e, recentRow(e, now), isLast = i == sorted.lastIndex, swipeable = e.type != "GROWTH", appear = e.id in fresh, onEdit = { onEdit(e) }, onDelete = { onDelete(e) })
+                SwipeRow(e, recentRow(e, now, activeSleepId ?: -1L), isLast = i == sorted.lastIndex, swipeable = e.type != "GROWTH", appear = e.id in fresh, onEdit = { onEdit(e) }, onDelete = { onDelete(e) })
             }
         }
     }

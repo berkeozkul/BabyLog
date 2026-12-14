@@ -117,6 +117,7 @@ import kotlinx.datetime.monthsUntil
 import kotlinx.datetime.periodUntil
 import kotlinx.datetime.toInstant
 import kotlinx.datetime.toLocalDateTime
+import kotlinx.datetime.plus as plusInstant
 import kotlin.time.Duration.Companion.minutes
 
 private val DayBackground: Color
@@ -223,7 +224,9 @@ fun TodayDayScreen(
     var lastNurseSide by remember { mutableStateOf<String?>(null) }
     var recentFoods by remember { mutableStateOf<List<Pair<String, Int>>>(emptyList()) }
 
-    val lastSleepOrWake = events.firstOrNull { it.type == "SLEEP" || it.type == "WAKE" }
+    // Gece yarısını geçen uyku da sürsün: dünün kayıtlarına da bak.
+    val yesterdayEvents by repo.eventsForDay(today.minus(DatePeriod(days = 1))).collectAsState(initial = emptyList())
+    val lastSleepOrWake = (allEvents + yesterdayEvents).filter { it.type == "SLEEP" || it.type == "WAKE" }.maxByOrNull { it.at }
     val sleepingEvent = lastSleepOrWake?.takeIf { it.type == "SLEEP" && it.detail == null }
     var now by remember { mutableStateOf(Repository.now()) }
     val wakeEvent = lastSleepOrWake?.takeIf { it.type == "WAKE" }
@@ -573,6 +576,8 @@ fun TodayDayScreen(
     var showMilk by remember { mutableStateOf(false) }
     var leftover by remember { mutableStateOf<MilkUse?>(null) }
     var milkEditing by remember { mutableStateOf(false) }
+    var openSleep by remember { mutableStateOf<Event?>(null) }
+    var rawEditId by remember { mutableStateOf<Long?>(null) }
     var milkDetail by remember { mutableStateOf<Pair<Event, MilkUse>?>(null) }
     val milkBags by repo.milkBags().collectAsState(initial = emptyList())
     var viewDay by remember { mutableStateOf<LocalDate?>(null) }
@@ -796,6 +801,7 @@ fun TodayDayScreen(
                             onHistory = { showHistory = true },
                             onEdit = { e -> if (e.type != "GROWTH") editEvent = e else editGrowth = growthAll.firstOrNull { it.id == -e.id } },
                             onDelete = { e -> scope.launch { repo.deleteEvent(e.id); deletedEvent = e; delay(8_000); if (deletedEvent?.id == e.id) deletedEvent = null } },
+                            activeSleepId = sleepingEvent?.id,
                         )
                     }
                 }
@@ -1012,10 +1018,39 @@ fun TodayDayScreen(
             onSave = { d, h, w, hc, pl -> scope.launch { repo.updateGrowth(r.id, d, h, w, hc, pl); editGrowth = null } },
             onDelete = { scope.launch { repo.deleteGrowth(r.id); editGrowth = null } })
     }
+    openSleep?.let { ev ->
+        val start = runCatching { LocalDateTime.parse(ev.at) }.getOrNull() ?: Repository.now()
+        val active = ev.id == sleepingEvent?.id
+        var pickEnd by remember(ev.id) { mutableStateOf(false) }
+        DesignSheet(if (active) "Uyku sürüyor" else "Bitmemiş uyku", { openSleep = null },
+            subtitle = "${dayTimeFromDate(start)}’te başladı" + if (active) " · ${formatMinutes((daySecondsBetween(start, now) / 60).toInt())}" else "") {
+            if (active) PrimaryAction("Uyandı · şimdi bitir", top = 12.dp) { openSleep = null; endSleep() }
+            SecondaryAction(if (active) "Uyanma saatini seç" else "Bitiş saatini gir", Modifier.padding(top = if (active) 8.dp else 12.dp)) { pickEnd = true }
+            SecondaryAction("Başlangıcı düzenle", Modifier.padding(top = 8.dp)) { openSleep = null; rawEditId = ev.id; editEvent = ev }
+            SecondaryAction("Sil", Modifier.padding(top = 8.dp)) {
+                openSleep = null
+                scope.launch { repo.deleteEvent(ev.id); deletedEvent = ev; delay(8_000); if (deletedEvent?.id == ev.id) deletedEvent = null }
+            }
+        }
+        if (pickEnd) {
+            val defEnd = if (active) Repository.now() else minOf(Repository.now(), start.toInstant(TimeZone.currentSystemDefault()).plusInstant(1, kotlinx.datetime.DateTimeUnit.HOUR, TimeZone.currentSystemDefault()).toLocalDateTime(TimeZone.currentSystemDefault()))
+            TimeRangeSheet("Uyku saatleri", start, defEnd, { pickEnd = false }) { s, e ->
+                pickEnd = false; openSleep = null
+                scope.launch {
+                    val mins = (daySecondsBetween(s, e) / 60).toInt().coerceAtLeast(1)
+                    repo.updateEvent(ev.id, s.toString(), formatMinutes(mins))
+                    EventClock.set(e)
+                    repo.addEvent("WAKE", "Uyku: ${formatMinutes(mins)}")
+                    if (active) { com.berkeozkul.babylog.live.LiveBackground.lastState = null; com.berkeozkul.babylog.live.LiveHub.publish(baby.name, null); scheduleSleepReminder() }
+                }
+            }
+        }
+    }
     milkDetail?.let { (ev, use) ->
         MilkFeedDetailSheet(ev, use, onDismiss = { milkDetail = null }, onEdit = { milkDetail = null; milkEditing = true; editEvent = ev }, onStock = { milkDetail = null; showMilk = true })
     }
     editEvent?.let { event ->
+        if (event.type == "SLEEP" && event.detail == null && event.id != rawEditId) { LaunchedEffect(event.id) { openSleep = event; editEvent = null }; return@let }
         var checked by remember(event.id) { mutableStateOf(event.type != "FEED" || milkEditing) }
         if (!checked) LaunchedEffect(event.id) {
             val use = readMilkLog(repo).firstOrNull { it.eventId == event.id }
