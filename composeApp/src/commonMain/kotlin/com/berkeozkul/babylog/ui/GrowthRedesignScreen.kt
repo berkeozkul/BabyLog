@@ -578,6 +578,11 @@ private fun SimpleLine(points: List<GPoint>) {
     val dotBg = GrowthSurface
     val grid = GrowthOutline
     val reveal = com.berkeozkul.babylog.ui.motion.rememberChartReveal(points.size)
+    if (points.size > 1 && reveal.growIndex == points.lastIndex) {
+        val gain = points.last().value - points[points.lastIndex - 1].value
+        val txt = (kotlin.math.round(gain * 10) / 10).toString()
+        NiniMascot(NiniState.MEASURE, 36.dp, progress = reveal.grow, label = if (gain >= 0) "+$txt" else txt)
+    }
     androidx.compose.foundation.Canvas(Modifier.fillMaxWidth().height(110.dp)) {
         val minV = points.minOf { it.value }; val maxV = points.maxOf { it.value }
         val span = (maxV - minV).takeIf { it > 0 } ?: 1.0

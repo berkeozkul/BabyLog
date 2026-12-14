@@ -118,7 +118,10 @@ internal fun DevJourney(repo: Repository, baby: Baby, doneKeys: Set<String>) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(Modifier.size(44.dp).clip(CircleShape).background(if (phase != null) c.warningContainer else c.actionContainer), contentAlignment = Alignment.Center) {
-            androidx.compose.material3.Icon(if (phase != null) LineIcons.Wave else NewIcons.Sun, null, tint = if (phase != null) c.warning else c.action, modifier = Modifier.size(22.dp))
+            if (phase != null && week == currentWeek) NiniMascot(NiniState.SURF, 40.dp,
+                label = "${(phase.endDay - ageInDays(birth, Repository.today())).coerceAtLeast(0)} gün",
+                fallback = { androidx.compose.material3.Icon(LineIcons.Wave, null, tint = c.warning, modifier = Modifier.size(22.dp)) })
+            else androidx.compose.material3.Icon(if (phase != null) LineIcons.Wave else NewIcons.Sun, null, tint = if (phase != null) c.warning else c.action, modifier = Modifier.size(22.dp))
         }
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {

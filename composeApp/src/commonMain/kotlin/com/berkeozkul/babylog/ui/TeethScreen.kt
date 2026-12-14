@@ -337,6 +337,7 @@ private fun TeethingPage(
     var editing by remember { mutableStateOf(false) }
     DetailPage("Diş çıkarma dönemi", onBack) {
         Column(Modifier.fillMaxWidth().padding(20.dp).clip(RoundedCornerShape(20.dp)).background(c.warningContainer).padding(16.dp)) {
+            if (streak > 0) NiniMascot(NiniState.TEETHING, 44.dp, Modifier.padding(bottom = 6.dp))
             Text(if (streak > 0) "$streak gündür diş belirtisi var" else "Bugün belirti girilmedi", fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong)
             next?.let { Text("${it.name} yakında çıkabilir. Bu dönem birkaç gün sürebilir.", fontSize = 14.sp, color = c.textMuted, modifier = Modifier.padding(top = 4.dp)) }
         }

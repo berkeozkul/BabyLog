@@ -192,7 +192,7 @@ fun ExploreScreen(
                         .border(1.dp, c.border, RoundedCornerShape(10.dp)).clickable(onClick = onAskAssistant),
                     horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    NiniOwl(20.dp, animate = false)
+                    NiniOwl(20.dp, animate = false) // arama satırı ikonu
                     Text("Nini’ye sor", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong, modifier = Modifier.padding(start = 8.dp))
                 }
                 Text("ÖNERİLEN ARAMALAR", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = c.textMuted, modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 6.dp))
@@ -349,6 +349,7 @@ private fun GuideReader(
         Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             IconBtn(LineIcons.ChevronLeft, "Geri", onBack)
             Spacer(Modifier.weight(1f))
+            NiniMascot(if (progress >= 0.99f) NiniState.IDLE else NiniState.READING, 32.dp, progress = progress)
             IconBtn(bookmarkIcon(saved), if (saved) "Kaydedildi" else "Kaydet", onSave, if (saved) c.action else c.textStrong)
             IconBtn(BtIcons.Paylas, "Paylaş", onShare)
         }
