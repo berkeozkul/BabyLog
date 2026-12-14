@@ -112,7 +112,18 @@ class FamilySyncController(val repo: Repository) {
         return code
     }
 
-    suspend fun syncOnce(): Boolean = syncInner().also { runCatching { enforceMomPrivacy() } }
+    suspend fun syncOnce(): Boolean {
+        val keys = listOf(
+            com.berkeozkul.babylog.live.NURSING_KEY, com.berkeozkul.babylog.live.NURSING_PAUSED_KEY,
+            com.berkeozkul.babylog.live.NURSING_SIDES_KEY, com.berkeozkul.babylog.live.PUMP_KEY,
+        )
+        val before = keys.map { repo.getSetting(it).orEmpty() }
+        val ok = try { SyncKick.syncing = true; syncInner() } finally { SyncKick.syncing = false }
+        runCatching { enforceMomPrivacy() }
+        // Eşim emzirmeyi bitirdi/başlattıysa bu telefondaki kart hemen güncellensin.
+        if (keys.map { repo.getSetting(it).orEmpty() } != before) com.berkeozkul.babylog.live.LiveBackground.refresh()
+        return ok
+    }
 
     private suspend fun syncInner(): Boolean {
         val client = connected() ?: return false

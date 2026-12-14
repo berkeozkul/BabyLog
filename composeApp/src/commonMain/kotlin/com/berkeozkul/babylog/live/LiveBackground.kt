@@ -64,6 +64,9 @@ object LiveBackground {
     /** Bugün ekranının en son yayınladığı canlı durum (bebek adı vb. için). */
     var lastState: LiveState? = null
 
+    /** Eşitlemeyle başka telefondan canlı durum geldiğinde ekranı yeniden okut. */
+    fun refresh() { tick++ }
+
     val ACTIONS = setOf("nurse_pause", "nurse_left", "nurse_right", "nurse_end", "wake", "sleep", "live_undo")
 
     private fun ms(t: LocalDateTime) = t.toInstant(TimeZone.currentSystemDefault()).toEpochMilliseconds()

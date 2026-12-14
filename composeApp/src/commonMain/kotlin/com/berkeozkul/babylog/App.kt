@@ -202,7 +202,7 @@ fun App(
                     }
                 }
                 .onFailure { syncError = true }
-            delay(5_000)
+            com.berkeozkul.babylog.sync.SyncKick.await(4_000)
         }
     }
 

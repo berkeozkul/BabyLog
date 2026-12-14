@@ -82,11 +82,11 @@ class Repository(private val driverFactory: DriverFactory) {
 
     suspend fun addEvent(type: String, detail: String?) = withContext(Dispatchers.Default) {
         val author = q.getSetting("sync_display_name").executeAsOneOrNull()?.trim()?.ifEmpty { null }
-        q.insertEvent(activeBabyId.value, type, (com.berkeozkul.babylog.ui.EventClock.consume() ?: now()).toString(), detail, author)
+        q.insertEvent(activeBabyId.value, type, (com.berkeozkul.babylog.ui.EventClock.consume() ?: now()).toString(), detail, author).also { com.berkeozkul.babylog.sync.SyncKick.kick() }
     }
 
     suspend fun deleteEvent(id: Long) = withContext(Dispatchers.Default) {
-        q.deleteEvent(id)
+        q.deleteEvent(id).also { com.berkeozkul.babylog.sync.SyncKick.kick() }
     }
 
     suspend fun restoreEvent(event: Event) = withContext(Dispatchers.Default) {
@@ -94,12 +94,12 @@ class Repository(private val driverFactory: DriverFactory) {
     }
 
     suspend fun updateEventDetail(id: Long, detail: String?) = withContext(Dispatchers.Default) {
-        q.updateEventDetail(detail, id)
+        q.updateEventDetail(detail, id).also { com.berkeozkul.babylog.sync.SyncKick.kick() }
     }
 
     suspend fun updateEvent(id: Long, at: String, detail: String?) =
         withContext(Dispatchers.Default) {
-            q.updateEvent(at, detail, id)
+            q.updateEvent(at, detail, id).also { com.berkeozkul.babylog.sync.SyncKick.kick() }
         }
 
     suspend fun lastEventOfType(type: String): Event? = withContext(Dispatchers.Default) {
@@ -142,6 +142,7 @@ class Repository(private val driverFactory: DriverFactory) {
 
     suspend fun setSetting(key: String, value: String) = withContext(Dispatchers.Default) {
         q.setSetting(key, value)
+        if (!key.startsWith("sync_")) com.berkeozkul.babylog.sync.SyncKick.kick()
     }
 
     /** Anahtarı [prefix] ile başlayan ayarlar (ör. aile üyesi profilleri). */
