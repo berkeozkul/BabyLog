@@ -38,7 +38,7 @@ fun EmptyState(
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Box(
-                Modifier.size(52.dp).background(MaterialTheme.colorScheme.primaryContainer, CircleShape),
+                Modifier.size(52.dp).then(with(com.berkeozkul.babylog.ui.motion.AliveMods) { Modifier.breathing() }).background(MaterialTheme.colorScheme.primaryContainer, CircleShape),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary)

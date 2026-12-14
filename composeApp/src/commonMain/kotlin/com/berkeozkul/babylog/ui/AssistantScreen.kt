@@ -493,7 +493,7 @@ private fun NiniChat(
                                 .padding(horizontal = 14.dp, vertical = 10.dp))
                     }
                 } else Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top) {
-                    NiniOwl(36.dp, if (i == messages.lastIndex) NiniMood.TALKING else NiniMood.HAPPY, animate = false)
+                    NiniOwl(36.dp, if (i == messages.lastIndex) NiniMood.TALKING else NiniMood.HAPPY, animate = false, wiggleKey = if (i == messages.lastIndex) messages.size else null)
                     Column(Modifier.weight(1f)) {
                         androidx.compose.foundation.text.selection.SelectionContainer {
                             Text(m.text.replace("**", ""), fontSize = 15.sp, lineHeight = 22.sp, color = c.textStrong)

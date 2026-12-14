@@ -1,5 +1,6 @@
 package com.berkeozkul.babylog.ui
 
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -246,8 +247,15 @@ internal fun FirstsPage(babyName: String, all: List<Milestone>, onBack: () -> Un
                         Box(Modifier.padding(top = 18.dp).size(12.dp).clip(RoundedCornerShape(6.dp)).background(c.action))
                         Box(Modifier.weight(1f).width(2.dp).background(c.border))
                     }
+                    // İlk açılışta kart arkadan öne döner (rotationY 180→0, 600 ms) ve tek halka yayar.
+                    val reduceFlip = com.berkeozkul.babylog.ui.motion.LocalReduceMotion.current
+                    val flip = remember(f.id) { androidx.compose.animation.core.Animatable(if (reduceFlip) 0f else 180f) }
+                    LaunchedEffect(f.id) { if (flip.value != 0f) flip.animateTo(0f, androidx.compose.animation.core.tween(com.berkeozkul.babylog.ui.motion.Alive.FLIP_MS, easing = com.berkeozkul.babylog.ui.motion.Motion.Emphasized)) }
                     Column(
-                        Modifier.weight(1f).padding(vertical = 6.dp).clip(RoundedCornerShape(14.dp)).background(c.surface)
+                        Modifier.weight(1f).padding(vertical = 6.dp)
+                            .graphicsLayer { rotationY = flip.value; cameraDistance = 12f * density; alpha = if (flip.value > 90f) 0f else 1f }
+                            .then(com.berkeozkul.babylog.ui.motion.celebrateModifier(f.id, c.action))
+                            .clip(RoundedCornerShape(14.dp)).background(c.surface)
                             .border(1.dp, c.border, RoundedCornerShape(14.dp)).clickable { onOpen(f) }.padding(horizontal = 14.dp, vertical = 12.dp),
                     ) {
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

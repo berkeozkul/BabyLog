@@ -1,6 +1,10 @@
 package com.berkeozkul.babylog.ui
 
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.animation.togetherWith
+import com.berkeozkul.babylog.ui.motion.pressScale
+import com.berkeozkul.babylog.ui.motion.dropIn
+import com.berkeozkul.babylog.ui.motion.breathe
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.defaultMinSize
@@ -191,6 +195,7 @@ private fun compactMinutes(minutes: Int): String = when {
     else -> "${minutes / 60}s ${minutes % 60}d"
 }
 
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 fun TodayDayScreen(
     repo: Repository,
@@ -206,6 +211,7 @@ fun TodayDayScreen(
     onOpenWakeSettings: () -> Unit = {},
 ) {
     val scope = rememberCoroutineScope()
+    val haptics = com.berkeozkul.babylog.ui.motion.rememberHaptics()
     val today = Repository.today()
     val allEvents by repo.eventsForDay(today).collectAsState(initial = emptyList())
     val events = allEvents.filter { it.type in DAY_EVENT_TYPES }
@@ -461,6 +467,7 @@ fun TodayDayScreen(
     fun showVoice(t: VoiceToast) { voiceToast = t; scope.launch { delay(8_000); if (voiceToast == t) voiceToast = null } }
     suspend fun addAndConfirm(type: String, detail: String?, label: String) {
         repo.addEvent(type, detail)
+        haptics.record()
         val added = repo.lastEventOfType(type)
         showVoice(VoiceToast(label, " · ${sheetTime(Repository.now())}", "Geri al") { scope.launch { added?.let { repo.deleteEvent(it.id) }; voiceToast = null } })
     }
@@ -515,6 +522,7 @@ fun TodayDayScreen(
                 repo.addEvent(r.type, r.detail)
                 repo.lastEventOfType(r.type)?.let { ids += it.id }
             }
+            haptics.record()
             showVoice(VoiceToast(if (ids.size == 1) "Kayıt eklendi" else "${ids.size} kayıt eklendi", " · ${plain.joinToString(", ") { it.title }}", "Geri al") {
                 scope.launch { ids.forEach { repo.deleteEvent(it) }; voiceToast = null }
             })
@@ -525,7 +533,7 @@ fun TodayDayScreen(
         val said = VoiceRequest.pttText ?: return@LaunchedEffect
         VoiceRequest.pttText = null
         val p = smartVoiceParse(repo, said)
-        if (p.records.isEmpty()) { showVoice(VoiceToast("", "“$said” anlaşılamadı", "Tekrar") { openVoice(); voiceToast = null }); return@LaunchedEffect }
+        if (p.records.isEmpty()) { scope.launch { haptics.error() }; showVoice(VoiceToast("", "“$said” anlaşılamadı", "Tekrar") { openVoice(); voiceToast = null }); return@LaunchedEffect }
         if (p.records.any { it.options.isNotEmpty() }) { voiceSaid = said; voiceParse = p; voiceStage = VoiceStage.RESULT; voiceOpen = true }
         else saveVoice(p.records)
     }
@@ -651,6 +659,40 @@ fun TodayDayScreen(
     }
 
     Box(modifier.fillMaxSize().background(DayBackground)) {
+        // Aşağı çekince eşitle: göstergede Nini, çekme oranıyla büyür; bitince ✓.
+        val ptr = androidx.compose.material3.pulltorefresh.rememberPullToRefreshState()
+        var refreshing by remember { mutableStateOf(false) }
+        var refreshedOk by remember { mutableStateOf(false) }
+        androidx.compose.material3.pulltorefresh.PullToRefreshBox(
+            isRefreshing = refreshing,
+            onRefresh = {
+                refreshing = true
+                scope.launch {
+                    com.berkeozkul.babylog.sync.SyncKick.kick()
+                    delay(400)
+                    var waited = 0
+                    while (com.berkeozkul.babylog.ui.motion.SyncStatus.syncing && waited < 8_000) { delay(100); waited += 100 }
+                    refreshedOk = com.berkeozkul.babylog.ui.motion.SyncStatus.lastOk
+                    delay(600); refreshing = false; delay(400); refreshedOk = false
+                }
+            },
+            state = ptr,
+            modifier = Modifier.fillMaxSize(),
+            indicator = {
+                val f = if (refreshing) 1f else ptr.distanceFraction.coerceIn(0f, 1.2f)
+                if (f > 0f || refreshing) Box(
+                    Modifier.align(Alignment.TopCenter).padding(top = 12.dp)
+                        .graphicsLayer { scaleX = 0.4f + 0.6f * f.coerceAtMost(1f); scaleY = scaleX; alpha = f.coerceAtMost(1f) }
+                        .size(44.dp).clip(CircleShape).background(DaySurface).border(1.dp, DayOutline, CircleShape),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    androidx.compose.animation.Crossfade(refreshedOk, label = "ptrOk") { ok ->
+                        if (ok) androidx.compose.material3.Icon(LineIcons.Check, "Eşitlendi", tint = androidx.compose.material3.MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp))
+                        else NiniOwl(32.dp, if (refreshing) NiniMood.THINKING else NiniMood.HAPPY, animate = refreshing)
+                    }
+                }
+            },
+        ) {
         LazyColumn(
             Modifier.fillMaxSize(),
             contentPadding = PaddingValues(bottom = if (selectedAnalysis) 12.dp else 80.dp),
@@ -681,8 +723,28 @@ fun TodayDayScreen(
             } else {
                 // Üstteki tek durum kartı
                 item {
+                    val heroKey = when {
+                        sleepingEvent != null && nursing == null -> "sleep"
+                        nursing != null -> "nurse"
+                        pump != null -> "pump"
+                        emptyDay -> "welcome"
+                        wakeResult != null && minutesBetween(wakeResult!!.wakeAt, now) < 8 * 60 -> "awake"
+                        else -> "none"
+                    }
+                    val reduceHero = com.berkeozkul.babylog.ui.motion.LocalReduceMotion.current
+                    // Durum değişimi: kart yumuşakça yer değiştirir (450 ms).
+                    androidx.compose.animation.AnimatedContent(
+                        heroKey,
+                        transitionSpec = {
+                            val ms = if (reduceHero) 0 else com.berkeozkul.babylog.ui.motion.Alive.STATUS_COLOR_MS
+                            (androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(ms)) + androidx.compose.animation.scaleIn(androidx.compose.animation.core.tween(ms), initialScale = 0.97f))
+                                .togetherWith(androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(ms / 2)))
+                                .using(androidx.compose.animation.SizeTransform(clip = false))
+                        },
+                        label = "hero",
+                    ) { k ->
                     when {
-                        sleepingEvent != null && nursing == null -> {
+                        k == "sleep" && sleepingEvent != null -> {
                             val start = runCatching { LocalDateTime.parse(sleepingEvent.at) }.getOrNull()
                             HeroSleeping(
                                 elapsed = dayTimer(start?.let { daySecondsBetween(it, now) } ?: 0),
@@ -692,7 +754,7 @@ fun TodayDayScreen(
                                 onEdit = { editEvent = sleepingEvent },
                             )
                         }
-                        nursing != null -> {
+                        k == "nurse" && nursing != null -> {
                             val active = nursing!!
                             val sides by produceState<com.berkeozkul.babylog.live.NursingSides?>(null, active, nursingPausedAt, com.berkeozkul.babylog.live.LiveBackground.tick) {
                                 value = com.berkeozkul.babylog.live.NursingSides.read(repo, active.first)
@@ -714,9 +776,9 @@ fun TodayDayScreen(
                                 SleepStrip(dayTimer(start?.let { daySecondsBetween(it, now) } ?: 0), start?.let(::dayTimeFromDate).orEmpty(), ::endSleep)
                             }
                         }
-                        pump != null -> HeroPump(dayTimer(daySecondsBetween(pump!!.first, now)), formatMinutes(pump!!.second), ::endPump)
-                        emptyDay -> HeroWelcome(baby.name, onSleep = { dialogFor = "SLEEP" }, onNurse = { dialogFor = "NURSE" }, onDiaper = { dialogFor = "DIAPER" })
-                        wakeResult != null && minutesBetween(wakeResult!!.wakeAt, now) < 8 * 60 -> {
+                        k == "pump" && pump != null -> HeroPump(dayTimer(daySecondsBetween(pump!!.first, now)), formatMinutes(pump!!.second), ::endPump)
+                        k == "welcome" -> HeroWelcome(baby.name, onSleep = { dialogFor = "SLEEP" }, onNurse = { dialogFor = "NURSE" }, onDiaper = { dialogFor = "DIAPER" })
+                        k == "awake" && wakeResult != null -> {
                             val r = wakeResult!!
                             val awake = minutesBetween(r.wakeAt, now).coerceAtLeast(0)
                             val lo = minutesBetween(r.wakeAt, r.start); val hi = minutesBetween(r.wakeAt, r.end)
@@ -732,6 +794,7 @@ fun TodayDayScreen(
                             )
                         }
                         else -> {}
+                    }
                     }
                 }
                 item {
@@ -837,6 +900,7 @@ fun TodayDayScreen(
                     }
                 }
             }
+        }
         }
 
         if (!selectedAnalysis) {
@@ -1754,8 +1818,12 @@ internal fun QuickStartRow(
     modifier: Modifier = Modifier,
 ) {
     val cs = androidx.compose.material3.MaterialTheme.colorScheme
+    val haptics = com.berkeozkul.babylog.ui.motion.rememberHaptics()
+    var success by remember { mutableStateOf<QuickKind?>(null) }
+    LaunchedEffect(success) { if (success != null) { delay(com.berkeozkul.babylog.ui.motion.Alive.SUCCESS_HOLD_MS); success = null } }
     Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         QuickKind.entries.forEach { k ->
+            val src = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
             val name = when (k) { QuickKind.SLEEP -> "Uyku"; QuickKind.NURSE -> "Emzirme"; QuickKind.FORMULA -> "Süt"; QuickKind.DIAPER -> "Bez" }
             val icon = when (k) {
                 QuickKind.SLEEP -> BtIcons.Uyku
@@ -1773,13 +1841,19 @@ internal fun QuickStartRow(
             val shape = RoundedCornerShape(14.dp)
             Column(
                 Modifier.weight(1f).heightIn(min = 72.dp)
+                    .pressScale(src)
                     .clip(shape)
                     .background(if (isRunning) cs.primaryContainer else DaySurface)
                     .border(if (isRunning) 2.dp else 1.dp, if (isRunning) cs.primary else DayOutline, shape)
                     .combinedClickable(
+                        interactionSource = src, indication = androidx.compose.material3.ripple(),
                         onClickLabel = hint,
                         onLongClick = if (k == QuickKind.DIAPER) null else ({ onLong(k) }),
-                    ) { onTap(k) }
+                    ) {
+                        // Uyku/emzirme anında kaydolur: ✓ ve hafif titreşim. Süt/bez pencere açar.
+                        if (k == QuickKind.SLEEP || k == QuickKind.NURSE) { success = k; haptics.timer() }
+                        onTap(k)
+                    }
                     .semantics(mergeDescendants = true) {
                         contentDescription = "$name, ${hint.lowercase()}"
                         if (isRunning) stateDescription = "sürüyor"
@@ -1788,7 +1862,9 @@ internal fun QuickStartRow(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center,
             ) {
-                Icon(icon, null, tint = cs.primary, modifier = Modifier.size(22.dp))
+                androidx.compose.animation.Crossfade(success == k, label = "quickOk") { ok ->
+                    Icon(if (ok) LineIcons.Check else icon, null, tint = cs.primary, modifier = Modifier.size(22.dp))
+                }
                 Text(name, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = DayInk, maxLines = 1, modifier = Modifier.padding(top = 4.dp).clearAndSetSemantics { })
                 Text(hint, fontSize = 10.sp, color = cs.onSurfaceVariant, maxLines = 1, modifier = Modifier.clearAndSetSemantics { })
             }

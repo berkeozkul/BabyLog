@@ -41,16 +41,18 @@ internal fun NiniOwl(
     color: Color = MaterialTheme.colorScheme.primary,
     face: Color = LocalBebekColors.current.surface,
     animate: Boolean = true,
+    /** Değiştiğinde (ör. yeni ipucu) 2 kez ±8° sallanır. */
+    wiggleKey: Any? = null,
 ) {
     val beak = Color(0xFFC98A3C)
     val t = rememberInfiniteTransition(label = "nini")
     val frame = t.animateFloat(0f, 1f, infiniteRepeatable(tween(if (mood == NiniMood.SLEEPY) 4000 else 900, easing = LinearEasing), RepeatMode.Restart), label = "f")
     val moving = animate && !com.berkeozkul.babylog.ui.motion.LocalReduceMotion.current
     val f = if (moving) frame.value else 0f
-    // Ara sıra göz kırpma (her ~4.2 sn'de 120 ms).
-    val blinkT = t.animateFloat(0f, 1f, infiniteRepeatable(tween(4200, easing = LinearEasing), RepeatMode.Restart), label = "blink")
-    val closed = moving && blinkT.value > 0.971f
-    Canvas(modifier.size(size).semantics { contentDescription = "Nini baykuş" }) {
+    // Göz kırpma: 6 sn'de bir, ~120 ms.
+    val blinkT = t.animateFloat(0f, 1f, infiniteRepeatable(tween(com.berkeozkul.babylog.ui.motion.Alive.NINI_BLINK_MS, easing = LinearEasing), RepeatMode.Restart), label = "blink")
+    val closed = moving && blinkT.value > 0.98f
+    Canvas(modifier.wiggleIf(wiggleKey).size(size).semantics { contentDescription = "Nini baykuş" }) {
         val s = this.size.width / 100f
         fun o(x: Float, y: Float) = Offset(x * s, y * s)
         val sway = if (mood == NiniMood.SLEEPY && moving) kotlin.math.sin(f * 2 * kotlin.math.PI).toFloat() * 4f else 0f
@@ -119,3 +121,5 @@ internal fun NiniOwl(
         }
     }
 }
+
+private fun Modifier.wiggleIf(key: Any?): Modifier = with(com.berkeozkul.babylog.ui.motion.AliveMods) { wiggleOf(key) }

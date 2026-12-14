@@ -73,11 +73,18 @@ internal fun DesignSheet(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val c = LocalBebekColors.current
+    val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    // Sürükledikçe karartma da açılır: açıklık oranı = (ekran altı − sayfa üstü) / (en açık hâlde aynı fark).
+    val winH = androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.height.toFloat()
+    var minTop by remember { mutableStateOf(Float.MAX_VALUE) }
+    val top = runCatching { state.requireOffset() }.getOrNull()
+    if (top != null && state.targetValue == androidx.compose.material3.SheetValue.Expanded && top < minTop) minTop = top
+    val open = if (top == null || minTop == Float.MAX_VALUE || winH <= minTop) 1f else ((winH - top) / (winH - minTop)).coerceIn(0f, 1f)
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        sheetState = state,
         containerColor = c.surface,
-        scrimColor = Color.Black.copy(alpha = com.berkeozkul.babylog.ui.motion.Motion.SCRIM_ALPHA),
+        scrimColor = Color.Black.copy(alpha = com.berkeozkul.babylog.ui.motion.Motion.SCRIM_ALPHA * open),
         shape = RoundedCornerShape(topStart = 14.dp, topEnd = 14.dp),
         dragHandle = {
             Box(Modifier.padding(top = 8.dp, bottom = 4.dp).width(36.dp).height(4.dp).clip(RoundedCornerShape(2.dp)).background(c.border))

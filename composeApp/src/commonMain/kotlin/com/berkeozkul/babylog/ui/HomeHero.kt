@@ -35,6 +35,18 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.berkeozkul.babylog.ui.motion.PulseDot
 import com.berkeozkul.babylog.ui.motion.TabularNums
+import com.berkeozkul.babylog.ui.motion.RollingText
+import com.berkeozkul.babylog.ui.motion.Alive
+import com.berkeozkul.babylog.ui.motion.Motion
+import com.berkeozkul.babylog.ui.motion.LocalReduceMotion
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.MutableTransitionState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.slideInVertically
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 
 /* Ana sayfa · yeniden tasarım: üstteki tek durum kartı (uyanık / uyuyor / emziriyor / sağma / ilk gün) ve üç özet kutusu. */
 
@@ -69,8 +81,17 @@ private fun HeroButton(text: String, filled: Boolean, onClick: () -> Unit, modif
 internal fun HeroSleeping(elapsed: String, since: String, usual: String?, onWake: () -> Unit, onEdit: () -> Unit) {
     val cs = MaterialTheme.colorScheme
     Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp).fillMaxWidth().clip(HeroShape).background(cs.primary).padding(18.dp)) {
-        HeroLabel("UYUYOR", dot = true, color = Color.White)
-        Text(elapsed, fontSize = 48.sp, fontWeight = FontWeight.SemiBold, color = Color.White, style = TabularNums, modifier = Modifier.padding(top = 4.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.weight(1f)) { HeroLabel("UYUYOR", dot = true, color = Color.White) }
+            // Ay ikonu: aşağıdan 16dp kayarak belirir (600 ms).
+            val reduce = LocalReduceMotion.current
+            val seen = remember { MutableTransitionState(reduce) }.apply { targetState = true }
+            val rise = with(androidx.compose.ui.platform.LocalDensity.current) { 16.dp.roundToPx() }
+            AnimatedVisibility(seen, enter = slideInVertically(tween(Alive.STATUS_ICON_MS)) { rise } + fadeIn(tween(Alive.STATUS_ICON_MS))) {
+                Icon(LineIcons.Moon, null, tint = Color.White, modifier = Modifier.size(22.dp))
+            }
+        }
+        RollingText(elapsed, Color.White, 48.sp, Modifier.padding(top = 4.dp))
         Text(listOfNotNull("$since’ten beri", usual?.let { "genelde $it uyur" }).joinToString(" · "), fontSize = 14.sp, color = Color.White.copy(alpha = 0.85f))
         Row(Modifier.padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             HeroButton("Uyandı", true, onWake, Modifier.weight(1f))
@@ -83,7 +104,9 @@ internal fun HeroSleeping(elapsed: String, since: String, usual: String?, onWake
 @Composable
 internal fun HeroNursing(startHm: String, side: String, elapsed: String, paused: Boolean, otherElapsed: String? = null, activeElapsed: String? = null, onSwitch: () -> Unit, onPause: () -> Unit, onEnd: () -> Unit) {
     val cs = MaterialTheme.colorScheme
-    Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp).fillMaxWidth().clip(HeroShape).background(cs.primary).padding(18.dp)) {
+    val reduce = LocalReduceMotion.current
+    val bg by animateColorAsState(if (paused) cs.primary.copy(alpha = 0.78f) else cs.primary, tween(if (reduce) 0 else Alive.STATUS_COLOR_MS), label = "heroBg")
+    Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp).fillMaxWidth().clip(HeroShape).background(bg).padding(18.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.weight(1f)) { HeroLabel(if (paused) "DURAKLATILDI · $startHm" else "EMZİRİYOR · $startHm", dot = !paused, color = Color.White) }
             Text(if (paused) "Devam et" else "Duraklat", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Color.White,
@@ -96,8 +119,8 @@ internal fun HeroNursing(startHm: String, side: String, elapsed: String, paused:
                     Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).background(if (active) Color.White else Color.White.copy(alpha = 0.15f)).padding(12.dp),
                 ) {
                     Text(if (active) "$s · aktif" else s, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = if (active) cs.primary else Color.White)
-                    Text(if (active) (activeElapsed ?: elapsed) else (otherElapsed ?: "—"), fontSize = 24.sp, fontWeight = FontWeight.SemiBold, style = TabularNums,
-                        color = (if (active) cs.primary else Color.White).copy(alpha = if (active && paused) 0.6f else 1f))
+                    RollingText(if (active) (activeElapsed ?: elapsed) else (otherElapsed ?: "—"),
+                        (if (active) cs.primary else Color.White).copy(alpha = if (active && paused) 0.6f else 1f), 24.sp)
                 }
             }
         }
@@ -114,7 +137,7 @@ internal fun HeroPump(elapsed: String, target: String, onEnd: () -> Unit) {
     val cs = MaterialTheme.colorScheme
     Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp).fillMaxWidth().clip(HeroShape).background(cs.primary).padding(18.dp)) {
         HeroLabel("SÜT SAĞMA", dot = true, color = Color.White)
-        Text(elapsed, fontSize = 48.sp, fontWeight = FontWeight.SemiBold, color = Color.White, style = TabularNums, modifier = Modifier.padding(top = 4.dp))
+        RollingText(elapsed, Color.White, 48.sp, Modifier.padding(top = 4.dp))
         Text("Hedef $target", fontSize = 14.sp, color = Color.White.copy(alpha = 0.85f))
         HeroButton("Bitir ve ml gir", true, onEnd, Modifier.padding(top = 14.dp).fillMaxWidth())
     }
@@ -135,12 +158,20 @@ internal fun HeroAwake(elapsed: String, windowLabel: String?, wakeHm: String, ne
             Text("UYANIK", fontSize = 13.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.5.sp, color = ink, modifier = Modifier.weight(1f))
             if (windowLabel != null) Text("uyku penceresi $windowLabel", fontSize = 13.sp, color = ink)
         }
-        Text(elapsed, fontSize = 44.sp, fontWeight = FontWeight.SemiBold, color = ink, style = TabularNums, modifier = Modifier.padding(top = 2.dp))
+        RollingText(elapsed, ink, 44.sp, Modifier.padding(top = 2.dp))
+        // Gösterge: ilk gösterimde 800 ms'de dolar, sonra yalnız fark kadar ilerler.
+        val reduceBar = LocalReduceMotion.current
+        val bar = remember { androidx.compose.animation.core.Animatable(if (reduceBar) progress.coerceIn(0f, 1f) else 0f) }
+        androidx.compose.runtime.LaunchedEffect(progress) {
+            val target = progress.coerceIn(0f, 1f)
+            if (reduceBar) bar.snapTo(target)
+            else bar.animateTo(target, tween(if (bar.value == 0f) Alive.RING_FILL_MS else Motion.Medium, easing = Motion.Emphasized))
+        }
         if (nextHm != null) {
             Canvas(Modifier.padding(top = 10.dp).fillMaxWidth().height(18.dp)) {
                 val h = 10.dp.toPx(); val top = (size.height - h) / 2; val r = CornerRadius(h / 2)
                 drawRoundRect(track, Offset(0f, top), Size(size.width, h), r)
-                drawRoundRect(fill, Offset(0f, top), Size(size.width * progress.coerceIn(0f, 1f), h), r)
+                drawRoundRect(fill, Offset(0f, top), Size(size.width * bar.value, h), r)
                 val x = size.width * windowFrom.coerceIn(0f, 1f)
                 drawRoundRect(fill, Offset(x, 0f), Size(size.width - x, size.height), CornerRadius(7.dp.toPx()),
                     style = Stroke(1.5.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 4.dp.toPx()))))
@@ -189,7 +220,7 @@ internal fun HomeStats(sleep: String?, sleepMeta: String, feeds: Int, feedMeta: 
         ).forEach { (label, value, meta) ->
             Column(Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).background(c.surface).border(1.dp, c.border, RoundedCornerShape(14.dp)).then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier).padding(12.dp)) {
                 Text(label, fontSize = 12.sp, color = c.textMuted)
-                Text(value, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong, style = TabularNums, maxLines = 1, modifier = Modifier.padding(top = 2.dp))
+                RollingText(value, c.textStrong, 17.sp, Modifier.padding(top = 2.dp))
                 Text(meta, fontSize = 11.sp, color = c.textMuted, maxLines = 1)
             }
         }

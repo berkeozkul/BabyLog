@@ -31,6 +31,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -173,6 +175,7 @@ fun App(
 
     // Saat seçicide son kullanılan mod
     LaunchedEffect(repo) {
+        com.berkeozkul.babylog.ui.motion.HapticPrefs.enabled = repo.getSetting("sync_" + com.berkeozkul.babylog.ui.motion.HapticPrefs.KEY) != "false"
         repo.getSetting(com.berkeozkul.babylog.ui.TimePickerPrefs.KEY)?.let { s ->
             com.berkeozkul.babylog.ui.TimeMode.entries.firstOrNull { it.name == s }?.let { com.berkeozkul.babylog.ui.TimePickerPrefs.mode = it }
         }
@@ -425,7 +428,22 @@ private fun BabyLogBottomNavigation(selected: Tab?, onSelect: (Tab) -> Unit) {
     val colors = com.berkeozkul.babylog.ui.LocalBebekColors.current
     Column(Modifier.fillMaxWidth().background(colors.background).navigationBarsPadding()) {
         Spacer(Modifier.fillMaxWidth().height(1.dp).background(colors.border))
-        Row(Modifier.fillMaxWidth().height(58.dp).padding(horizontal = 4.dp)) {
+        // Gösterge çizgisi seçili sekmeye kayar; sekme değişiminde titreşim yok.
+        val reduceNav = com.berkeozkul.babylog.ui.motion.LocalReduceMotion.current
+        Box(Modifier.fillMaxWidth().height(58.dp).padding(horizontal = 4.dp)) {
+        androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val slot = maxWidth / Tab.entries.size
+            val idx = selected?.let { Tab.entries.indexOf(it) } ?: -1
+            val x by androidx.compose.animation.core.animateDpAsState(
+                slot * idx.coerceAtLeast(0) + (slot - 32.dp) / 2,
+                if (reduceNav) androidx.compose.animation.core.snap() else androidx.compose.animation.core.spring(dampingRatio = 0.8f, stiffness = 500f), label = "navInd",
+            )
+            if (idx >= 0) Spacer(
+                Modifier.offset(x = x).width(32.dp).height(3.dp)
+                    .clip(RoundedCornerShape(bottomStart = 3.dp, bottomEnd = 3.dp)).background(colors.action)
+            )
+        }
+        Row(Modifier.fillMaxSize()) {
             Tab.entries.forEach { item ->
                 val isSelected = selected == item
                 val color = when {
@@ -447,21 +465,16 @@ private fun BabyLogBottomNavigation(selected: Tab?, onSelect: (Tab) -> Unit) {
                         .clickable(role = Role.Tab) { onSelect(item) },
                     contentAlignment = Alignment.Center,
                 ) {
-                    if (isSelected) {
-                        Spacer(
-                            Modifier
-                                .align(Alignment.TopCenter)
-                                .width(32.dp)
-                                .height(3.dp)
-                                .clip(RoundedCornerShape(bottomStart = 3.dp, bottomEnd = 3.dp))
-                                .background(colors.action)
-                        )
-                    }
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        // Seçilen ikon dolu varyanta geçer ve yaylı 1→1.15→1 büyür.
+                        val navScale = androidx.compose.runtime.remember { androidx.compose.animation.core.Animatable(1f) }
+                        androidx.compose.runtime.LaunchedEffect(isSelected) {
+                            if (isSelected && !reduceNav) { navScale.animateTo(1.15f, androidx.compose.animation.core.tween(110)); navScale.animateTo(1f, androidx.compose.animation.core.spring(dampingRatio = 0.45f, stiffness = 400f)) }
+                        }
                         androidx.compose.material3.Icon(
                             if (isSelected) com.berkeozkul.babylog.ui.BebekIcons.navSelected(icon) else com.berkeozkul.babylog.ui.BebekIcons.line(icon, 1.75f),
                             contentDescription = null,
-                            modifier = Modifier.size(24.dp),
+                            modifier = Modifier.size(24.dp).graphicsLayer { scaleX = navScale.value; scaleY = navScale.value },
                             tint = color,
                         )
                         Spacer(Modifier.height(2.dp))
@@ -477,6 +490,7 @@ private fun BabyLogBottomNavigation(selected: Tab?, onSelect: (Tab) -> Unit) {
                     }
                 }
             }
+        }
         }
     }
 }

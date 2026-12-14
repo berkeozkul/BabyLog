@@ -129,7 +129,7 @@ internal fun RecentLogSection(
     if (sorted.isEmpty()) {
         Text("Son kayıtlar", fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong, modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 12.dp))
         Column(Modifier.fillMaxWidth().padding(horizontal = 32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Box(Modifier.size(64.dp).clip(CircleShape).background(c.surface).border(1.dp, c.border, CircleShape), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(64.dp).then(with(com.berkeozkul.babylog.ui.motion.AliveMods) { Modifier.breathing() }).clip(CircleShape).background(c.surface).border(1.dp, c.border, CircleShape), contentAlignment = Alignment.Center) {
                 BebekIcon(BebekIcons.Calendar, null, size = 26.dp, tint = c.textMuted)
             }
             Text("Bugün henüz kayıt yok", fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 16.dp))
@@ -217,7 +217,7 @@ private fun SwipeRow(e: Event, r: RecentRow, isLast: Boolean, swipeable: Boolean
         ) {
             Column(Modifier.width(40.dp).fillMaxHeight(), horizontalAlignment = Alignment.CenterHorizontally) {
                 Box(
-                    Modifier.size(40.dp).clip(CircleShape).background(if (r.ongoing) c.action else c.surfaceSubtle),
+                    Modifier.size(40.dp).then(with(com.berkeozkul.babylog.ui.motion.AliveMods) { Modifier.dropping(appear) }).clip(CircleShape).background(if (r.ongoing) c.action else c.surfaceSubtle),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(

@@ -101,7 +101,7 @@ internal fun TabTopBar(
                     .clickable(onClickLabel = "Nini'ye sor", onClick = actions.onAssistant)
                     .semantics { contentDescription = "Nini'ye sor" },
                 contentAlignment = Alignment.Center,
-            ) { NiniOwl(34.dp, animate = false, modifier = Modifier.clearAndSetSemantics { }) }
+            ) { NiniOwl(34.dp, animate = true, modifier = Modifier.clearAndSetSemantics { }) }
             Box(
                 Modifier.size(48.dp).clip(CircleShape).clickable(onClickLabel = "Sesle kaydet", onClick = actions.onVoice)
                     .pushToTalk()

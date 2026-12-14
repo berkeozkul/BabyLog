@@ -218,6 +218,13 @@ fun HomeSettingsScreen(
                 }
             } else Text("Bebek profiline cinsiyet eklediğinizde renk seçenekleri burada görünür.", fontSize = 14.sp, color = c.textMuted, modifier = Modifier.padding(16.dp))
         }
+        AppearanceHeader("Dokunsal geri bildirim")
+        AppearanceCard {
+            SetRow(LineIcons.Bell, "Titreşim", "Kayıt, zamanlayıcı ve hatalarda hafif titreşim", sw = com.berkeozkul.babylog.ui.motion.HapticPrefs.enabled) {
+                com.berkeozkul.babylog.ui.motion.HapticPrefs.enabled = it
+                scope.launch { repo.setSetting("sync_" + com.berkeozkul.babylog.ui.motion.HapticPrefs.KEY, "$it") }
+            }
+        }
         AppearanceHeader("Hızlı ekle menüsü", "Sırala: basılı tut, sürükle")
         AppearanceCard {
             bar.forEachIndexed { i, type ->
