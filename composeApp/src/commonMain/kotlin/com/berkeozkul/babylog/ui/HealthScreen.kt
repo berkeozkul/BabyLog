@@ -639,6 +639,8 @@ private fun IllnessSection(repo: Repository) {
 
         // ---- Ateş girişi ----
         item {
+            val focus = androidx.compose.ui.platform.LocalFocusManager.current
+            val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
             Row(
                 Modifier.padding(horizontal = 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -655,6 +657,7 @@ private fun IllnessSection(repo: Repository) {
                     onClick = {
                         val v = temp.replace(',', '.').toDoubleOrNull()
                         if (v != null && v in 30.0..45.0) {
+                            focus.clearFocus(); keyboard?.hide()
                             scope.launch {
                                 repo.addEvent("TEMP", temp.replace('.', ',') + " °C")
                                 temp = ""

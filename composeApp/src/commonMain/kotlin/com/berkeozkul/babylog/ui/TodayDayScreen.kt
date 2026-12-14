@@ -1205,6 +1205,7 @@ fun TodayDayScreen(
                 type = type,
                 onDismiss = { dialogFor = null; pumpDoneMin = null },
                 onSave = { detail ->
+                    dialogFor = null // sayfa hemen kapanır; kayıt arkada yazılır
                     scope.launch {
                         val d = if (type == "PUMP" && pumpDoneMin != null) listOfNotNull(detail, formatMinutes(pumpDoneMin!!)).joinToString(" · ") else detail
                         pumpDoneMin = null
