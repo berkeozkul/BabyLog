@@ -18,6 +18,17 @@ object LiveActivityBridge {
 
 actual object LiveStatus {
     actual fun update(state: LiveState?) {
+        // Kilit ekranı / ana ekran widget'ları için durum (App Group).
+        runCatching {
+            val g = platform.Foundation.NSUserDefaults(suiteName = "group.com.berkeozkul.babylog")
+            g.setObject(state?.kind?.name ?: "", forKey = "widget_kind")
+            g.setDouble((state?.startEpochMs ?: 0L) / 1000.0, forKey = "widget_kind_since")
+            if (state?.kind == LiveState.Kind.AWAKE) {
+                g.setObject(state.windowStart.orEmpty(), forKey = "widget_next_sleep")
+                g.setDouble((state.windowStartMs ?: 0L) / 1000.0, forKey = "widget_next_sleep_at")
+            }
+            if (state?.kind == LiveState.Kind.SLEEP) g.setDouble((state.windowEndMs ?: 0L) / 1000.0, forKey = "widget_wake_at")
+        }
         val h = LiveActivityBridge.host ?: return
         if (state == null) h.end()
         else h.update(

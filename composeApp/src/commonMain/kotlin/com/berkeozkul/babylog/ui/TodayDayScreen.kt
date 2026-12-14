@@ -451,10 +451,15 @@ fun TodayDayScreen(
                     windowEndMs = if (avgSleepMin > 0) ms(it) + avgSleepMin * 60_000L else null,
                 )
             }
-            nursing != null -> LiveState(
-                LiveState.Kind.NURSE, baby.name, ms(nursing!!.first), side = nursing!!.second,
-                pausedElapsedMs = nursingPausedAt?.let { ms(it) - ms(nursing!!.first) },
-            )
+            nursing != null -> {
+                // Kilit ekranı kartındaki taraf kutuları için: "sides:solSn|sağSn|segmentBaşıMs"
+                val sides = com.berkeozkul.babylog.live.NursingSides.read(repo, nursing!!.first)
+                LiveState(
+                    LiveState.Kind.NURSE, baby.name, ms(nursing!!.first), side = nursing!!.second,
+                    pausedElapsedMs = nursingPausedAt?.let { ms(it) - ms(nursing!!.first) },
+                    note = "sides:${sides.sol}|${sides.sag}|${ms(sides.segStart)}",
+                )
+            }
             pump != null -> LiveState(
                 LiveState.Kind.PUMP, baby.name, ms(pump!!.first), targetMs = pump!!.second * 60_000L,
                 note = "Hedef ${formatMinutes(pump!!.second)}",
