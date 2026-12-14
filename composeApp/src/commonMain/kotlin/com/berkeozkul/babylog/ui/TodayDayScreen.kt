@@ -491,6 +491,20 @@ fun TodayDayScreen(
             }
             else -> NiniState.NOD
         }
+        val nowMs = Clock.System.now().toEpochMilliseconds()
+        val prevFoods = if (type == "FOOD") repo.eventsOfType("FOOD", 300).first().count { e -> e.detail == detail } else 0
+        if (type == "FOOD" && !detail.isNullOrBlank() && prevFoods <= 1) {
+            showVoice(VoiceToast(label, " · yeni besin", "3 gün izle", NiniState.SPOON) {
+                (1..3).forEach { i -> notifier.schedule("allergy_${added?.id}_$i", "Alerji takibi · $i. gün", "${baby.name}: $detail sonrası kızarıklık, kusma, ishal var mı?", nowMs + i * 86_400_000L) }
+                voiceToast = null
+            }); return
+        }
+        if (type == "VACCINE") {
+            showVoice(VoiceToast(label, " · aşı sonrası", "Ateş hatırlat", NiniState.BRAVE) {
+                listOf(6, 12, 24).forEach { h -> notifier.schedule("vacfever_${added?.id}_$h", "Aşı sonrası ateş ölçümü", "${baby.name} için ateşi ölçmeyi unutmayın.", nowMs + h * 3_600_000L) }
+                voiceToast = null
+            }); return
+        }
         showVoice(VoiceToast(label, " · ${sheetTime(Repository.now())}$extra", "Geri al", ns) { scope.launch { added?.let { repo.deleteEvent(it.id) }; voiceToast = null } })
     }
     var voiceOpen by remember { mutableStateOf(false) }
@@ -780,6 +794,7 @@ fun TodayDayScreen(
                                 since = start?.let(::dayTimeFromDate).orEmpty(),
                                 usual = if (avgSleepMin > 0) formatMinutes(avgSleepMin) else null,
                                 onWake = ::endSleep,
+                                tea = start != null && daySecondsBetween(start, now) >= 600,
                                 onEdit = { editEvent = sleepingEvent },
                             )
                         }

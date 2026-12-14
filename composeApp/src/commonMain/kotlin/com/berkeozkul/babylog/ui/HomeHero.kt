@@ -81,7 +81,7 @@ private fun HeroButton(text: String, filled: Boolean, onClick: () -> Unit, modif
 
 /** Uyuyor: koyu kart, canlı sayaç, Uyandı / Düzenle. */
 @Composable
-internal fun HeroSleeping(elapsed: String, since: String, usual: String?, onWake: () -> Unit, onEdit: () -> Unit) {
+internal fun HeroSleeping(elapsed: String, since: String, usual: String?, onWake: () -> Unit, onEdit: () -> Unit, tea: Boolean = false) {
     val cs = MaterialTheme.colorScheme
     Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp).fillMaxWidth().clip(HeroShape).background(cs.primary).padding(18.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -91,10 +91,11 @@ internal fun HeroSleeping(elapsed: String, since: String, usual: String?, onWake
             val seen = remember { MutableTransitionState(reduce) }.apply { targetState = true }
             val rise = with(androidx.compose.ui.platform.LocalDensity.current) { 16.dp.roundToPx() }
             AnimatedVisibility(seen, enter = slideInVertically(tween(Alive.STATUS_ICON_MS)) { rise } + fadeIn(tween(Alive.STATUS_ICON_MS))) {
-                NiniMascot(NiniState.SLEEP, 54.dp, fallback = { Icon(LineIcons.Moon, null, tint = Color.White, modifier = Modifier.size(22.dp)) })
+                NiniMascot(if (tea) NiniState.TEA else NiniState.SLEEP, 54.dp, fallback = { Icon(LineIcons.Moon, null, tint = Color.White, modifier = Modifier.size(22.dp)) })
             }
         }
         RollingText(elapsed, Color.White, 48.sp, Modifier.padding(top = 4.dp))
+        if (tea) Text("Siz de bir çay molası verebilirsiniz.", fontSize = 13.sp, color = Color.White.copy(alpha = 0.85f))
         Text(listOfNotNull("$since’ten beri", usual?.let { "genelde $it uyur" }).joinToString(" · "), fontSize = 14.sp, color = Color.White.copy(alpha = 0.85f))
         Row(Modifier.padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             HeroButton("Uyandı", true, onWake, Modifier.weight(1f))

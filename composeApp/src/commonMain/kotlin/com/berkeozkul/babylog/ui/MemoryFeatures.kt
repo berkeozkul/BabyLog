@@ -304,7 +304,8 @@ internal fun FirstsPage(babyName: String, all: List<Milestone>, onBack: () -> Un
             items.forEach { f ->
                 Row(Modifier.padding(horizontal = 20.dp).height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                     Column(Modifier.width(14.dp).fillMaxHeight(), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Box(Modifier.padding(top = 18.dp).size(12.dp).clip(RoundedCornerShape(6.dp)).background(c.action))
+                        if (f.title.contains("adım", ignoreCase = true)) Box(Modifier.padding(top = 8.dp).requiredSize(28.dp)) { NiniMascot(NiniState.WALK, 28.dp) }
+                        else Box(Modifier.padding(top = 18.dp).size(12.dp).clip(RoundedCornerShape(6.dp)).background(c.action))
                         Box(Modifier.weight(1f).width(2.dp).background(c.border))
                     }
                     // İlk açılışta kart arkadan öne döner (rotationY 180→0, 600 ms) ve tek halka yayar.
