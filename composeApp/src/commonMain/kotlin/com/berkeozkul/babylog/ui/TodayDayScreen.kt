@@ -776,6 +776,21 @@ fun TodayDayScreen(
             item { PartnerShiftRequestCard(repo) }
             item { MonthlyBanner(repo, baby.name, baby.birthDate, onOpenMemories, Modifier.padding(start = 20.dp, end = 20.dp, bottom = 8.dp)) }
             item { NightActivityCard(repo, events.size, { showFamily = true }, Modifier.padding(start = 20.dp, end = 20.dp, bottom = 8.dp)) }
+            item {
+                // Gece nöbeti desteği: 22–06 arası ve gece en az 2 kayıt varsa tek cümle.
+                val h = now.hour
+                val nightCount = (allEvents + yesterdayEvents).count { e ->
+                    val t = runCatching { LocalDateTime.parse(e.at) }.getOrNull() ?: return@count false
+                    (t.date == today && t.hour < 6) || (t.date == today.minus(DatePeriod(days = 1)) && t.hour >= 22) || (t.date == today && t.hour >= 22)
+                }
+                if ((h >= 22 || h < 6) && nightCount >= 2) Row(
+                    Modifier.padding(start = 20.dp, end = 20.dp, bottom = 8.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(DaySurface).padding(10.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    NiniMascot(NiniState.NIGHT, 40.dp, priority = 5)
+                    Text("Saat ${now.hour.toString().padStart(2, '0')}:${now.minute.toString().padStart(2, '0')}. Uzun bir gece oldu, iyi gidiyorsun.", fontSize = 14.sp, color = DayInk)
+                }
+            }
             val emptyDay = events.isEmpty() && sleepingEvent == null && nursing == null && pump == null && !selectedAnalysis
             item { NowPlayingBar(onOpen = onOpenSounds) }
 

@@ -123,7 +123,10 @@ internal fun MedTimerCard(d: MedDose, now: LocalDateTime, onGiven: () -> Unit, o
             Spacer(Modifier.height(6.dp))
             ThinBar((total - left).toFloat() / total, c.health)
         } else {
-            Text("Sonraki doz verilebilir", fontSize = 22.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong, modifier = Modifier.padding(top = 10.dp))
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 10.dp)) {
+                Text("Sonraki doz verilebilir", fontSize = 22.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong, modifier = Modifier.weight(1f))
+                NiniMascot(NiniState.MEDICINE, 40.dp)
+            }
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 10.dp, bottom = 10.dp)) {
                 Text(
                     "VERİLEBİLİR", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = c.success,

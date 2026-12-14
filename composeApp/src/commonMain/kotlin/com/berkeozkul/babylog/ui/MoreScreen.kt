@@ -90,6 +90,8 @@ fun MoreScreen(
         MoreSettingsPage(repo, baby, modifier, onBack = { onSettings(false) }, onBabyProfiles, onFamilySync, onHomeSettings, onNotifications, onVoice, onDataAndBackup, onPrivacy, onHelp)
         return
     }
+    var routines by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    if (routines && repo != null) { RoutinesPage(repo, baby?.name.orEmpty(), { routines = false }, modifier); return }
     val memories = repo?.milestones()?.androidx_collect()
     androidx.compose.runtime.LaunchedEffect(repo) { if (repo != null) Members.load(repo) }
     val members = Members.all.values.map { it.name }.filter { it.isNotBlank() }
@@ -104,6 +106,7 @@ fun MoreScreen(
                 Triple(LineIcons.Image, "Anılar", memories?.let { if (it == 0) "Henüz yok" else "$it anı" } ?: "Fotoğraflar") to onMemories,
                 Triple(LineIcons.Sound, "Uyku sesleri", "Beyaz gürültü") to onSounds,
                 Triple(LineIcons.Mic, "Sesle kayıt", "Elleriniz doluyken") to onVoice,
+                Triple(LineIcons.Sleep, "Rutinler", "Banyo · karın üstü · uyku") to { routines = true },
             )
             Column(Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 tiles.chunked(2).forEach { row ->

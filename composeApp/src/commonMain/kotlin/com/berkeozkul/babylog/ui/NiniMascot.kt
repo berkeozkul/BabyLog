@@ -68,7 +68,12 @@ object NiniPrefs {
     const val SEASON_KEY = "sync_nini_season"
     var animations by mutableStateOf(true)
     var seasonal by mutableStateOf(true)
+    internal var peekDay: String? = null
 }
+
+@Composable
+private fun NiniMascotStatic(size: Dp, modifier: Modifier) =
+    Box(modifier.size(size)) { NiniOwl(size, NiniMood.HAPPY, animate = false, color = MaterialTheme.colorScheme.primary, face = LocalBebekColors.current.surface) }
 
 /**
  * Sahne: ekranda aynı anda tek Nini. Her NiniMascot öncelikle kayıt olur; yalnızca en yüksek öncelikli
@@ -136,6 +141,18 @@ fun NiniMascot(
     val id = remember { NiniStage.claim(priority) }
     DisposableEffect(Unit) { onDispose { NiniStage.release(id) } }
     if (NiniStage.suppress > 0 || !NiniStage.isTop(id)) { fallback(); return }
+    // Düşünme 300 ms'den kısa sürerse görünmez.
+    var thinkReady by remember(state) { mutableStateOf(state != NiniState.THINK) }
+    LaunchedEffect(state) { if (state == NiniState.THINK) { kotlinx.coroutines.delay(300); thinkReady = true } }
+    if (!thinkReady) { fallback(); return }
+    // Boş listede bakıp kaybolma günde en fazla 1 kez; sonrası sakin duruş.
+    val peekOk = remember(state) {
+        if (state != NiniState.PEEK) true else {
+            val d = com.berkeozkul.babylog.data.Repository.today().toString()
+            (NiniPrefs.peekDay != d).also { NiniPrefs.peekDay = d }
+        }
+    }
+    if (state == NiniState.PEEK && !peekOk) { NiniMascotStatic(size, modifier); return }
     val st = if (NiniStage.alert > 0) NiniState.RETREAT else state
     val still = LocalReduceMotion.current || !NiniPrefs.animations || st == NiniState.RETREAT
     val ink = MaterialTheme.colorScheme.primary

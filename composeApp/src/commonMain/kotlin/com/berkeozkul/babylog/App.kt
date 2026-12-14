@@ -192,13 +192,19 @@ fun App(
             // Yönetici: yeni üye katıldıysa bilgi bildirimi (her ~30 sn'de bir bakılır)
             if (tick++ % 6 == 0 && sync.familyCode()?.isNotBlank() == true) {
                 sync.takeMemberEvents().forEachIndexed { i, text ->
+                    com.berkeozkul.babylog.ui.motion.SyncStatus.welcome = text
                     notifier.schedule("member_join_" + kotlinx.datetime.Clock.System.now().toEpochMilliseconds() + "_" + i, "Aile", text,
                         kotlinx.datetime.Clock.System.now().toEpochMilliseconds() + 1_000)
                 }
             }
             com.berkeozkul.babylog.ui.motion.SyncStatus.syncing = true
             runCatching { sync.syncOnce() }
-                .also { com.berkeozkul.babylog.ui.motion.SyncStatus.syncing = false; com.berkeozkul.babylog.ui.motion.SyncStatus.lastOk = it.getOrNull() == true }
+                .also {
+                    com.berkeozkul.babylog.ui.motion.SyncStatus.syncing = false
+                    com.berkeozkul.babylog.ui.motion.SyncStatus.lastOk = it.getOrNull() == true
+                    com.berkeozkul.babylog.ui.motion.SyncStatus.hasFamily = sync.familyCode()?.isNotBlank() == true
+                    com.berkeozkul.babylog.ui.motion.SyncStatus.offline = com.berkeozkul.babylog.ui.motion.SyncStatus.hasFamily && it.isFailure
+                }
                 .onSuccess {
                     syncError = false
                     if (!tokensRegistered && sync.familyCode()?.isNotBlank() == true && com.berkeozkul.babylog.live.LivePush.tokens.isNotEmpty()) {

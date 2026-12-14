@@ -83,6 +83,8 @@ fun eventStyle(type: String): EventStyle = when (type) {
     "WATER" -> EventStyle(LineIcons.Water, "Su", BebekColors.DiaperBg, BebekColors.DiaperFg)
     "MOMSLEEP" -> EventStyle(LineIcons.Sleep, "Anne uykusu", BebekColors.SleepBg, BebekColors.SleepFg)
     "PERIOD" -> EventStyle(LineIcons.Calendar, "Döngü", BebekColors.NurseBg, BebekColors.NurseFg)
+    "BATH" -> EventStyle(LineIcons.Water, "Banyo", BebekColors.DiaperBg, BebekColors.DiaperFg)
+    "TUMMY" -> EventStyle(LineIcons.Report, "Karın üstü", BebekColors.WakeBg, BebekColors.WakeFg)
     "SIZE" -> EventStyle(Icons.Filled.Checkroom, "Beden", BebekColors.WakeBg, BebekColors.WakeFg)
     else -> EventStyle(LineIcons.Report, type, BebekColors.SleepBg, BebekColors.SleepFg)
 }

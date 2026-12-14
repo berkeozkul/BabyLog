@@ -313,4 +313,10 @@ fun celebrateModifier(trigger: Any?, color: Color): Modifier = Modifier.celebrat
 object SyncStatus {
     var syncing by mutableStateOf(false)
     var lastOk by mutableStateOf(false)
+    /** Aile eşitlemesi kurulu mu (Nini çevrimdışı hali yalnız o zaman). */
+    var hasFamily by mutableStateOf(false)
+    /** Son eşitleme denemesi ağ/sunucu hatasıyla bitti. */
+    var offline by mutableStateOf(false)
+    /** Aileye yeni katılan kişi metni (Nini el sallar); gösterildikten sonra temizlenir. */
+    var welcome by mutableStateOf<String?>(null)
 }

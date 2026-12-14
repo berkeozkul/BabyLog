@@ -56,12 +56,16 @@ internal fun greetingFor(hour: Int) = when (hour) {
 @Composable
 internal fun GreetingOverlay(repo: Repository, babyName: String) {
     var show by remember { mutableStateOf(false) }
+    var bubble by remember { mutableStateOf<String?>(null) }
     val today = Repository.today().toString()
     LaunchedEffect(Unit) {
         if (repo.getSetting(GREET_KEY) != today) {
             repo.setSetting(GREET_KEY, today)
+            val night = nightSleepMinutes(repo)
             show = true
-            delay(Alive2.GREETING_MS)
+            delay(300)
+            bubble = if (night >= 60 && babyName.isNotBlank()) "${greetingFor(Repository.now().hour)}! $babyName gece ${formatMinutes(night)} uyudu." else null
+            delay(3_000)
             show = false
         }
     }
@@ -75,6 +79,7 @@ internal fun GreetingOverlay(repo: Repository, babyName: String) {
         ) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 NiniMascot(NiniState.WAVE, 72.dp, priority = 9)
+                bubble?.let { Text(it, fontSize = 15.sp, color = c.textStrong, modifier = Modifier.padding(top = 10.dp).clip(RoundedCornerShape(12.dp)).background(c.surface).padding(horizontal = 12.dp, vertical = 6.dp)) }
                 Text(greetingFor(Repository.now().hour), fontSize = 30.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong, modifier = Modifier.padding(top = 16.dp))
                 if (babyName.isNotBlank()) Text("$babyName ile yeni bir gün", fontSize = 16.sp, color = c.textMuted, modifier = Modifier.padding(top = 6.dp))
             }
@@ -115,5 +120,17 @@ internal fun StreakCard(repo: Repository, refresh: Any?, modifier: Modifier = Mo
                 }
             }
         }
+    }
+}
+
+
+/** Dün 18:00'den bu yana başlayan ve 19:00–06:00 arasında başlamış uykuların toplamı (dk). */
+internal suspend fun nightSleepMinutes(repo: Repository): Int {
+    val since = Repository.today().minus(kotlinx.datetime.DatePeriod(days = 1)).toString() + "T18:00"
+    return repo.eventsSince(since).filter { it.type == "SLEEP" && it.detail != null }.filter {
+        val h = runCatching { kotlinx.datetime.LocalDateTime.parse(it.at).hour }.getOrDefault(12); h >= 19 || h < 6
+    }.sumOf { e ->
+        val d = e.detail.orEmpty()
+        (Regex("(\\d+)\\s*sa").find(d)?.groupValues?.get(1)?.toIntOrNull() ?: 0) * 60 + (Regex("(\\d+)\\s*dk").find(d)?.groupValues?.get(1)?.toIntOrNull() ?: 0)
     }
 }

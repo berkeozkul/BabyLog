@@ -113,8 +113,20 @@ internal fun TabTopBar(
                 contentAlignment = Alignment.Center,
             ) {
                 val hr = Repository.now().hour
+                val ss = com.berkeozkul.babylog.ui.motion.SyncStatus
+                // Bağlantı dönünce 3 sn sevinir; yeni aile üyesinde 8 sn el sallar.
+                var happyUntil by remember { mutableStateOf(0L) }
+                var wasOffline by remember { mutableStateOf(false) }
+                LaunchedEffect(ss.offline) {
+                    if (wasOffline && !ss.offline) { happyUntil = kotlinx.datetime.Clock.System.now().toEpochMilliseconds() + 3_000; kotlinx.coroutines.delay(3_000); happyUntil = 0 }
+                    wasOffline = ss.offline
+                }
+                LaunchedEffect(ss.welcome) { if (ss.welcome != null) { kotlinx.coroutines.delay(8_000); ss.welcome = null } }
                 val st = when {
-                    !com.berkeozkul.babylog.ui.motion.SyncStatus.lastOk && com.berkeozkul.babylog.ui.motion.SyncStatus.syncing -> NiniState.THINK
+                    ss.welcome != null -> NiniState.WELCOME
+                    ss.offline -> NiniState.OFFLINE
+                    happyUntil > 0 -> NiniState.HAPPY
+                    ss.syncing && ss.hasFamily -> NiniState.THINK
                     birthState(baby.birthDate) != null -> birthState(baby.birthDate)!!
                     hr >= 22 || hr < 6 -> NiniState.NIGHT
                     else -> NiniState.IDLE
