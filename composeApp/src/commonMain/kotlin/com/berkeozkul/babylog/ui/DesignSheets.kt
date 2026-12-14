@@ -308,11 +308,12 @@ fun AllRecordsSheet(
     val c = LocalBebekColors.current
     val primary = MaterialTheme.colorScheme.primary
     val reduce = com.berkeozkul.babylog.ui.motion.LocalReduceMotion.current
-    // Tasarım: 9 tür, 3 sütun.
+    // Tasarım: 9 tür, 3 sütun; Ek gıda 10. kutu.
     val kinds = listOf(
         "SLEEP" to "Uyku", "NURSE" to "Emzirme", "FEED" to "Süt",
         "DIAPER" to "Bez", "PUMP" to "Sağım", "MED" to "İlaç",
         "TEMP" to "Ateş", "GROWTH" to "Ölçüm", "NOTE" to "Not",
+        "FOOD" to "Ek gıda",
     )
     DesignSheet("Ne kaydedelim?", onDismiss, leading = {
         // Nini +'dan panelin başına uçar (sağ alttan, 0.6 → 1.05 → 1).
@@ -347,6 +348,7 @@ fun AllRecordsSheet(
         Column(Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             kinds.chunked(3).forEachIndexed { r, row ->
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    repeat((3 - row.size) / 2) { Spacer(Modifier.weight(1f)) }
                     row.forEachIndexed { i, (type, label) ->
                         var play by remember { mutableIntStateOf(0) }
                         LaunchedEffect(play) {
@@ -368,6 +370,7 @@ fun AllRecordsSheet(
                             }
                         }
                     }
+                    repeat(3 - row.size - (3 - row.size) / 2) { Spacer(Modifier.weight(1f)) }
                 }
             }
         }
