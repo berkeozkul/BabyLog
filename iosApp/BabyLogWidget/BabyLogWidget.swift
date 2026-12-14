@@ -140,7 +140,8 @@ struct BabyLockWidgetView: View {
             ZStack {
                 AccessoryWidgetBackground()
                 VStack(spacing: 1) {
-                    Image(systemName: "moon").font(.system(size: 13, weight: .semibold))
+                    // Nini çizgisel varyantı (renk sisteme bırakılır: vibrant / accented).
+                    Image(systemName: "bird").font(.system(size: 13, weight: .regular)).widgetAccentable()
                     Text(entry.lastFeedAt == nil && entry.sleepToday == "0:00" ? "—" : entry.sleepToday).font(.system(size: 14, weight: .bold)).monospacedDigit()
                 }
             }
@@ -148,7 +149,7 @@ struct BabyLockWidgetView: View {
             .containerBackground(.clear, for: .widget)
         default:
             VStack(alignment: .leading, spacing: 1) {
-                Text("Son beslenme").font(.system(size: 14, weight: .bold))
+                Label("Son beslenme", systemImage: "bird").font(.system(size: 14, weight: .bold)).widgetAccentable()
                 if let at = entry.lastFeedAt {
                     (Text(entry.lastFeedSide.isEmpty ? "" : "\(entry.lastFeedSide) · ") + Text(at, style: .relative) + Text(" önce"))
                         .font(.system(size: 13)).lineLimit(1)
@@ -208,16 +209,29 @@ private extension Color {
         self.init(.sRGB, red: Double((hex >> 16) & 0xFF) / 255, green: Double((hex >> 8) & 0xFF) / 255, blue: Double(hex & 0xFF) / 255, opacity: alpha)
     }
 }
+private let groupDefaults = UserDefaults(suiteName: "group.com.berkeozkul.babylog") ?? .standard
+/// Kullanıcının uygulamada seçtiği aksan (Green / Blue / Pink), App Group'tan.
+private var accentName: String { groupDefaults.string(forKey: "widget_accent") ?? "Green" }
+
+/// Kilit ekranı kartı: aksanın primaryContainer zemini, onPrimaryContainer metin, primary ana düğme.
 private enum LA {
-    static let ink = Color(hex: 0xE7ECE8)
-    static let muted = Color(hex: 0xA9B3AD)
-    static let card = Color(hex: 0x121819, alpha: 0.92)
-    static let brand = Color(hex: 0x3A594A)
-    static let primary = Color(hex: 0x79B7AD)
-    static let onPrimary = Color(hex: 0x0B2622)
-    static let window = Color(hex: 0x9FAEDC)
-    static let nurse = Color(hex: 0xD0A0C4)
-    static let secondary = Color(hex: 0xE7ECE8, alpha: 0.12)
+    static var container: Color { switch accentName { case "Blue": return Color(hex: 0xD8E4EF); case "Pink": return Color(hex: 0xEDDDE5); default: return Color(hex: 0xD5E7E2) } }
+    static var onContainer: Color { switch accentName { case "Blue": return Color(hex: 0x28384F); case "Pink": return Color(hex: 0x4A2D38); default: return Color(hex: 0x173F3B) } }
+    static var accentPrimary: Color { switch accentName { case "Blue": return Color(hex: 0x496489); case "Pink": return Color(hex: 0x815264); default: return Color(hex: 0x2E6F68) } }
+    /// Dynamic Island (siyah zemin) için aksanın açık tonu.
+    static var islandLight: Color { switch accentName { case "Blue": return Color(hex: 0x8CACD2); case "Pink": return Color(hex: 0xCB98AC); default: return Color(hex: 0x79B7AD) } }
+    static var ink: Color { onContainer }
+    static var muted: Color { onContainer.opacity(0.7) }
+    static var card: Color { container }
+    static var brand: Color { accentPrimary }
+    static var primary: Color { accentPrimary }
+    static let onPrimary = Color.white
+    // Dynamic Island metin renkleri (zemin sistem siyahı).
+    static let islandInk = Color(hex: 0xE7ECE8)
+    static let islandMuted = Color(hex: 0xA9B3AD)
+    static var window: Color { accentPrimary }
+    static var nurse: Color { accentPrimary }
+    static var secondary: Color { onContainer.opacity(0.10) }
     static let pill = Color(hex: 0x1F2626)
 }
 
@@ -242,14 +256,14 @@ private extension BabyActivityAttributes.ContentState {
         default: return "sun.max"
         }
     }
-    var islandTint: Color { kind == "NURSE" || kind == "PUMP" ? LA.nurse : LA.window }
+    var islandTint: Color { LA.islandLight }
     func who(_ fallback: String) -> String { name ?? fallback }
 }
 
 private struct AppBadge: View {
     var body: some View {
         RoundedRectangle(cornerRadius: 6).fill(LA.brand).frame(width: 22, height: 22)
-            .overlay(Image(systemName: "moon.stars.fill").font(.system(size: 11, weight: .semibold)).foregroundStyle(LA.ink))
+            .overlay(Image(systemName: "moon.stars.fill").font(.system(size: 11, weight: .semibold)).foregroundStyle(Color.white))
     }
 }
 
@@ -299,16 +313,72 @@ private struct ActionTile: View {
     var radius: CGFloat = 12
     var height: CGFloat = 44
     var secondaryFill: Color = LA.secondary
+    var ink: Color? = nil
     var body: some View {
         let action = url.components(separatedBy: "/").last ?? ""
         let label = Text(title).font(.system(size: 16, weight: .semibold))
-            .foregroundStyle(primary ? LA.onPrimary : LA.ink)
+            .foregroundStyle(primary ? LA.onPrimary : (ink ?? LA.ink))
             .frame(maxWidth: .infinity, minHeight: height)
             .background(primary ? LA.primary : secondaryFill, in: RoundedRectangle(cornerRadius: radius))
         if url.hasPrefix("babylog://live/"), backgroundActions.contains(action) {
             Button(intent: LiveActionIntent(action: action)) { label }.buttonStyle(.plain)
         } else {
             Link(destination: URL(string: url)!) { label }
+        }
+    }
+}
+
+/// Emzirme: iki taraf kutusu (aktif: beyaz zemin + primary çerçeve) ve son taraf bilgisi.
+private struct NurseSides: View {
+    let state: BabyActivityAttributes.ContentState
+    var body: some View {
+        let last = groupDefaults.string(forKey: "widget_last_feed_side") ?? ""
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 8) {
+                ForEach(["Sol", "Sağ"], id: \.self) { side in
+                    let active = side == state.side
+                    Text(active ? "\(side) · aktif" : side)
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(active ? LA.primary : LA.ink)
+                        .frame(maxWidth: .infinity, minHeight: 34)
+                        .background(active ? Color.white : LA.secondary, in: RoundedRectangle(cornerRadius: 10))
+                        .overlay(RoundedRectangle(cornerRadius: 10).stroke(active ? LA.primary : .clear, lineWidth: 1.5))
+                }
+            }
+            if !last.isEmpty { Text("Son taraf: \(last)").font(.system(size: 12)).foregroundStyle(LA.muted) }
+        }
+    }
+}
+
+/// Uyku zaman çubuğu: başlangıç, son beslenme ve tahmini uyanış noktaları; şu anki konum ProgressView.
+private struct SleepTimeline: View {
+    let state: BabyActivityAttributes.ContentState
+    var body: some View {
+        let feedAt: Date? = { let t = groupDefaults.double(forKey: "widget_last_feed_at"); return t > 0 ? Date(timeIntervalSince1970: t) : nil }()
+        let wake = state.windowTo ?? state.start.addingTimeInterval(90 * 60)
+        let from = min(feedAt ?? state.start, state.start)
+        let total = max(wake.timeIntervalSince(from), 60)
+        VStack(spacing: 4) {
+            GeometryReader { g in
+                let w = g.size.width
+                let x = { (d: Date) -> CGFloat in CGFloat(min(max(d.timeIntervalSince(from) / total, 0), 1)) * w }
+                ZStack(alignment: .leading) {
+                    ProgressView(timerInterval: from...wake, countsDown: false, label: { EmptyView() }, currentValueLabel: { EmptyView() })
+                        .progressViewStyle(.linear).tint(LA.primary)
+                    if let f = feedAt, f < state.start { Circle().fill(LA.muted).frame(width: 8, height: 8).offset(x: x(f) - 4) }
+                    Circle().fill(LA.primary).frame(width: 10, height: 10).offset(x: x(state.start) - 5)
+                    Circle().stroke(LA.primary, lineWidth: 2).frame(width: 10, height: 10).offset(x: w - 10)
+                }
+                .frame(height: 12)
+            }
+            .frame(height: 12)
+            HStack {
+                if let f = feedAt, f < state.start { Text("Beslenme \(hhmm(f))") }
+                Text("Uyudu \(hhmm(state.start))")
+                Spacer()
+                Text("~\(hhmm(wake)) uyanış")
+            }
+            .font(.system(size: 12)).foregroundStyle(LA.muted).monospacedDigit()
         }
     }
 }
@@ -326,11 +396,12 @@ private struct TargetBar: View {
 /// Aynı anda süren diğer bebekler: ad · durum · süre.
 private struct OtherRows: View {
     let rows: [BabyActivityAttributes.LiveRow]
+    var island = false
     var body: some View {
         VStack(spacing: 6) {
             ForEach(rows, id: \.self) { r in
                 HStack {
-                    Text("\(r.name) · \(kindWord(r.kind))").font(.system(size: 14)).foregroundStyle(LA.muted)
+                    Text("\(r.name) · \(kindWord(r.kind))").font(.system(size: 14)).foregroundStyle(island ? LA.islandMuted : LA.muted)
                     Spacer()
                     Group {
                         if let p = r.pausedSeconds {
@@ -339,7 +410,7 @@ private struct OtherRows: View {
                             Text(timerInterval: r.start...Date.distantFuture, countsDown: false)
                         }
                     }
-                    .font(.system(size: 15, weight: .semibold)).monospacedDigit().foregroundStyle(LA.ink)
+                    .font(.system(size: 15, weight: .semibold)).monospacedDigit().foregroundStyle(island ? LA.islandLight : LA.ink)
                     .multilineTextAlignment(.trailing).frame(maxWidth: 80, alignment: .trailing)
                 }
             }
@@ -419,7 +490,11 @@ private struct LockCard: View {
                 EmptyView()
             } else if s.kind == "PUMP" {
                 TargetBar(state: s).padding(.top, 8)
-            } else if s.kind != "NURSE", s.windowTo != nil {
+            } else if s.kind == "SLEEP" {
+                SleepTimeline(state: s).padding(.top, 8)
+            } else if s.kind == "NURSE" {
+                NurseSides(state: s).padding(.top, 8)
+            } else if s.windowTo != nil {
                 WindowBar(state: s).padding(.top, 8)
             }
             Group {
@@ -467,60 +542,60 @@ struct BabyLiveActivity: Widget {
         ActivityConfiguration(for: BabyActivityAttributes.self) { ctx in
             LockCard(name: ctx.state.who(ctx.attributes.babyName), s: ctx.state)
                 .activityBackgroundTint(LA.card)
-                .activitySystemActionForegroundColor(LA.ink)
+                .activitySystemActionForegroundColor(LA.onContainer)
         } dynamicIsland: { ctx in
             let s = ctx.state
             return DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {
                     HStack(spacing: 10) {
                         AppBadge()
-                        Text(s.summary != nil ? s.who(ctx.attributes.babyName) : "\(s.who(ctx.attributes.babyName)) \(s.statusWord)").font(.system(size: 15)).foregroundStyle(LA.ink).fixedSize()
+                        Text(s.summary != nil ? s.who(ctx.attributes.babyName) : "\(s.who(ctx.attributes.babyName)) \(s.statusWord)").font(.system(size: 15)).foregroundStyle(LA.islandLight).fixedSize()
                     }
                     .padding(.leading, 4)
                 }
                 DynamicIslandExpandedRegion(.trailing) {
                     Group { if s.summary == nil { ElapsedText(state: s) } }.font(.system(size: 22, weight: .bold)).monospacedDigit()
-                        .foregroundStyle(LA.ink).multilineTextAlignment(.trailing).frame(maxWidth: 90, alignment: .trailing)
+                        .foregroundStyle(LA.islandLight).multilineTextAlignment(.trailing).frame(maxWidth: 90, alignment: .trailing)
                         .padding(.trailing, 4)
                 }
                 DynamicIslandExpandedRegion(.bottom) {
                     if let summary = s.summary {
                         HStack(spacing: 8) {
-                            Text(summary).font(.system(size: 15, weight: .semibold)).foregroundStyle(LA.ink).lineLimit(2)
+                            Text(summary).font(.system(size: 15, weight: .semibold)).foregroundStyle(LA.islandLight).lineLimit(2)
                             Spacer()
-                            ActionTile(title: "Geri al", url: "babylog://live/live_undo", primary: false, radius: 20, height: 40, secondaryFill: LA.pill).frame(width: 96)
+                            ActionTile(title: "Geri al", url: "babylog://live/live_undo", primary: false, radius: 20, height: 40, secondaryFill: LA.pill, ink: LA.islandLight).frame(width: 96)
                         }
                         .padding(.horizontal, 4)
                     } else {
                     VStack(alignment: .leading, spacing: 0) {
                         if s.kind == "NURSE", let p = s.pausedSeconds {
-                            Text("Duraklatıldı · \(Int(p) / 60) dk").font(.system(size: 14)).foregroundStyle(LA.muted)
+                            Text("Duraklatıldı · \(Int(p) / 60) dk").font(.system(size: 14)).foregroundStyle(LA.islandMuted)
                         } else if s.kind == "PUMP" {
-                            Text([s.note, s.since].compactMap { $0 }.joined(separator: " · ")).font(.system(size: 14)).foregroundStyle(LA.muted)
+                            Text([s.note, s.since].compactMap { $0 }.joined(separator: " · ")).font(.system(size: 14)).foregroundStyle(LA.islandMuted)
                             TargetBar(state: s).padding(.top, 10)
                         } else if s.kind == "AWAKE", !s.windowStart.isEmpty {
-                            Text("Uyku penceresi \(s.windowStart) – \(s.windowEnd)").font(.system(size: 14)).foregroundStyle(LA.muted)
+                            Text("Uyku penceresi \(s.windowStart) – \(s.windowEnd)").font(.system(size: 14)).foregroundStyle(LA.islandMuted)
                         } else if s.kind == "SLEEP" {
-                            Text([s.since, s.note].compactMap { $0 }.joined(separator: " · ")).font(.system(size: 14)).foregroundStyle(LA.muted)
+                            Text([s.since, s.note].compactMap { $0 }.joined(separator: " · ")).font(.system(size: 14)).foregroundStyle(LA.islandMuted)
                         } else {
-                            Text("\(s.side) taraf · \(s.since)").font(.system(size: 14)).foregroundStyle(LA.muted)
+                            Text("\(s.side) taraf · \(s.since)").font(.system(size: 14)).foregroundStyle(LA.islandMuted)
                         }
                         if s.kind != "NURSE", s.kind != "PUMP", s.windowTo != nil { WindowBar(state: s).padding(.top, 10) }
                         HStack(spacing: 8) {
                             switch s.kind {
-                            case "SLEEP": ActionTile(title: "Uyandı", url: "babylog://live/wake", primary: true, radius: 20, height: 40, secondaryFill: LA.pill)
+                            case "SLEEP": ActionTile(title: "Uyandı", url: "babylog://live/wake", primary: true, radius: 20, height: 40, secondaryFill: LA.pill, ink: LA.islandLight)
                             case "NURSE":
-                                if s.paused { ActionTile(title: "Devam et", url: "babylog://live/nurse_pause", primary: false, radius: 20, height: 40, secondaryFill: LA.pill) }
-                                ActionTile(title: "Bitir", url: "babylog://live/nurse_end", primary: true, radius: 20, height: 40, secondaryFill: LA.pill)
-                            case "PUMP": ActionTile(title: "Bitir ve ml gir", url: "babylog://live/pump_end", primary: true, radius: 20, height: 40, secondaryFill: LA.pill)
-                            default: ActionTile(title: "Uyudu", url: "babylog://live/sleep", primary: true, radius: 20, height: 40, secondaryFill: LA.pill)
+                                if s.paused { ActionTile(title: "Devam et", url: "babylog://live/nurse_pause", primary: false, radius: 20, height: 40, secondaryFill: LA.pill, ink: LA.islandLight) }
+                                ActionTile(title: "Bitir", url: "babylog://live/nurse_end", primary: true, radius: 20, height: 40, secondaryFill: LA.pill, ink: LA.islandLight)
+                            case "PUMP": ActionTile(title: "Bitir ve ml gir", url: "babylog://live/pump_end", primary: true, radius: 20, height: 40, secondaryFill: LA.pill, ink: LA.islandLight)
+                            default: ActionTile(title: "Uyudu", url: "babylog://live/sleep", primary: true, radius: 20, height: 40, secondaryFill: LA.pill, ink: LA.islandLight)
                             }
                             if !(s.kind == "NURSE" && s.paused) {
-                                ActionTile(title: "Uygulamayı aç", url: "babylog://open", primary: false, radius: 20, height: 40, secondaryFill: LA.pill)
+                                ActionTile(title: "Uygulamayı aç", url: "babylog://open", primary: false, radius: 20, height: 40, secondaryFill: LA.pill, ink: LA.islandLight)
                             }
                         }
                         .padding(.top, 12)
-                        if let rows = s.rows, !rows.isEmpty { OtherRows(rows: rows).padding(.top, 10) }
+                        if let rows = s.rows, !rows.isEmpty { OtherRows(rows: rows, island: true).padding(.top, 10) }
                     }
                     .padding(.horizontal, 4)
                     }
@@ -529,7 +604,7 @@ struct BabyLiveActivity: Widget {
                 Image(systemName: s.summary != nil ? "checkmark" : s.islandIcon).font(.system(size: 14, weight: .semibold)).foregroundStyle(s.islandTint)
             } compactTrailing: {
                 Group { if s.summary == nil { ElapsedText(state: s) } else { Text("Bitti") } }.font(.system(size: 14, weight: .bold)).monospacedDigit()
-                    .foregroundStyle(LA.ink).frame(maxWidth: 52)
+                    .foregroundStyle(LA.islandLight).frame(maxWidth: 52)
             } minimal: {
                 Image(systemName: s.islandIcon).foregroundStyle(s.islandTint)
             }

@@ -4,6 +4,7 @@ import AppIntents
 import BackgroundTasks
 #if canImport(ActivityKit)
 import ActivityKit
+import WidgetKit
 #endif
 
 @main
@@ -81,6 +82,15 @@ struct BabyActivityAttributes: ActivityAttributes {
 final class BabyLiveActivityHost: NSObject, LiveActivityHost {
     override init() {
         super.init()
+        // Aksan değişince: widget timeline'ları ve açık Live Activity yeniden çizilsin.
+        NotificationCenter.default.addObserver(forName: Notification.Name("BabyLogAccentChanged"), object: nil, queue: .main) { _ in
+            WidgetCenter.shared.reloadAllTimelines()
+            Task {
+                for a in Activity<BabyActivityAttributes>.activities where a.activityState == .active {
+                    await a.update(ActivityContent(state: a.content.state, staleDate: nil))
+                }
+            }
+        }
         // Ailedeki diğer telefonlar bu adreslerle kilit ekranı kartını uzaktan başlatır / günceller.
         if #available(iOS 17.2, *) {
             Task {
