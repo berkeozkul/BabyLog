@@ -148,6 +148,8 @@ fun MomRedesignScreen(repo: Repository, baby: Baby, modifier: Modifier = Modifie
             scope.launch { repo.setSetting(com.berkeozkul.babylog.sync.MOM_PRIVATE_DEVICE, myDevice); privateOwner = myDevice; privacySheet = false }
         }
         ChoiceTile("Aileyle paylaş", !hidden, Modifier.padding(top = 8.dp).fillMaxWidth(), 52) {
+            // Gizlemeyi yalnızca gizleyen telefon kaldırabilir.
+            if (privateOwner != null && privateOwner != myDevice) return@ChoiceTile
             scope.launch { repo.setSetting(com.berkeozkul.babylog.sync.MOM_PRIVATE_DEVICE, ""); privateOwner = null; privacySheet = false }
         }
         NoteBox("Gizlediğinizde ailedeki diğer telefonlarda Anne bölümü kilitli görünür ve daha önce eşitlenmiş anne kayıtları oradan silinir. Bu telefondaki kayıtlarınız kalır.")

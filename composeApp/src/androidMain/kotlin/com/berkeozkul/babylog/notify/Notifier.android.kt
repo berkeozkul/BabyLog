@@ -15,6 +15,7 @@ import android.os.Build
 import kotlinx.coroutines.launch
 
 private const val CHANNEL_ID = "babylog"
+private const val ALARM_CHANNEL_ID = "babylog_feed_alarm"
 
 actual class Notifier(private val context: Context) {
 
@@ -26,6 +27,17 @@ actual class Notifier(private val context: Context) {
                 "BabyLog Hatırlatmaları",
                 NotificationManager.IMPORTANCE_HIGH
             )
+        )
+        manager.createNotificationChannel(
+            NotificationChannel(ALARM_CHANNEL_ID, "Beslenme alarmı", NotificationManager.IMPORTANCE_HIGH).apply {
+                setSound(
+                    android.media.RingtoneManager.getDefaultUri(android.media.RingtoneManager.TYPE_ALARM),
+                    android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_ALARM)
+                        .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SONIFICATION).build(),
+                )
+                enableVibration(true)
+                vibrationPattern = longArrayOf(0, 800, 400, 800, 400, 800)
+            }
         )
     }
 
@@ -57,11 +69,18 @@ actual class Notifier(private val context: Context) {
     actual fun schedule(id: String, title: String, body: String, atEpochMillis: Long, category: String?, payload: String?) {
         if (atEpochMillis <= System.currentTimeMillis()) return
         val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-        alarmManager.setAndAllowWhileIdle(
-            AlarmManager.RTC_WAKEUP,
-            atEpochMillis,
-            pendingIntent(id, title, body, category, payload)
-        )
+        val pi = pendingIntent(id, title, body, category, payload)
+        val exactOk = Build.VERSION.SDK_INT < 31 || alarmManager.canScheduleExactAlarms()
+        if (category == NotifyCategory.FEED_ALARM && exactOk) {
+            // Saat simgesi görünen gerçek alarm; Doze'da bile tam zamanında.
+            val show = PendingIntent.getActivity(
+                context, 7, context.packageManager.getLaunchIntentForPackage(context.packageName) ?: Intent(),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            )
+            alarmManager.setAlarmClock(AlarmManager.AlarmClockInfo(atEpochMillis, show), pi)
+        } else {
+            alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, atEpochMillis, pi)
+        }
     }
 
     actual fun cancel(id: String) {
@@ -88,14 +107,16 @@ class NotificationReceiver : BroadcastReceiver() {
             ).build()
         }
 
-        val notification = Notification.Builder(context, CHANNEL_ID)
+        val isAlarm = category == NotifyCategory.FEED_ALARM
+        val notification = Notification.Builder(context, if (isAlarm) ALARM_CHANNEL_ID else CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_popup_reminder)
             .setContentTitle(title)
             .setContentText(body)
             .setStyle(Notification.BigTextStyle().bigText(body))
             .setAutoCancel(true)
+            .apply { if (isAlarm) setCategory(Notification.CATEGORY_ALARM) }
             .apply { actions.forEach { addAction(it) } }
-            .build()
+            .build().also { if (isAlarm) it.flags = it.flags or Notification.FLAG_INSISTENT }
 
         val manager = context.getSystemService(NotificationManager::class.java)
         if (Build.VERSION.SDK_INT < 33 ||

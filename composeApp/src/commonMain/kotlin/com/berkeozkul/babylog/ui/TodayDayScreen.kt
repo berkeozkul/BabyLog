@@ -332,7 +332,8 @@ fun TodayDayScreen(
     }
 
     // Ekranı anında güncelle; kayıt ve kilit ekranı arkadan gelir.
-    fun endNursing() { nursing = null; nursingPausedAt = null; scope.launch { LiveBackground.handle(repo, "nurse_end") } }
+    var showFeedAlarm by remember { mutableStateOf(false) }
+    fun endNursing() { nursing = null; nursingPausedAt = null; showFeedAlarm = true; scope.launch { LiveBackground.handle(repo, "nurse_end") } }
     fun switchNursingSide(side: String) { nursing = nursing?.let { it.first to side }; scope.launch { LiveBackground.handle(repo, if (side == "Sol") "nurse_left" else "nurse_right") } }
     fun toggleNursingPause() { scope.launch { LiveBackground.handle(repo, "nurse_pause") } }
 
@@ -592,6 +593,7 @@ fun TodayDayScreen(
     val pastEvents by produceState(emptyList<Event>(), viewDay, pastTick) {
         value = viewDay?.let { d -> repo.eventsSince("${d}T00:00").filter { it.at <= "${d}T23:59:59" } }.orEmpty()
     }
+    if (showFeedAlarm) FeedAlarmSheet(repo, notifier) { showFeedAlarm = false }
     if (showMilk) {
         MilkStockPage(repo, onBack = { showMilk = false }, modifier = modifier)
         return
@@ -752,6 +754,7 @@ fun TodayDayScreen(
                         diaperMeta = if (diaperList.isEmpty()) null else "$wet ıslak · $dirty kirli",
                     )
                 }
+                item { FeedAlarmStrip(repo, notifier, Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp)) }
                 item { HomeMilkCard(repo, onOpen = { showMilk = true }, modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp)) }
 
                 medDoses.forEach { d ->

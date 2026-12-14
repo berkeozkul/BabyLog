@@ -21,6 +21,8 @@ object NotifyCategory {
     const val WAKE_WINDOW = "wake_window"
     const val MED = "med_dose"
     const val FEED = "feed_due"
+    /** Kullanıcının kurduğu "sonraki beslenme" alarmı: alarm sesiyle çalar. */
+    const val FEED_ALARM = "feed_alarm"
     const val SNOOZE_MS = 15 * 60_000L
 
     data class Button(val id: String, val title: String)
@@ -29,6 +31,7 @@ object NotifyCategory {
         WAKE_WINDOW -> listOf(Button("slept", "Uyuttum"), Button("snooze", "15 dk sonra"))
         MED -> listOf(Button("given", "Verildi"), Button("snooze", "Ertele"))
         FEED -> listOf(Button("nurse_left", "Sol başlat"), Button("nurse_right", "Sağ başlat"), Button("snooze", "15 dk sonra"))
+        FEED_ALARM -> listOf(Button("snooze", "15 dk sonra"))
         else -> emptyList()
     }
 
