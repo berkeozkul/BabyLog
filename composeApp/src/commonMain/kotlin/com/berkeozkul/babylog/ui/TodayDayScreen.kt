@@ -106,6 +106,7 @@ import com.berkeozkul.babylog.notify.NotificationPreferences
 import com.berkeozkul.babylog.notify.adjustForQuietHours
 import com.berkeozkul.babylog.notify.notificationPreferences
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import com.berkeozkul.babylog.live.DeepLinks
 import com.berkeozkul.babylog.live.LiveState
@@ -462,14 +463,35 @@ fun TodayDayScreen(
         liveInitial = false
     }
     // Sesle kayıt sonrası onay / hata bildirimi: (metin, kalın kısım, düğme, eylem)
-    data class VoiceToast(val bold: String, val rest: String, val action: String, val run: () -> Unit)
+    data class VoiceToast(val bold: String, val rest: String, val action: String, val nini: NiniState = NiniState.NOD, val run: () -> Unit)
     var voiceToast by remember { mutableStateOf<VoiceToast?>(null) }
     fun showVoice(t: VoiceToast) { voiceToast = t; scope.launch { delay(8_000); if (voiceToast == t) voiceToast = null } }
     suspend fun addAndConfirm(type: String, detail: String?, label: String) {
+        val first = repo.lastEventOfType(type) == null
         repo.addEvent(type, detail)
         haptics.record()
         val added = repo.lastEventOfType(type)
-        showVoice(VoiceToast(label, " · ${sheetTime(Repository.now())}", "Geri al") { scope.launch { added?.let { repo.deleteEvent(it.id) }; voiceToast = null } })
+        val d = detail.orEmpty().lowercase()
+        var extra = ""
+        val ns = when {
+            first -> NiniState.CELEBRATE
+            type == "TEMP" -> {
+                val v = Regex("""\d+[.,]\d""").find(d)?.value?.replace(',', '.')?.toDoubleOrNull()
+                if (v != null && v >= 38.0) NiniState.RETREAT else NiniState.CALM
+            }
+            type == "FOOD" -> NiniState.SPOON
+            type == "VACCINE" -> NiniState.BRAVE
+            type == "MED" -> NiniState.NOD
+            type == "SYMPTOM" && ("diş" in d) -> NiniState.TEETHING
+            type == "SYMPTOM" && ("gaz" in d || "huzursuz" in d || "kolik" in d) -> { extra = " · Keşfet'te sakinleştirme önerileri var"; NiniState.ROCK }
+            type == "DIAPER" || type == "PEE" || type == "POOP" -> {
+                val today = Repository.today().toString()
+                val n = repo.eventsOfType(type, 60).first().count { e -> e.at.startsWith(today) }
+                extra = " · bugün $n."; NiniState.DIAPER
+            }
+            else -> NiniState.NOD
+        }
+        showVoice(VoiceToast(label, " · ${sheetTime(Repository.now())}$extra", "Geri al", ns) { scope.launch { added?.let { repo.deleteEvent(it.id) }; voiceToast = null } })
     }
     var voiceOpen by remember { mutableStateOf(false) }
     var voiceDenied: () -> Boolean = { false }
@@ -1010,7 +1032,8 @@ fun TodayDayScreen(
                 Modifier.padding(start = 14.dp, top = 4.dp, bottom = 4.dp, end = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                androidx.compose.material3.Icon(if (t.bold.isNotEmpty()) LineIcons.Check else LineIcons.Info, null, tint = DaySurface, modifier = Modifier.size(18.dp))
+                if (t.bold.isNotEmpty()) NiniMascot(t.nini, 24.dp, priority = 7, fallback = { androidx.compose.material3.Icon(LineIcons.Check, null, tint = DaySurface, modifier = Modifier.size(18.dp)) })
+                else androidx.compose.material3.Icon(LineIcons.Info, null, tint = DaySurface, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(10.dp))
                 Text(
                     androidx.compose.ui.text.buildAnnotatedString {

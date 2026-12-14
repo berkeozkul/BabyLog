@@ -131,7 +131,7 @@ internal fun NightActivityCard(repo: Repository, refresh: Any?, onOpen: () -> Un
             Text("Siz uyurken", fontSize = 12.sp, color = c.textMuted)
             Text("${people.joinToString(" ve ")} ${evs.size} kayıt ekledi: ${summarizeFamily(evs)}", fontSize = 15.sp, fontWeight = FontWeight.Medium, color = c.textStrong)
         }
-        Icon(LineIcons.ChevronRight, null, tint = c.textMuted, modifier = Modifier.size(18.dp))
+        NiniMascot(NiniState.NEWSPAPER, 32.dp, fallback = { Icon(LineIcons.ChevronRight, null, tint = c.textMuted, modifier = Modifier.size(18.dp)) })
     }
 }
 

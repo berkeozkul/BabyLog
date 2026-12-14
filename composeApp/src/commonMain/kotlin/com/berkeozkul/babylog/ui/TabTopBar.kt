@@ -115,6 +115,7 @@ internal fun TabTopBar(
                 val hr = Repository.now().hour
                 val st = when {
                     !com.berkeozkul.babylog.ui.motion.SyncStatus.lastOk && com.berkeozkul.babylog.ui.motion.SyncStatus.syncing -> NiniState.THINK
+                    birthState(baby.birthDate) != null -> birthState(baby.birthDate)!!
                     hr >= 22 || hr < 6 -> NiniState.NIGHT
                     else -> NiniState.IDLE
                 }
@@ -153,4 +154,19 @@ private fun RoundIconButton(icon: ImageVector, desc: String, onClick: () -> Unit
         Modifier.size(44.dp).clip(CircleShape).background(c.surface).border(1.dp, c.border, CircleShape).clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) { Icon(icon, desc, tint = c.textStrong, modifier = Modifier.size(20.dp)) }
+}
+
+/** Doğum gününe göre top bar durumu: 1. yaş → Birthday, 100. gün / 6. ay → Balloon, ay dönümü → PartyHat. */
+internal fun birthState(birthDate: String): NiniState? {
+    val b = runCatching { LocalDate.parse(birthDate) }.getOrNull() ?: return null
+    val t = Repository.today()
+    val days = b.daysUntil(t)
+    val m = b.monthsUntil(t)
+    val onMonth = m > 0 && b.plus(DatePeriod(months = m)) == t
+    return when {
+        onMonth && m == 12 -> NiniState.BIRTHDAY
+        days == 100 || (onMonth && m == 6) -> NiniState.BALLOON
+        onMonth -> NiniState.PARTY_HAT
+        else -> null
+    }
 }
