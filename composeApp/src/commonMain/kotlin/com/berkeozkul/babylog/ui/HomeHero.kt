@@ -91,7 +91,7 @@ internal fun HeroSleeping(elapsed: String, since: String, usual: String?, onWake
             val seen = remember { MutableTransitionState(reduce) }.apply { targetState = true }
             val rise = with(androidx.compose.ui.platform.LocalDensity.current) { 16.dp.roundToPx() }
             AnimatedVisibility(seen, enter = slideInVertically(tween(Alive.STATUS_ICON_MS)) { rise } + fadeIn(tween(Alive.STATUS_ICON_MS))) {
-                Icon(LineIcons.Moon, null, tint = Color.White, modifier = Modifier.size(22.dp))
+                NiniMascot(NiniState.SLEEP, 54.dp, fallback = { Icon(LineIcons.Moon, null, tint = Color.White, modifier = Modifier.size(22.dp)) })
             }
         }
         RollingText(elapsed, Color.White, 48.sp, Modifier.padding(top = 4.dp))
@@ -114,6 +114,9 @@ internal fun HeroNursing(startHm: String, side: String, elapsed: String, paused:
             Box(Modifier.weight(1f)) { HeroLabel(if (paused) "DURAKLATILDI · $startHm" else "EMZİRİYOR · $startHm", dot = !paused, color = Color.White) }
             Text(if (paused) "Devam et" else "Duraklat", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Color.White,
                 modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = onPause).padding(horizontal = 8.dp, vertical = 10.dp))
+        }
+        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+            if (!paused) NiniMascot(NiniState.NURSE, 44.dp, side = side)
         }
         // Taraf değişince beyaz çerçeve 350 ms'de diğer kutuya kayar; değişimde titreşim.
         val haptics = com.berkeozkul.babylog.ui.motion.rememberHaptics()

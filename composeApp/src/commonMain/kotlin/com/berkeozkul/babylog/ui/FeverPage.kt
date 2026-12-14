@@ -88,6 +88,7 @@ internal fun FeverSymptomsPage(repo: Repository, baby: Baby?, onBack: () -> Unit
     var adding by remember { mutableStateOf<String?>(null) }
     var filter by remember { mutableStateOf("Hepsi") }
     var askPhone by remember { mutableStateOf(false) }
+    NiniAlert()
     var doctorPhone by remember { mutableStateOf("") }
     LaunchedEffect(Unit) { doctorPhone = repo.getSetting("doctor_phone").orEmpty() }
     val scope = rememberCoroutineScope()

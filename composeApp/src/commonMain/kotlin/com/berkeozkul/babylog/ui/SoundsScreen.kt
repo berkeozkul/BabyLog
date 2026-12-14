@@ -469,7 +469,9 @@ fun NowPlayingBar(modifier: Modifier = Modifier, onOpen: () -> Unit = {}) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(Modifier.size(28.dp).then(with(com.berkeozkul.babylog.ui.motion.AliveMods) { Modifier.breathing2(!NowPlaying.paused, c.action) }), contentAlignment = Alignment.Center) {
-            Icon(iconOf(m.layers.first()), null, Modifier.size(20.dp), tint = c.textStrong)
+            if (NowPlaying.paused) Icon(iconOf(m.layers.first()), null, Modifier.size(20.dp), tint = c.textStrong)
+            else com.berkeozkul.babylog.ui.NiniMascot(com.berkeozkul.babylog.ui.NiniState.HEADPHONES, 28.dp,
+                fallback = { Icon(iconOf(m.layers.first()), null, Modifier.size(20.dp), tint = c.textStrong) })
         }
         Spacer(Modifier.width(8.dp))
         Column(Modifier.weight(1f)) {

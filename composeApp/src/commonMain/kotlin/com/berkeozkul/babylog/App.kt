@@ -175,6 +175,8 @@ fun App(
 
     // Saat seçicide son kullanılan mod
     LaunchedEffect(repo) {
+        com.berkeozkul.babylog.ui.NiniPrefs.animations = repo.getSetting(com.berkeozkul.babylog.ui.NiniPrefs.ANIM_KEY) != "false"
+        com.berkeozkul.babylog.ui.NiniPrefs.seasonal = repo.getSetting(com.berkeozkul.babylog.ui.NiniPrefs.SEASON_KEY) != "false"
         com.berkeozkul.babylog.ui.motion.HapticPrefs.enabled = repo.getSetting("sync_" + com.berkeozkul.babylog.ui.motion.HapticPrefs.KEY) != "false"
         repo.getSetting(com.berkeozkul.babylog.ui.TimePickerPrefs.KEY)?.let { s ->
             com.berkeozkul.babylog.ui.TimeMode.entries.firstOrNull { it.name == s }?.let { com.berkeozkul.babylog.ui.TimePickerPrefs.mode = it }

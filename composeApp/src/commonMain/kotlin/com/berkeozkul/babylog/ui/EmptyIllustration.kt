@@ -103,7 +103,7 @@ fun EmptyIllustration(section: EmptySection, modifier: Modifier = Modifier) {
                 }
             }
         }
-        NiniOwl(44.dp, animate = true, modifier = Modifier.align(Alignment.BottomStart).offset(x = 6.dp, y = (-2).dp))
+        NiniMascot(NiniState.PEEK, 44.dp, Modifier.align(Alignment.BottomStart).offset(x = 6.dp, y = (-2).dp), fallback = { NiniOwl(44.dp, animate = false, modifier = Modifier.align(Alignment.BottomStart).offset(x = 6.dp, y = (-2).dp)) })
     }
 }
 

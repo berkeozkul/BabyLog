@@ -535,7 +535,7 @@ private fun NiniChat(
                 }
             }
             if (loading) Row(Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                NiniOwl(36.dp, NiniMood.THINKING)
+                NiniMascot(NiniState.THINK, 36.dp, priority = 8, fallback = { NiniOwl(36.dp, NiniMood.THINKING, animate = false) })
                 com.berkeozkul.babylog.ui.motion.TypingDots(c.textMuted,
                     Modifier.clip(RoundedCornerShape(16.dp)).background(c.surface).border(1.dp, c.border, RoundedCornerShape(16.dp)).padding(horizontal = 14.dp, vertical = 12.dp))
             }

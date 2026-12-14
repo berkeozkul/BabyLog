@@ -74,7 +74,7 @@ internal fun GreetingOverlay(repo: Repository, babyName: String) {
             contentAlignment = Alignment.Center,
         ) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                NiniOwl(72.dp)
+                NiniMascot(NiniState.WAVE, 72.dp, priority = 9)
                 Text(greetingFor(Repository.now().hour), fontSize = 30.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong, modifier = Modifier.padding(top = 16.dp))
                 if (babyName.isNotBlank()) Text("$babyName ile yeni bir gün", fontSize = 16.sp, color = c.textMuted, modifier = Modifier.padding(top = 6.dp))
             }

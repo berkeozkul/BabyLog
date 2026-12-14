@@ -224,6 +224,12 @@ fun HomeSettingsScreen(
                 com.berkeozkul.babylog.ui.motion.HapticPrefs.enabled = it
                 scope.launch { repo.setSetting("sync_" + com.berkeozkul.babylog.ui.motion.HapticPrefs.KEY, "$it") }
             }
+            SetRow(LineIcons.Bell, "Nini animasyonları", "Kapalıyken Nini sabit durur", sw = NiniPrefs.animations) {
+                NiniPrefs.animations = it; scope.launch { repo.setSetting(NiniPrefs.ANIM_KEY, "$it") }
+            }
+            SetRow(LineIcons.Bell, "Mevsim aksesuarları", "Atkı, şapka gibi tarihe göre süsler", sw = NiniPrefs.seasonal) {
+                NiniPrefs.seasonal = it; scope.launch { repo.setSetting(NiniPrefs.SEASON_KEY, "$it") }
+            }
         }
         AppearanceHeader("Hızlı ekle menüsü", "Sırala: basılı tut, sürükle")
         AppearanceCard {

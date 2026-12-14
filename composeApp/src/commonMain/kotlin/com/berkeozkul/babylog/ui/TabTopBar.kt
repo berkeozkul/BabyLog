@@ -111,7 +111,16 @@ internal fun TabTopBar(
                     .clickable(onClickLabel = "Nini'ye sor", onClick = actions.onAssistant)
                     .semantics { contentDescription = "Nini'ye sor" },
                 contentAlignment = Alignment.Center,
-            ) { NiniOwl(34.dp, animate = true, modifier = Modifier.clearAndSetSemantics { }) }
+            ) {
+                val hr = Repository.now().hour
+                val st = when {
+                    !com.berkeozkul.babylog.ui.motion.SyncStatus.lastOk && com.berkeozkul.babylog.ui.motion.SyncStatus.syncing -> NiniState.THINK
+                    hr >= 22 || hr < 6 -> NiniState.NIGHT
+                    else -> NiniState.IDLE
+                }
+                NiniMascot(st, 34.dp, Modifier.clearAndSetSemantics { }, priority = 0, onLongPress = actions.onAssistant,
+                    fallback = { NiniOwl(34.dp, animate = false, modifier = Modifier.clearAndSetSemantics { }) })
+            }
             Box(
                 Modifier.size(48.dp).clip(CircleShape).clickable(onClickLabel = "Sesle kaydet", onClick = actions.onVoice)
                     .pushToTalk()
