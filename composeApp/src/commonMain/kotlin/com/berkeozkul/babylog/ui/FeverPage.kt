@@ -83,6 +83,7 @@ internal fun FeverSymptomsPage(repo: Repository, baby: Baby?, onBack: () -> Unit
     val c = LocalBebekColors.current
     val cs = MaterialTheme.colorScheme
     val temps by repo.eventsOfType("TEMP", 60).collectAsState(initial = emptyList())
+    var editing by remember { mutableStateOf<Event?>(null) }
     val meds by repo.eventsOfType("MED", 40).collectAsState(initial = emptyList())
     val symptoms by repo.eventsOfType("SYMPTOM", 40).collectAsState(initial = emptyList())
     var adding by remember { mutableStateOf<String?>(null) }
@@ -203,7 +204,7 @@ internal fun FeverSymptomsPage(repo: Repository, baby: Baby?, onBack: () -> Unit
                 Text(label, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.6.sp, color = c.textMuted, modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 8.dp))
                 Column(Modifier.padding(horizontal = 20.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(c.surface)
                     .border(1.dp, c.border, RoundedCornerShape(16.dp)).padding(start = 16.dp, end = 16.dp, top = 16.dp)) {
-                    list.forEachIndexed { i, e -> HealthTimelineRow(e, last = i == list.lastIndex) }
+                    list.forEachIndexed { i, e -> HealthTimelineRow(e, last = i == list.lastIndex) { editing = e } }
                 }
             }
             Text("BebekTakip kayıt tutmanıza yardımcı olur, tanı koymaz ve doktor muayenesinin yerini tutmaz. Acil durumda 112.",
@@ -211,6 +212,14 @@ internal fun FeverSymptomsPage(repo: Repository, baby: Baby?, onBack: () -> Unit
         }
     }
 
+    editing?.let { ev ->
+        EditEventSheet(
+            event = ev,
+            onDismiss = { editing = null },
+            onSave = { at, detail -> editing = null; scope.launch { repo.updateEvent(ev.id, at, detail) } },
+            onDelete = { editing = null; scope.launch { repo.deleteEvent(ev.id) } },
+        )
+    }
     adding?.let { k ->
         HealthRecordSheet(initial = k, lastDoses = meds, onDismiss = { adding = null }) { type, detail ->
             scope.launch { repo.addEvent(type, detail); adding = null }
@@ -276,7 +285,7 @@ private fun TempSpark(temps: List<Event>, now: LocalDateTime, threshold: Double,
 }
 
 @Composable
-private fun HealthTimelineRow(e: Event, last: Boolean) {
+private fun HealthTimelineRow(e: Event, last: Boolean, onClick: () -> Unit = {}) {
     val c = LocalBebekColors.current
     val style = eventStyle(e.type)
     val time = e.at.drop(11).take(5)
@@ -289,7 +298,7 @@ private fun HealthTimelineRow(e: Event, last: Boolean) {
         "MED" -> Triple(parts.firstOrNull() ?: style.label, (listOf(time) + parts.drop(1)).joinToString(" · "), null)
         else -> Triple(parts.firstOrNull() ?: style.label, (listOf(time) + parts.drop(1)).joinToString(" · "), null)
     }
-    Row(Modifier.fillMaxWidth().height(androidx.compose.foundation.layout.IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+    Row(Modifier.fillMaxWidth().height(androidx.compose.foundation.layout.IntrinsicSize.Min).clickable(onClickLabel = "Düzenle veya sil", onClick = onClick), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
         Column(Modifier.width(40.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Box(Modifier.size(40.dp).clip(CircleShape).background(c.surfaceSubtle), contentAlignment = Alignment.Center) {
                 Icon(style.icon, null, tint = c.textStrong, modifier = Modifier.size(20.dp))
