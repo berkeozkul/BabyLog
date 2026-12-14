@@ -105,6 +105,12 @@ final class BabyLogStore: ObservableObject {
             defaults.set(Self.epoch(feed.at), forKey: "widget_last_feed_at")
         }
         defaults.set(value.baby?.name ?? "Bebeğiniz", forKey: "widget_baby_name")
+        // Siri: bebek adlarıyla sorulabilsin ("Ela en son ne zaman beslendi").
+        let names = value.babies.map { $0.name }.filter { !$0.isEmpty }
+        if names != (defaults.stringArray(forKey: "widget_babies") ?? []) {
+            defaults.set(names, forKey: "widget_babies")
+            if #available(iOS 16.0, *) { BebekShortcuts.updateAppShortcutParameters() }
+        }
         if let event = value.events.first { defaults.set(widgetTitle(event.type), forKey: "widget_last_record"); defaults.set(event.at.timeOnly, forKey: "widget_last_time") }
         else { defaults.set("", forKey: "widget_last_record"); defaults.set("", forKey: "widget_last_time") }  // boş: widget "—" / "İlk kaydı ekleyin"
         // Bugün özeti (gün şeridi): bugünkü kayıtlar "TÜR|saat" satırları.

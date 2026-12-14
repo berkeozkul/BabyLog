@@ -193,21 +193,44 @@ struct SleepToggleIntent: SetValueIntent, LiveActivityIntent {
 }
 
 // MARK: - Siri: "Son beslenme ne zaman?" (uygulamayı açmadan yanıt + küçük kart)
+/// Siri'nin tanıdığı bebek adları (App Group'taki "widget_babies").
+@available(iOS 16.0, *)
+struct BabyEntity: AppEntity {
+    static var typeDisplayRepresentation: TypeDisplayRepresentation = "Bebek"
+    static var defaultQuery = BabyQuery()
+    var id: String
+    var displayRepresentation: DisplayRepresentation { DisplayRepresentation(title: "\(id)") }
+}
+
+@available(iOS 16.0, *)
+struct BabyQuery: EntityQuery {
+    private var names: [String] { (UserDefaults(suiteName: "group.com.berkeozkul.babylog") ?? .standard).stringArray(forKey: "widget_babies") ?? [] }
+    func entities(for identifiers: [String]) async throws -> [BabyEntity] { names.filter { identifiers.contains($0) }.map { BabyEntity(id: $0) } }
+    func suggestedEntities() async throws -> [BabyEntity] { names.map { BabyEntity(id: $0) } }
+}
+
 @available(iOS 16.0, *)
 struct LastFeedIntent: AppIntent {
     static var title: LocalizedStringResource = "Son beslenme ne zaman?"
     static var openAppWhenRun: Bool = false
+    @Parameter(title: "Bebek") var baby: BabyEntity?
     func perform() async throws -> some IntentResult & ProvidesDialog & ShowsSnippetView {
         let d = UserDefaults(suiteName: "group.com.berkeozkul.babylog") ?? .standard
+        let active = d.string(forKey: "widget_baby_name") ?? ""
+        let who = baby?.id ?? active
+        if let b = baby?.id, !active.isEmpty, b != active {
+            // Widget verisi yalnızca uygulamada seçili bebeğe ait; yanlış bebeğin saatini söylemeyelim.
+            return .result(dialog: "\(b) için kayıtları görmek üzere uygulamada \(b)'yı seçin.", view: LastFeedSnippet(date: nil, side: "", name: b))
+        }
         let at = d.double(forKey: "widget_last_feed_at")
         let side = d.string(forKey: "widget_last_feed_side") ?? ""
-        guard at > 0 else { return .result(dialog: "Henüz beslenme kaydı yok.", view: LastFeedSnippet(date: nil, side: "")) }
+        guard at > 0 else { return .result(dialog: "\(who) için henüz beslenme kaydı yok.", view: LastFeedSnippet(date: nil, side: "", name: who)) }
         let date = Date(timeIntervalSince1970: at)
         let mins = max(Int(Date().timeIntervalSince(date) / 60), 0)
         let ago = mins >= 60 ? "\(mins / 60) saat \(mins % 60) dakika" : "\(mins) dakika"
         let f = DateFormatter(); f.dateFormat = "HH:mm"
         let what = side.isEmpty ? "" : (side == "Mama" ? " (mama)" : " (\(side) taraf)")
-        return .result(dialog: "Son beslenme \(ago) önce, \(f.string(from: date))'de\(what).", view: LastFeedSnippet(date: date, side: side))
+        return .result(dialog: "\(who) en son \(ago) önce, \(f.string(from: date))'de beslendi\(what).", view: LastFeedSnippet(date: date, side: side, name: who))
     }
 }
 
@@ -215,11 +238,12 @@ struct LastFeedIntent: AppIntent {
 struct LastFeedSnippet: View {
     let date: Date?
     let side: String
+    var name: String = ""
     var body: some View {
         HStack(spacing: 12) {
             Image(systemName: "drop.fill").font(.title2).foregroundStyle(.tint)
             VStack(alignment: .leading, spacing: 2) {
-                Text("Son beslenme").font(.caption).foregroundStyle(.secondary)
+                Text(name.isEmpty ? "Son beslenme" : "\(name) · son beslenme").font(.caption).foregroundStyle(.secondary)
                 if let d = date {
                     (Text(d, style: .relative) + Text(" önce")).font(.title3.bold())
                     if !side.isEmpty { Text(side).font(.subheadline).foregroundStyle(.secondary) }
@@ -344,7 +368,12 @@ struct BebekShortcuts: AppShortcutsProvider {
         AppShortcut(intent: VoicePoopIntent(), phrases: ["\(.applicationName)'te kaka", "\(.applicationName) kaka yaptı", "\(.applicationName) bez değişti kakalı"])
         AppShortcut(intent: VoiceNurseRightIntent(), phrases: ["\(.applicationName)'te sağ emzirme başladı", "\(.applicationName) sağ emzirme"])
         AppShortcut(intent: VoiceFeedIntent(), phrases: ["\(.applicationName)'te mama", "\(.applicationName) mama verdim"])
-        AppShortcut(intent: LastFeedIntent(), phrases: ["\(.applicationName) son beslenme ne zaman", "\(.applicationName)'te son beslenme", "\(.applicationName) en son ne zaman emzirdim"])
+        AppShortcut(intent: LastFeedIntent(), phrases: [
+            "\(.applicationName) \(\.$baby) ne zaman beslendi",
+            "\(.applicationName) \(\.$baby) en son ne zaman yedi",
+            "\(\.$baby) en son ne zaman beslendi \(.applicationName)",
+            "\(.applicationName) son beslenme ne zaman",
+        ])
     }
 }
 

@@ -106,13 +106,15 @@ internal fun HeroSleeping(elapsed: String, since: String, usual: String?, onWake
 
 /** Emziriyor: iki taraf kutusu (etkin taraf beyaz), Taraf değiştir / Bitir. Diğer tarafın süresi tutulmadığı için "—". */
 @Composable
-internal fun HeroNursing(startHm: String, side: String, elapsed: String, paused: Boolean, otherElapsed: String? = null, activeElapsed: String? = null, onSwitch: () -> Unit, onPause: () -> Unit, onEnd: () -> Unit) {
+internal fun HeroNursing(startHm: String, side: String, elapsed: String, paused: Boolean, otherElapsed: String? = null, activeElapsed: String? = null, onSwitch: () -> Unit, onPause: () -> Unit, onEnd: () -> Unit, onEdit: (() -> Unit)? = null) {
     val cs = MaterialTheme.colorScheme
     val reduce = LocalReduceMotion.current
     val bg by animateColorAsState(if (paused) cs.primary.copy(alpha = 0.78f) else cs.primary, tween(if (reduce) 0 else Alive.STATUS_COLOR_MS), label = "heroBg")
     Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp).fillMaxWidth().clip(HeroShape).background(bg).padding(18.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.weight(1f)) { HeroLabel(if (paused) "DURAKLATILDI · $startHm" else "EMZİRİYOR · $startHm", dot = !paused, color = Color.White) }
+            if (onEdit != null) Text("Düzenle", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Color.White,
+                modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClickLabel = "Başlangıç saatini düzenle", onClick = onEdit).padding(horizontal = 8.dp, vertical = 10.dp))
             Text(if (paused) "Devam et" else "Duraklat", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Color.White,
                 modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = onPause).padding(horizontal = 8.dp, vertical = 10.dp))
         }

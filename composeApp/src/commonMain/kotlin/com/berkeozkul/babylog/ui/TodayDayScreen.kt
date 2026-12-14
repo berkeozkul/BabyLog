@@ -325,6 +325,19 @@ fun TodayDayScreen(
         }
     }
 
+    var editNursingStart by remember { mutableStateOf(false) }
+    /** Süren emzirmenin başlangıç saatini değiştirir; taraf süreleri henüz bölünmediyse onları da kaydırır. */
+    fun setNursingStart(newStart: LocalDateTime) {
+        val cur = nursing ?: return
+        scope.launch {
+            repo.setSetting(DAY_NURSING_KEY, "$newStart|${cur.second}")
+            val sides = com.berkeozkul.babylog.live.NursingSides.read(repo, cur.first)
+            if (sides.segStart == cur.first || (sides.sol == 0L && sides.sag == 0L))
+                repo.setSetting(com.berkeozkul.babylog.live.NURSING_SIDES_KEY, sides.copy(segStart = newStart).encode())
+            nursing = newStart to cur.second
+            LiveBackground.refresh()
+        }
+    }
     fun startNursing(side: String) {
         scope.launch {
             val started = Repository.now()
@@ -814,6 +827,7 @@ fun TodayDayScreen(
                                 paused = nursingPausedAt != null,
                                 onSwitch = { switchNursingSide(if (active.second == "Sol") "Sağ" else "Sol") },
                                 onPause = ::toggleNursingPause, onEnd = ::endNursing,
+                                onEdit = { editNursingStart = true },
                             )
                             // Uykuda emzirme: uyku sürmeye devam eder, altında kısa uyku satırı
                             sleepingEvent?.let { se ->
@@ -1040,6 +1054,10 @@ fun TodayDayScreen(
                     }
                 }
             }
+        }
+        if (editNursingStart) nursing?.let { n ->
+            TimePickerSheet("Emzirme başlangıcı", n.first, onDismiss = { editNursingStart = false },
+                onConfirm = { setNursingStart(it); editNursingStart = false })
         }
         GreetingOverlay(repo, baby.name)
         voiceToast?.let { t ->
