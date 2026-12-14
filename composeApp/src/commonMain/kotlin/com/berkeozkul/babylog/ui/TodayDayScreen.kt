@@ -89,6 +89,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.layout.layout
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.animateFloat
 import com.berkeozkul.babylog.data.Repository
 import com.berkeozkul.babylog.live.LiveBackground
 import com.berkeozkul.babylog.live.NURSING_PAUSED_KEY
@@ -235,6 +239,16 @@ fun TodayDayScreen(
     val yesterdayEvents by repo.eventsForDay(today.minus(DatePeriod(days = 1))).collectAsState(initial = emptyList())
     val lastSleepOrWake = (allEvents + yesterdayEvents).filter { it.type == "SLEEP" || it.type == "WAKE" }.maxByOrNull { it.at }
     val sleepingEvent = lastSleepOrWake?.takeIf { it.type == "SLEEP" && it.detail == null }
+    // Nini önerisi: son süt ve miktarı. Üçüncü alan: 2 saati geçtiyse + yanında balon.
+    var lastFeed by remember { mutableStateOf<Event?>(null) }
+    LaunchedEffect(allEvents.size) { lastFeed = repo.lastEventOfType("FEED") }
+    val feedSuggestion: Triple<String, Int, Boolean>? = lastFeed?.let { e ->
+        val ml = Regex("(\\d+)\\s*ml").find(e.detail ?: "")?.groupValues?.get(1)?.toIntOrNull() ?: return@let null
+        val at = runCatching { LocalDateTime.parse(e.at) }.getOrNull() ?: return@let null
+        val mins = (daySecondsBetween(at, Repository.now()) / 60).toInt().coerceAtLeast(0)
+        val ago = if (mins >= 60) "${mins / 60} sa ${mins % 60} dk" else "$mins dk"
+        Triple("Nini öneriyor · son süt $ago önce", ml, mins >= 120)
+    }
     var now by remember { mutableStateOf(Repository.now()) }
     val wakeEvent = lastSleepOrWake?.takeIf { it.type == "WAKE" }
     var wakeResult by remember { mutableStateOf<WakeWindowResult?>(null) }
@@ -990,6 +1004,7 @@ fun TodayDayScreen(
                 repo = repo,
                 types = FAB_TYPES,
                 sleepStart = sleepStart,
+                suggestion = feedSuggestion?.takeIf { it.third }?.let { (sub, ml, _) -> QuickSuggestion(sub.removePrefix("Nini öneriyor · ").replaceFirstChar { it.uppercase() }, "Süt zamanı mı?") { scope.launch { addAndConfirm("FEED", "$ml ml", "Mama $ml ml") } } },
                 onAction = { type ->
                     if (type == "VOICE") { openVoice(); return@DayQuickFab }
                     if (viewDay != null && type != "MORE" && type != "ALL") { pastType = if (type == "PEE" || type == "POOP") "DIAPER" else if (type == "WAKE") "SLEEP" else type; addToPast = true; return@DayQuickFab }
@@ -1150,7 +1165,15 @@ fun TodayDayScreen(
         when (type) {
             "ALL" -> AllRecordsSheet(
                 onDismiss = { dialogFor = null },
-                onSelect = { dialogFor = it },
+                onSelect = { t ->
+                    when {
+                        t == "SLEEP" && sleepingEvent != null -> { dialogFor = null; endSleep() }
+                        t == "NURSE" && nursing != null -> { dialogFor = null; endNursing() }
+                        else -> dialogFor = t
+                    }
+                },
+                suggestion = feedSuggestion?.let { (sub, ml, _) -> QuickSuggestion(sub, "Süt · $ml ml") { dialogFor = null; scope.launch { addAndConfirm("FEED", "$ml ml", "Mama $ml ml") } } },
+                onVoice = { dialogFor = null; openVoice() },
             )
             "NURSE" -> NurseSheet(
                 lastSide = lastNurseSide,
@@ -1733,7 +1756,7 @@ private fun DayRecordRow(event: Event, active: Boolean, onClick: () -> Unit) {
 
 /** Hızlı ekle: sürüklenebilir tek düğme. Dokun: menü açılır; sürükle: taşı, kenara yapışır. */
 @Composable
-private fun DayQuickFab(repo: Repository, types: List<String>, sleepStart: LocalDateTime?, onAction: (String) -> Unit) {
+private fun DayQuickFab(repo: Repository, types: List<String>, sleepStart: LocalDateTime?, suggestion: QuickSuggestion? = null, onAction: (String) -> Unit) {
     // Uyku sayacı kendi saatiyle ilerler (ekranın genel saati uyurken durabiliyor).
     var tickNow by remember { mutableStateOf(Repository.now()) }
     LaunchedEffect(sleepStart) { while (sleepStart != null) { tickNow = Repository.now(); delay(15_000) } }
@@ -1741,7 +1764,14 @@ private fun DayQuickFab(repo: Repository, types: List<String>, sleepStart: Local
     val scope = rememberCoroutineScope()
     val density = androidx.compose.ui.platform.LocalDensity.current
     var open by remember { mutableStateOf(false) }
-    LaunchedEffect(QuickAddRequest.tick) { if (QuickAddRequest.tick > 0) open = true }
+    LaunchedEffect(QuickAddRequest.tick) { if (QuickAddRequest.tick > 0) onAction("ALL") }
+    var hop by remember { mutableIntStateOf(0) }
+    var tipHidden by remember { mutableStateOf(true) }
+    LaunchedEffect(suggestion != null) {
+        // Günde en çok birkaç kez: kapatılınca 3 saat görünmez.
+        val last = repo.getSetting("nini_tip_closed")?.toLongOrNull() ?: 0L
+        tipHidden = kotlinx.datetime.Clock.System.now().toEpochMilliseconds() - last < 3 * 3600_000L
+    }
     var right by remember { mutableStateOf(true) }
     var yFrac by remember { mutableStateOf(0.82f) }
     var hint by remember { mutableStateOf(false) }
@@ -1758,7 +1788,7 @@ private fun DayQuickFab(repo: Repository, types: List<String>, sleepStart: Local
     @Composable fun color(t: String) = when (t) { "ALL" -> DayMuted; "MED" -> DayHealth; else -> dayEventStyle(t).color }
 
     androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
-        val fab = 52.dp; val m = 16.dp
+        val fab = 64.dp; val m = 20.dp
         // Menü kapanırken de çizili kalır: ters animasyon bitince kaldırılır.
         var rendered by remember { mutableStateOf(false) }
         LaunchedEffect(open) {
@@ -1870,13 +1900,65 @@ private fun DayQuickFab(repo: Repository, types: List<String>, sleepStart: Local
                     )
                 }
                 .clickable {
-                    open = !open
+                    hop++
+                    scope.launch { if (!reduceMotion) delay(120); onAction("ALL") }
                     if (hint) { hint = false; scope.launch { repo.setSetting("fab_hint_seen", "1") } }
                 }
                 .pushToTalk(),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(LineIcons.Plus, null, tint = LocalBebekColors.current.actionContent, modifier = Modifier.size(24.dp).graphicsLayer { rotationZ = rot })
+            Icon(LineIcons.Plus, null, tint = LocalBebekColors.current.actionContent, modifier = Modifier.size(28.dp).graphicsLayer { rotationZ = rot })
+        }
+        // Nini +'nın üstünde: yavaşça süzülür (2.8 sn ±4 dp); basınca zıplar.
+        val bobT = androidx.compose.animation.core.rememberInfiniteTransition(label = "bob")
+        val bobV by bobT.animateFloat(0f, 1f, androidx.compose.animation.core.infiniteRepeatable(tween(2800, easing = androidx.compose.animation.core.LinearEasing)), label = "b")
+        val bob: Float? = if (reduceMotion) null else bobV
+        val hopA = remember { androidx.compose.animation.core.Animatable(0f) }
+        LaunchedEffect(hop) { if (hop > 0 && !reduceMotion) { hopA.snapTo(0f); hopA.animateTo(1f, tween(400)) } }
+        if (!dragging) Box(
+            Modifier.offset { IntOffset((ax.value + (fabPx - 44.dp.toPx()) / 2).toInt(), (ay.value - 30.dp.toPx()).toInt()) }
+                .size(44.dp)
+                .graphicsLayer {
+                    val b = bob ?: 0f
+                    val h = hopA.value
+                    val hs = kotlin.math.sin(h * kotlin.math.PI).toFloat()
+                    translationY = -4.dp.toPx() * kotlin.math.sin(b * 2 * kotlin.math.PI).toFloat().let { (it + 1f) / 2f } - 8.dp.toPx() * hs
+                    rotationZ = -6f * hs
+                }
+                .clearAndSetSemantics {},
+        ) { NiniOwl(44.dp, NiniMood.HAPPY, animate = false) }
+        if (suggestion != null && !tipHidden && !sleeping) {
+            val pop = remember { androidx.compose.animation.core.Animatable(if (reduceMotion) 1f else 0f) }
+            LaunchedEffect(Unit) { pop.animateTo(1f, tween(320)) }
+            val bw = 190.dp
+            Column(
+                Modifier.offset {
+                    val x = if (right) ax.value - 12.dp.toPx() - bw.toPx() else ax.value + fabPx + 12.dp.toPx()
+                    IntOffset(x.toInt(), (ay.value + fabPx - 14.dp.toPx()).toInt())
+                }.layout { m, c -> val pl = m.measure(c); layout(pl.width, pl.height) { pl.place(0, -pl.height) } }
+                    .width(bw)
+                    .graphicsLayer { alpha = pop.value; val sc = 0.9f + 0.1f * pop.value; scaleX = sc; scaleY = sc; translationY = 8.dp.toPx() * (1 - pop.value) }
+                    .shadow(6.dp, RoundedCornerShape(16.dp, 16.dp, if (right) 4.dp else 16.dp, if (right) 16.dp else 4.dp))
+                    .background(DaySurface, RoundedCornerShape(16.dp, 16.dp, if (right) 4.dp else 16.dp, if (right) 16.dp else 4.dp))
+                    .border(1.dp, DayOutline, RoundedCornerShape(16.dp, 16.dp, if (right) 4.dp else 16.dp, if (right) 16.dp else 4.dp))
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+            ) {
+                Text(suggestion.title, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = DayInk)
+                Text(suggestion.sub, fontSize = 12.sp, color = DayMuted, modifier = Modifier.padding(top = 2.dp))
+                Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Box(
+                        Modifier.weight(1f).height(36.dp).clip(RoundedCornerShape(18.dp)).background(DayTeal)
+                            .clickable { tipHidden = true; suggestion.save() },
+                        contentAlignment = Alignment.Center,
+                    ) { Text("Kaydet", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = LocalBebekColors.current.actionContent) }
+                    Box(
+                        Modifier.size(36.dp).clip(CircleShape).border(1.dp, DayOutline, CircleShape)
+                            .clickable { tipHidden = true; scope.launch { repo.setSetting("nini_tip_closed", kotlinx.datetime.Clock.System.now().toEpochMilliseconds().toString()) } }
+                            .semantics { contentDescription = "Öneriyi kapat" },
+                        contentAlignment = Alignment.Center,
+                    ) { Icon(LineIcons.Close, null, tint = DayInk, modifier = Modifier.size(16.dp)) }
+                }
+            }
         }
         if (sleeping && !open) {
             val mins = sleepingFor ?: 0

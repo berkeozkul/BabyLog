@@ -1,6 +1,10 @@
 package com.berkeozkul.babylog.ui
 
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.runtime.LaunchedEffect
@@ -73,6 +77,7 @@ internal fun DesignSheet(
     title: String,
     onDismiss: () -> Unit,
     subtitle: String? = null,
+    leading: (@Composable () -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val c = LocalBebekColors.current
@@ -99,6 +104,7 @@ internal fun DesignSheet(
         ) {
             Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.Top) {
                 if (pick != null) { QuickNiniHeader(pick); Spacer(Modifier.width(18.dp)) }
+                if (leading != null) { leading(); Spacer(Modifier.width(10.dp)) }
                 Column(Modifier.weight(1f).padding(top = 6.dp)) {
                     if (pick != null) Text("Hızlı ekle", fontSize = 12.sp, color = c.textMuted)
                     Text(title, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong)
@@ -289,57 +295,96 @@ internal fun AddNoteLink(text: String = "Not ekle", onClick: () -> Unit) {
 
 private data class RecordKind(val type: String, val label: String, val icon: String)
 
-@OptIn(ExperimentalMaterial3Api::class)
+/** Nini'nin "Süt · 90 ml" gibi tek dokunuşluk önerisi. */
+class QuickSuggestion(val sub: String, val title: String, val save: () -> Unit)
+
 @Composable
 fun AllRecordsSheet(
     onDismiss: () -> Unit,
     onSelect: (String) -> Unit,
+    suggestion: QuickSuggestion? = null,
+    onVoice: (() -> Unit)? = null,
 ) {
     val c = LocalBebekColors.current
+    val primary = MaterialTheme.colorScheme.primary
+    val reduce = com.berkeozkul.babylog.ui.motion.LocalReduceMotion.current
+    // Tasarım: 9 tür, 3 sütun.
     val kinds = listOf(
-        RecordKind("SLEEP", "Uyudu", BebekIcons.Sleep), RecordKind("WAKE", "Uyandı", BebekIcons.Wake), RecordKind("NURSE", "Emzirme", BebekIcons.Nurse),
-        RecordKind("PUMP", "Sağım", BebekIcons.Pump), RecordKind("FEED", "Formül", BebekIcons.Formula), RecordKind("FOOD", "Ek gıda", BebekIcons.Food),
-        RecordKind("DIAPER", "Bez", BebekIcons.Diaper), RecordKind("TEMP", "Ateş", BebekIcons.Thermometer), RecordKind("MED", "İlaç", BebekIcons.Pill),
-        RecordKind("GROWTH", "Ölçüm", BebekIcons.Steps), RecordKind("MEMORY", "Anı", BebekIcons.Image), RecordKind("NOTE", "Not", BebekIcons.Doc),
+        "SLEEP" to "Uyku", "NURSE" to "Emzirme", "FEED" to "Süt",
+        "DIAPER" to "Bez", "PUMP" to "Sağım", "MED" to "İlaç",
+        "TEMP" to "Ateş", "GROWTH" to "Ölçüm", "NOTE" to "Not",
     )
-    fun dot(type: String) = when (type) {
-        "SLEEP", "WAKE" -> c.sleep
-        "NURSE", "PUMP" -> c.nurse
-        "FEED", "FOOD" -> c.feed
-        "DIAPER", "GROWTH" -> c.diaper
-        "TEMP", "MED" -> c.health
-        else -> c.textMuted
-    }
-    DesignSheet("Ne kaydedelim?", onDismiss) {
-        Spacer(Modifier.height(16.dp))
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            kinds.chunked(3).forEach { row ->
+    DesignSheet("Ne kaydedelim?", onDismiss, leading = {
+        // Nini +'dan panelin başına uçar (sağ alttan, 0.6 → 1.05 → 1).
+        val land = remember { androidx.compose.animation.core.Animatable(if (reduce) 1f else 0f) }
+        LaunchedEffect(Unit) { if (!reduce) land.animateTo(1f, androidx.compose.animation.core.tween(500, easing = androidx.compose.animation.core.CubicBezierEasing(.2f, .8f, .2f, 1f))) }
+        val t = land.value
+        Box(Modifier.size(64.dp).offset(y = (-8).dp).graphicsLayer {
+            val k = 1f - t
+            translationX = 220.dp.toPx() * k; translationY = 420.dp.toPx() * k
+            val sc = 0.6f + 0.45f * t - 0.05f * (if (t > 0.7f) (t - 0.7f) / 0.3f else 0f)
+            scaleX = sc; scaleY = sc
+        }.clearAndSetSemantics {}) { NiniOwl(64.dp, NiniMood.HAPPY, animate = false) }
+    }) {
+        Spacer(Modifier.height(10.dp))
+        if (suggestion != null) {
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(c.actionContainer).padding(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                BebekIcon(BebekIcons.Formula, null, size = 24.dp, tint = primary)
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(suggestion.sub, fontSize = 12.sp, color = c.actionContent.copy(alpha = 0.8f))
+                    Text(suggestion.title, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = c.actionContent)
+                }
+                Box(
+                    Modifier.height(40.dp).clip(RoundedCornerShape(20.dp)).background(primary).clickable { suggestion.save() }.padding(horizontal = 16.dp),
+                    contentAlignment = Alignment.Center,
+                ) { Text("Kaydet", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimary) }
+            }
+        }
+        Column(Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            kinds.chunked(3).forEachIndexed { r, row ->
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    row.forEach { k ->
+                    row.forEachIndexed { i, (type, label) ->
                         var play by remember { mutableIntStateOf(0) }
-                        val reduce = com.berkeozkul.babylog.ui.motion.LocalReduceMotion.current
                         LaunchedEffect(play) {
-                            if (play > 0) { if (!reduce) kotlinx.coroutines.delay(600); QuickPick.type = k.type; onSelect(k.type) }
+                            if (play > 0) { if (!reduce) kotlinx.coroutines.delay(600); QuickPick.type = type; onSelect(type) }
                         }
+                        // Kutular 35 ms arayla yükselerek gelir.
+                        val enter = remember { androidx.compose.animation.core.Animatable(if (reduce) 1f else 0f) }
+                        LaunchedEffect(Unit) { if (!reduce) { kotlinx.coroutines.delay((r * 3 + i) * 35L); enter.animateTo(1f, androidx.compose.animation.core.tween(280)) } }
                         Box(
-                            Modifier.weight(1f).height(92.dp).clip(RoundedCornerShape(16.dp)).background(c.surfaceSubtle)
-                                .clickable(onClickLabel = k.label) { if (play == 0) play = 1 }
-                                .semantics(mergeDescendants = true) { contentDescription = k.label },
+                            Modifier.weight(1f).height(92.dp).graphicsLayer { alpha = enter.value; translationY = 8.dp.toPx() * (1f - enter.value) }
+                                .clip(RoundedCornerShape(16.dp)).background(c.surfaceSubtle)
+                                .clickable(onClickLabel = label) { if (play == 0) play = 1 }
+                                .semantics(mergeDescendants = true) { contentDescription = label },
                         ) {
                             Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
-                                QuickNini(k.type, 40.dp, play)
+                                QuickNini(type, 40.dp, play)
                                 Spacer(Modifier.height(4.dp))
-                                Text(k.label, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong)
+                                Text(label, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong)
                             }
                         }
                     }
                 }
             }
         }
-        Text(
-            "Hızlı kayıt çubuğundaki 4 eylemi Ayarlar › Ana ekran bölümünden seçebilirsiniz.",
-            fontSize = 13.sp, lineHeight = 19.sp, color = c.textMuted, modifier = Modifier.padding(top = 16.dp),
-        )
+        Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            @Composable fun pill(icon: String, text: String, onClick: () -> Unit) {
+                Row(
+                    Modifier.weight(1f).height(48.dp).clip(RoundedCornerShape(24.dp)).border(1.dp, c.border, RoundedCornerShape(24.dp)).clickable(onClick = onClick),
+                    horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    BebekIcon(icon, null, size = 18.dp, tint = c.textStrong)
+                    Spacer(Modifier.width(8.dp))
+                    Text(text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong)
+                }
+            }
+            if (onVoice != null) pill(BebekIcons.Mic, "Sesle söyle", onVoice)
+            pill(BebekIcons.Image, "Fotoğraf") { onSelect("MEMORY") }
+        }
     }
 }
 
