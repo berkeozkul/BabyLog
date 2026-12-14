@@ -39,6 +39,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
+import kotlinx.coroutines.launch
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
@@ -260,6 +261,13 @@ fun CountdownBar(key: Any?, color: Color, modifier: Modifier = Modifier, duratio
  * [line] 0–1 çizgi oranı; [point] i'inci noktanın görünürlüğü.
  */
 class ChartReveal internal constructor(private val t: Animatable<Float, *>, private val reduce: Boolean) {
+    /** Sonradan eklenen nokta: son parça 400 ms'de uzar, nokta yaylı düşer. -1 = yok. */
+    var growIndex by mutableStateOf(-1)
+    internal val growA = Animatable(1f)
+    internal val dropA = Animatable(0f)
+    val grow: Float get() = growA.value
+    /** Yeni noktanın dikey kayması (px oranı, 1 = tam yukarıda). */
+    val drop: Float get() = dropA.value
     val line: Float get() = if (reduce) 1f else (t.value / Motion.CHART_LINE_MS).coerceIn(0f, 1f)
     fun point(i: Int): Float = if (reduce) 1f else ((t.value - Motion.CHART_LINE_MS - i * Motion.CHART_POINT_STAGGER_MS) / Motion.Short).coerceIn(0f, 1f)
 }
@@ -270,7 +278,20 @@ fun rememberChartReveal(points: Int): ChartReveal {
     val total = (Motion.CHART_LINE_MS + points * Motion.CHART_POINT_STAGGER_MS + Motion.Short).toFloat()
     val t = remember { Animatable(if (reduce) total else 0f) }
     LaunchedEffect(Unit) { if (!reduce) t.animateTo(total, tween(total.toInt(), easing = LinearEasing)) }
-    return remember(t, reduce) { ChartReveal(t, reduce) }
+    val r = remember(t, reduce) { ChartReveal(t, reduce) }
+    var prev by remember { mutableStateOf(points) }
+    LaunchedEffect(points) {
+        if (points > prev && prev > 0 && !reduce && t.value >= total - 1f) {
+            r.growIndex = points - 1
+            r.growA.snapTo(0f); r.dropA.snapTo(1f)
+            kotlinx.coroutines.coroutineScope {
+                launch { r.growA.animateTo(1f, tween(com.berkeozkul.babylog.ui.motion.Alive2.GROWTH_LINE_MS, easing = Motion.Emphasized)) }
+                launch { r.dropA.animateTo(0f, spring(dampingRatio = 0.5f, stiffness = 300f)) }
+            }
+        }
+        prev = points
+    }
+    return r
 }
 
 /** [path]'in ilk [fraction] kısmı (PathMeasure ile). */

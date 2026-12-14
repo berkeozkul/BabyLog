@@ -23,8 +23,14 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -141,7 +147,36 @@ internal fun DayStripCard(data: StripData, nowMin: Int?, modifier: Modifier = Mo
     val c = LocalBebekColors.current
     val cs = MaterialTheme.colorScheme
     val rows = listOf("Uyku" to cs.primary, "Beslenme" to c.nurse, "Bez" to c.textMuted)
-    Column(modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(c.surface).border(1.dp, c.border, RoundedCornerShape(14.dp)).padding(horizontal = 14.dp, vertical = 12.dp)) {
+    // Scrub: parmakla sürükleyince dikey çizgi ve saat baloncuğu; kayıt sınırlarından geçerken hafif titreşim.
+    val haptics = com.berkeozkul.babylog.ui.motion.rememberHaptics()
+    var scrub by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<Int?>(null) }
+    val edges = androidx.compose.runtime.remember(data) {
+        (data.sleep.flatMap { listOf(it.first, it.second) } + data.feed.flatMap { listOf(it.first, it.second) } + data.diaper).toSet()
+    }
+    val labelPx = with(androidx.compose.ui.platform.LocalDensity.current) { 70.dp.toPx() }
+    val ink = c.textStrong
+    Box(modifier.fillMaxWidth()) {
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(c.surface).border(1.dp, c.border, RoundedCornerShape(14.dp))
+        .pointerInput(edges) {
+            fun minAt(x: Float): Int { val w = size.width - labelPx - 14.dp.toPx(); return (((x - labelPx) / w) * 1440).toInt().coerceIn(0, 1439) }
+            fun move(x: Float) {
+                val m = minAt(x); val old = scrub
+                if (old != null && edges.any { e -> (e in (minOf(old, m) + 1)..maxOf(old, m)) }) haptics.record()
+                scrub = m
+            }
+            detectHorizontalDragGestures(
+                onDragStart = { move(it.x) }, onDragEnd = { scrub = null }, onDragCancel = { scrub = null },
+            ) { ch, _ -> move(ch.position.x) }
+        }
+        .drawWithContent {
+            drawContent()
+            scrub?.let { m ->
+                val w = size.width - labelPx - 14.dp.toPx()
+                val x = labelPx + w * m / 1440f
+                drawRect(ink, Offset(x - 1.dp.toPx(), 0f), Size(2.dp.toPx(), size.height))
+            }
+        }
+        .padding(horizontal = 14.dp, vertical = 12.dp)) {
         rows.forEachIndexed { i, (label, color) ->
             Row(Modifier.padding(top = if (i == 0) 0.dp else 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(label, fontSize = 12.sp, color = c.textMuted, modifier = Modifier.width(62.dp))
@@ -172,6 +207,15 @@ internal fun DayStripCard(data: StripData, nowMin: Int?, modifier: Modifier = Mo
                 Text(t, fontSize = 11.sp, color = c.textMuted, textAlign = if (i == 0) TextAlign.Start else if (i == 4) TextAlign.End else TextAlign.Center, modifier = Modifier.weight(1f))
             }
         }
+    }
+    scrub?.let { m ->
+        androidx.compose.foundation.layout.BoxWithConstraints(Modifier.matchParentSize()) {
+            val w = maxWidth - 70.dp - 14.dp
+            val x = 70.dp + w * (m / 1440f) - 24.dp
+            Text("${(m / 60).toString().padStart(2, '0')}:${(m % 60).toString().padStart(2, '0')}", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = c.surface,
+                modifier = Modifier.offset(x = x, y = (-26).dp).clip(RoundedCornerShape(8.dp)).background(ink).padding(horizontal = 8.dp, vertical = 3.dp))
+        }
+    }
     }
 }
 

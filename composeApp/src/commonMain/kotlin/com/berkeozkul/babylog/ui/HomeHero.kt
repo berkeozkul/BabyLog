@@ -15,6 +15,8 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -46,6 +48,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.slideInVertically
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 
 /* Ana sayfa · yeniden tasarım: üstteki tek durum kartı (uyanık / uyuyor / emziriyor / sağma / ilk gün) ve üç özet kutusu. */
@@ -112,17 +115,29 @@ internal fun HeroNursing(startHm: String, side: String, elapsed: String, paused:
             Text(if (paused) "Devam et" else "Duraklat", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Color.White,
                 modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = onPause).padding(horizontal = 8.dp, vertical = 10.dp))
         }
-        Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        // Taraf değişince beyaz çerçeve 350 ms'de diğer kutuya kayar; değişimde titreşim.
+        val haptics = com.berkeozkul.babylog.ui.motion.rememberHaptics()
+        var firstSide by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(true) }
+        androidx.compose.runtime.LaunchedEffect(side) { if (firstSide) firstSide = false else haptics.timer() }
+        val slide by androidx.compose.animation.core.animateFloatAsState(if (side == "Sol") 0f else 1f,
+            tween(if (reduce) 0 else com.berkeozkul.babylog.ui.motion.Alive2.SIDE_MS, easing = Motion.Emphasized), label = "side")
+        androidx.compose.foundation.layout.BoxWithConstraints(Modifier.padding(top = 8.dp).fillMaxWidth()) {
+            val boxW = (maxWidth - 8.dp) / 2
+            Box(Modifier.matchParentSize().padding(end = 0.dp)) {
+                Box(Modifier.width(boxW).fillMaxHeight().offset(x = (boxW + 8.dp) * slide).clip(RoundedCornerShape(12.dp)).background(Color.White))
+            }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf("Sol", "Sağ").forEach { s ->
                 val active = s == side
                 Column(
-                    Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).background(if (active) Color.White else Color.White.copy(alpha = 0.15f)).padding(12.dp),
+                    Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).background(if (active) Color.Transparent else Color.White.copy(alpha = 0.15f)).padding(12.dp),
                 ) {
                     Text(if (active) "$s · aktif" else s, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = if (active) cs.primary else Color.White)
                     RollingText(if (active) (activeElapsed ?: elapsed) else (otherElapsed ?: "—"),
                         (if (active) cs.primary else Color.White).copy(alpha = if (active && paused) 0.6f else 1f), 24.sp)
                 }
             }
+        }
         }
         Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             HeroButton("Taraf değiştir", false, onSwitch, Modifier.weight(1f), height = 48)

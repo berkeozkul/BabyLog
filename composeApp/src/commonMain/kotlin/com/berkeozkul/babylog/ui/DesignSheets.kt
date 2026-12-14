@@ -722,7 +722,23 @@ internal fun DiaperPicker(initial: String?, onChange: (String?) -> Unit) {
         onChange(listOfNotNull(kind, texture?.takeIf { poop }, color?.takeIf { poop }).joinToString(" · ").ifBlank { null })
     }
     FieldLabel("Ne vardı?")
-    ChoiceRow(listOf("Çiş", "Kaka", "Çiş + kaka", "Kuru"), kind) { kind = it }
+    // Seçilen türün damlası 400 ms'de alttan dolar.
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        listOf("Çiş", "Kaka", "Çiş + kaka", "Kuru").forEach { o ->
+            val sel = kind == o
+            val c2 = LocalBebekColors.current
+            Column(
+                Modifier.weight(1f).heightIn(min = 64.dp).clip(RoundedCornerShape(10.dp))
+                    .background(if (sel) c2.actionContainer else c2.surface)
+                    .border(if (sel) 1.5.dp else 1.dp, if (sel) c2.action else c2.border, RoundedCornerShape(10.dp))
+                    .clickable { kind = o }.padding(vertical = 8.dp),
+                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
+            ) {
+                com.berkeozkul.babylog.ui.motion.DropFill(sel && o != "Kuru", if (o == "Kaka") Color(0xFFB0823A) else c2.action, c2.textMuted)
+                Text(o, fontSize = 14.sp, color = c2.textStrong, textAlign = TextAlign.Center, fontWeight = if (sel) FontWeight.Medium else FontWeight.Normal, modifier = Modifier.padding(top = 4.dp))
+            }
+        }
+    }
     if (kind == "Kaka" || kind == "Çiş + kaka") {
     FieldLabel("Kıvam (isteğe bağlı)")
     ChoiceRow(listOf("Sıvı", "Yumuşak", "Normal", "Sert"), texture) { texture = if (texture == it) null else it }

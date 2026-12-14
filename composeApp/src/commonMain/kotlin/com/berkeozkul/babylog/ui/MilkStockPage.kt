@@ -1,5 +1,6 @@
 package com.berkeozkul.babylog.ui
 
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -153,8 +154,19 @@ internal suspend fun resolveLeftover(repo: Repository, use: MilkUse, keep: Boole
 @Composable
 private fun BagGlyph(ml: Long) {
     val c = LocalBebekColors.current
+    // Dolum seviyesi (250 ml dolu poşet kabul edilir) 500 ms'de değişir; kalan miktar kesikli çizgiyle.
+    val reduce = com.berkeozkul.babylog.ui.motion.LocalReduceMotion.current
+    val level by androidx.compose.animation.core.animateFloatAsState((ml / 250f).coerceIn(0.06f, 1f),
+        androidx.compose.animation.core.tween(if (reduce) 0 else com.berkeozkul.babylog.ui.motion.Alive2.BAG_FILL_MS), label = "bag")
+    val milk = Color(0xFFF7E7C4); val line = Color(0xFFB79A62)
     Box(
         Modifier.size(36.dp, 44.dp).clip(RoundedCornerShape(8.dp, 8.dp, 12.dp, 12.dp)).background(Color(0xFFF3EBDD))
+            .drawBehind {
+                val top = size.height * (1f - level)
+                drawRect(milk, androidx.compose.ui.geometry.Offset(0f, top), androidx.compose.ui.geometry.Size(size.width, size.height - top))
+                drawLine(line, androidx.compose.ui.geometry.Offset(3.dp.toPx(), top), androidx.compose.ui.geometry.Offset(size.width - 3.dp.toPx(), top), 1.5.dp.toPx(),
+                    pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 2.dp.toPx())))
+            }
             .border(1.dp, c.border, RoundedCornerShape(8.dp, 8.dp, 12.dp, 12.dp)).padding(bottom = 4.dp),
         contentAlignment = Alignment.BottomCenter,
     ) { Text("$ml", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color(0xFF202522)) }

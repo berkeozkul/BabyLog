@@ -468,8 +468,10 @@ fun NowPlayingBar(modifier: Modifier = Modifier, onOpen: () -> Unit = {}) {
             .border(1.dp, c.border, RoundedCornerShape(12.dp)).clickable(onClick = onOpen).padding(start = 14.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(iconOf(m.layers.first()), null, Modifier.size(20.dp), tint = c.textStrong)
-        Spacer(Modifier.width(12.dp))
+        Box(Modifier.size(28.dp).then(with(com.berkeozkul.babylog.ui.motion.AliveMods) { Modifier.breathing2(!NowPlaying.paused, c.action) }), contentAlignment = Alignment.Center) {
+            Icon(iconOf(m.layers.first()), null, Modifier.size(20.dp), tint = c.textStrong)
+        }
+        Spacer(Modifier.width(8.dp))
         Column(Modifier.weight(1f)) {
             Text(m.name, fontSize = 15.sp, fontWeight = FontWeight.Medium, color = c.textStrong, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(if (NowPlaying.paused) "Duraklatıldı" else if (NowPlaying.endsAt > 0) "${((NowPlaying.endsAt - now) / 60_000 + 1).coerceAtLeast(0)} dk kaldı" else "Çalıyor", fontSize = 12.sp, color = c.textMuted)

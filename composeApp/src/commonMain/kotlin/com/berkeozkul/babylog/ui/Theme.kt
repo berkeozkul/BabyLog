@@ -159,16 +159,21 @@ private fun bebekTypography(): Typography {
 
 @Composable
 fun AppTheme(accent: AppAccent = AppAccent.Green, content: @Composable () -> Unit) {
+    // Bebek değişince tema rengi 400 ms'de geçer.
+    val ms = if (com.berkeozkul.babylog.ui.motion.LocalReduceMotion.current) 0 else com.berkeozkul.babylog.ui.motion.Alive2.THEME_MS
+    @Composable fun anim(c: androidx.compose.ui.graphics.Color, l: String) = androidx.compose.animation.animateColorAsState(c, androidx.compose.animation.core.tween(ms), label = l).value
+    val primary = anim(accent.primary, "p"); val onPrimary = anim(accent.onPrimary, "op")
+    val container = anim(accent.primaryContainer, "pc"); val onContainer = anim(accent.onPrimaryContainer, "opc")
     val scheme = LightColors.copy(
-        primary = accent.primary,
-        onPrimary = accent.onPrimary,
-        primaryContainer = accent.primaryContainer,
-        onPrimaryContainer = accent.onPrimaryContainer,
+        primary = primary,
+        onPrimary = onPrimary,
+        primaryContainer = container,
+        onPrimaryContainer = onContainer,
     )
     val colors = BebekLightColors.copy(
-        action = accent.primary,
-        actionContainer = accent.primaryContainer,
-        actionContent = accent.onPrimary,
+        action = primary,
+        actionContainer = container,
+        actionContent = onPrimary,
     )
     CompositionLocalProvider(LocalBebekColors provides colors, LocalAppAccent provides accent) {
         MaterialTheme(

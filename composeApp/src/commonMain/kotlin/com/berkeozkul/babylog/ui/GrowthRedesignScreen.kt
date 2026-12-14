@@ -585,12 +585,21 @@ private fun SimpleLine(points: List<GPoint>) {
         val pad = 8.dp.toPx()
         fun pos(p: GPoint) = Offset(pad + (size.width - 2 * pad) * (p.days / maxD), size.height - pad - (size.height - 2 * pad) * ((p.value - minV) / span).toFloat())
         repeat(3) { i -> val y = pad + (size.height - 2 * pad) * i / 2f; drawLine(grid, Offset(0f, y), Offset(size.width, y), 1.dp.toPx()) }
+        val gi = reveal.growIndex.takeIf { it == points.lastIndex && it > 0 && reveal.grow < 1f }
         val path = androidx.compose.ui.graphics.Path()
-        points.forEachIndexed { i, p -> val o = pos(p); if (i == 0) path.moveTo(o.x, o.y) else path.lineTo(o.x, o.y) }
+        points.forEachIndexed { i, p -> if (gi != null && i == gi) return@forEachIndexed; val o = pos(p); if (i == 0) path.moveTo(o.x, o.y) else path.lineTo(o.x, o.y) }
         drawPath(com.berkeozkul.babylog.ui.motion.partialPath(path, reveal.line), line, style = Stroke(2.5.dp.toPx()))
+        // Yeni ölçüm: son parça PathMeasure ile 400 ms'de uzar.
+        if (gi != null) {
+            val a = pos(points[gi - 1]); val b = pos(points[gi])
+            val seg = androidx.compose.ui.graphics.Path().apply { moveTo(a.x, a.y); lineTo(b.x, b.y) }
+            drawPath(com.berkeozkul.babylog.ui.motion.partialPath(seg, reveal.grow), line, style = Stroke(2.5.dp.toPx()))
+        }
         points.forEachIndexed { i, p ->
             val a = reveal.point(i); if (a <= 0f) return@forEachIndexed
-            val o = pos(p); drawCircle(dotBg, 5.dp.toPx() * a, o); drawCircle(line.copy(alpha = a), 5.dp.toPx() * a, o, style = Stroke(2.dp.toPx()))
+            val o0 = pos(p)
+            val o = if (i == reveal.growIndex) Offset(o0.x, o0.y - 24.dp.toPx() * reveal.drop) else o0
+            drawCircle(dotBg, 5.dp.toPx() * a, o); drawCircle(line.copy(alpha = a), 5.dp.toPx() * a, o, style = Stroke(2.dp.toPx()))
         }
     }
 }

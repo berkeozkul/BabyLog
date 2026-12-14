@@ -27,6 +27,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.composed
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -159,4 +165,108 @@ object AliveMods {
     fun Modifier.wiggleOf(key: Any?): Modifier = if (key == null) this else wiggle(key)
     fun Modifier.breathing(): Modifier = breathe()
     fun Modifier.dropping(active: Boolean): Modifier = dropIn(active)
+    fun Modifier.breathing2(active: Boolean, color: Color): Modifier = breathRing(active, color)
+    fun Modifier.hold(color: Color, onComplete: () -> Unit): Modifier = holdToConfirm(true, color, 14.dp, onComplete)
 }
+
+// ---------------------------------------------------------------- Can katan detaylar · 2
+
+object Alive2 {
+    const val HOLD_MS = 600
+    const val SIDE_MS = Motion.Medium            // 350
+    const val UNDO_OPEN_MS = 300
+    const val UNDO_HIGHLIGHT_MS = 1_000L
+    const val DROP_FILL_MS = 400
+    const val BAG_FILL_MS = 500
+    const val GROWTH_LINE_MS = 400
+    const val CHECK_DRAW_MS = 300
+    const val SEGMENT_MS = 400
+    const val SOUND_BREATH_MS = 6_000
+    const val THEME_MS = 400
+    const val GREETING_MS = 1_200L
+    const val STREAK_STAGGER_MS = 60
+}
+
+/** 22:00–06:00 arası: zamanlayıcılar yanlışlıkla başlamasın diye basılı tutma gerekir. */
+fun isNightHours(hour: Int) = hour >= 22 || hour < 6
+
+/**
+ * Basılı tutunca kenarda halka 600 ms'de dolar; dolunca [onComplete]. Erken bırakılırsa halka geri sarar.
+ * Hareketi azalt açıkken halka çizilmez ama süre yine beklenir.
+ */
+fun Modifier.holdToConfirm(enabled: Boolean, color: Color, corner: androidx.compose.ui.unit.Dp, onComplete: () -> Unit): Modifier = composed {
+    if (!enabled) return@composed this
+    val reduce = LocalReduceMotion.current
+    var holding by remember { mutableStateOf(false) }
+    val p by animateFloatAsState(
+        if (holding) 1f else 0f,
+        tween(if (holding) Alive2.HOLD_MS else Motion.Short, easing = androidx.compose.animation.core.LinearEasing),
+        label = "hold",
+        finishedListener = { v -> if (v >= 1f && holding) { holding = false; onComplete() } },
+    )
+    this.pointerInput(Unit) {
+        detectTapGestures(onPress = {
+            holding = true
+            tryAwaitRelease()
+            holding = false
+        })
+    }.drawWithContent {
+        drawContent()
+        if (!reduce && p > 0f) {
+            val sw = 3.dp.toPx()
+            val r = corner.toPx()
+            val path = androidx.compose.ui.graphics.Path().apply {
+                addRoundRect(androidx.compose.ui.geometry.RoundRect(sw / 2, sw / 2, size.width - sw / 2, size.height - sw / 2, androidx.compose.ui.geometry.CornerRadius(r)))
+            }
+            drawPath(partialPath(path, p), color, style = androidx.compose.ui.graphics.drawscope.Stroke(sw, cap = androidx.compose.ui.graphics.StrokeCap.Round))
+        }
+    }
+}
+
+/** Onay işareti path ile çizilir (300 ms). */
+@Composable
+fun DrawnCheck(color: Color, size: androidx.compose.ui.unit.Dp, modifier: Modifier = Modifier, stroke: androidx.compose.ui.unit.Dp = 2.dp) {
+    val reduce = LocalReduceMotion.current
+    val p = remember { Animatable(if (reduce) 1f else 0f) }
+    LaunchedEffect(Unit) { if (p.value < 1f) p.animateTo(1f, tween(Alive2.CHECK_DRAW_MS, easing = Motion.Emphasized)) }
+    androidx.compose.foundation.Canvas(modifier.then(Modifier.size(size))) {
+        val w = this.size.width
+        val path = androidx.compose.ui.graphics.Path().apply { moveTo(w * 0.2f, w * 0.52f); lineTo(w * 0.42f, w * 0.72f); lineTo(w * 0.8f, w * 0.3f) }
+        drawPath(partialPath(path, p.value), color, style = androidx.compose.ui.graphics.drawscope.Stroke(stroke.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round))
+    }
+}
+
+/** Damla: [filled] olunca alttan yukarı 400 ms'de dolar (drawWithContent + clip). */
+@Composable
+fun DropFill(filled: Boolean, color: Color, outline: Color, modifier: Modifier = Modifier, size: androidx.compose.ui.unit.Dp = 18.dp) {
+    val reduce = LocalReduceMotion.current
+    val f by animateFloatAsState(if (filled) 1f else 0f, tween(if (reduce) 0 else Alive2.DROP_FILL_MS, easing = Motion.Emphasized), label = "drop")
+    androidx.compose.foundation.Canvas(modifier.then(Modifier.size(size)).drawWithContent {
+        drawContent()
+    }) {
+        val w = this.size.width; val h = this.size.height
+        val drop = androidx.compose.ui.graphics.Path().apply {
+            moveTo(w / 2, h * 0.06f)
+            cubicTo(w * 0.78f, h * 0.38f, w * 0.88f, h * 0.55f, w * 0.88f, h * 0.66f)
+            cubicTo(w * 0.88f, h * 0.86f, w * 0.71f, h * 0.97f, w / 2, h * 0.97f)
+            cubicTo(w * 0.29f, h * 0.97f, w * 0.12f, h * 0.86f, w * 0.12f, h * 0.66f)
+            cubicTo(w * 0.12f, h * 0.55f, w * 0.22f, h * 0.38f, w / 2, h * 0.06f)
+            close()
+        }
+        if (f > 0f) clipRect(top = h * (1f - f)) { drawPath(drop, color) }
+        drawPath(drop, if (f > 0f) color else outline, style = androidx.compose.ui.graphics.drawscope.Stroke(1.6.dp.toPx()))
+    }
+}
+
+/** Uyku sesi çalarken 6 sn'lik nefes halkası. Ekran kapalıyken kare üretilmediği için çalışmaz. */
+fun Modifier.breathRing(active: Boolean, color: Color): Modifier = composed {
+    if (!active || LocalReduceMotion.current) return@composed this
+    val t by rememberInfiniteTransition(label = "soundBreath")
+        .animateFloat(0f, 1f, infiniteRepeatable(tween(Alive2.SOUND_BREATH_MS / 2, easing = Motion.Emphasized), RepeatMode.Reverse), label = "sb")
+    drawBehind {
+        drawCircle(color.copy(alpha = 0.10f + 0.18f * t), radius = size.minDimension / 2 * (1.05f + 0.35f * t))
+    }
+}
+
+/** Geri alınan kaydı 1 sn vurgulamak için (tür + zaman). */
+object UndoHighlight { var key by mutableStateOf<String?>(null) }

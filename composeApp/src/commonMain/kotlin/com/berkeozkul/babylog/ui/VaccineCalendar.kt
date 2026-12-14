@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -133,6 +134,17 @@ internal fun VaccineCalendarPage(
         Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("$periodsDone / ${vacPeriods.size} dönem tamamlandı", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = c.textMuted, modifier = Modifier.weight(1f))
         }
+        // Dönem segmentleri: tamamlanan her dönem 400 ms'de dolar.
+        Row(Modifier.padding(start = 20.dp, end = 20.dp, bottom = 10.dp).fillMaxWidth().height(6.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            val reduceSeg = com.berkeozkul.babylog.ui.motion.LocalReduceMotion.current
+            repeat(vacPeriods.size) { i ->
+                val fill by androidx.compose.animation.core.animateFloatAsState(if (i < periodsDone) 1f else 0f,
+                    androidx.compose.animation.core.tween(if (reduceSeg) 0 else com.berkeozkul.babylog.ui.motion.Alive2.SEGMENT_MS, delayMillis = if (reduceSeg) 0 else i * 40), label = "seg$i")
+                Box(Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(3.dp)).background(c.surfaceSubtle)) {
+                    Box(Modifier.fillMaxWidth(fill).fillMaxHeight().background(c.action))
+                }
+            }
+        }
         Column(
             Modifier.padding(horizontal = 20.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(c.surface)
                 .border(1.dp, c.border, RoundedCornerShape(14.dp)),
@@ -152,7 +164,7 @@ internal fun VaccineCalendarPage(
                         Modifier.size(24.dp).clip(CircleShape).background(if (allDone) c.action else c.surface)
                             .border(1.5.dp, if (allDone) c.action else if (isNext) c.action else c.border, CircleShape),
                         contentAlignment = Alignment.Center,
-                    ) { if (allDone) Icon(LineIcons.Check, null, tint = c.surface, modifier = Modifier.size(14.dp)) }
+                    ) { if (allDone) com.berkeozkul.babylog.ui.motion.DrawnCheck(c.surface, 14.dp) }
                     Column(Modifier.weight(1f).padding(start = 12.dp)) {
                         Text(if (m == 0 || due == null) vPeriod(m) else "${vPeriod(m)} · ~${trShortDate(due)}", fontSize = 16.sp,
                             fontWeight = if (isNext) FontWeight.SemiBold else FontWeight.Medium, color = c.textStrong)
@@ -194,7 +206,7 @@ internal fun VaccineCalendarPage(
                                 fontSize = 13.sp, color = c.textMuted, maxLines = 1)
                         }
                         if (d != null) Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(LineIcons.Check, null, tint = c.success, modifier = Modifier.size(16.dp))
+                            com.berkeozkul.babylog.ui.motion.DrawnCheck(c.success, 16.dp)
                             Text(trShortDate(d), fontSize = 13.sp, color = c.textMuted, modifier = Modifier.padding(start = 4.dp))
                         } else Box(
                             Modifier.heightIn(min = 32.dp).clip(RoundedCornerShape(16.dp)).border(1.dp, c.border, RoundedCornerShape(16.dp))

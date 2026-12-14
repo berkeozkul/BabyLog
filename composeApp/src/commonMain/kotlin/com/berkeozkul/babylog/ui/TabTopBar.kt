@@ -22,6 +22,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.animation.togetherWith
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
@@ -88,7 +89,16 @@ internal fun TabTopBar(
     val actions = if (onBaby != null) base.copy(onBaby = onBaby) else base
     Column(modifier.fillMaxWidth().background(c.background).padding(start = 20.dp, end = 20.dp, top = 12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Box(Modifier.clip(CircleShape).clickable(onClick = actions.onBaby)) { BabyAvatar(repo, baby.id, baby.name, size = 44) }
+            Box(Modifier.clip(CircleShape).clickable(onClick = actions.onBaby)) {
+                // Bebek değişince avatar yatay kayar.
+                val reduceAv = com.berkeozkul.babylog.ui.motion.LocalReduceMotion.current
+                androidx.compose.animation.AnimatedContent(baby, transitionSpec = {
+                    val ms = if (reduceAv) 0 else com.berkeozkul.babylog.ui.motion.Motion.Medium
+                    val dir = if (targetState.id > initialState.id) 1 else -1
+                    (androidx.compose.animation.slideInHorizontally(androidx.compose.animation.core.tween(ms)) { it * dir } + androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(ms)))
+                        .togetherWith(androidx.compose.animation.slideOutHorizontally(androidx.compose.animation.core.tween(ms)) { -it * dir } + androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(ms)))
+                }, label = "avatar") { b -> BabyAvatar(repo, b.id, b.name, size = 44) }
+            }
             Column(Modifier.weight(1f).clip(androidx.compose.foundation.shape.RoundedCornerShape(8.dp)).clickable(onClick = actions.onBaby)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(baby.name, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong, maxLines = 1)

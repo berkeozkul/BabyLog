@@ -899,6 +899,7 @@ fun TodayDayScreen(
                         )
                     }
                 }
+                item { StreakCard(repo, events.size, Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp)) }
             }
         }
         }
@@ -994,6 +995,7 @@ fun TodayDayScreen(
                 }
             }
         }
+        GreetingOverlay(repo, baby.name)
         voiceToast?.let { t ->
             Column(Modifier.align(Alignment.BottomCenter).padding(horizontal = 20.dp, vertical = 96.dp).fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(DayInk)) {
             Row(
@@ -1047,7 +1049,7 @@ fun TodayDayScreen(
                 Text("${eventStyle(deleted.type).label} kaydı silindi", color = DaySurface, fontSize = 15.sp, lineHeight = 19.sp, modifier = Modifier.weight(1f))
                 Text(
                     "Geri al", color = Color(0xFF9FD3C9), fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.clickable { scope.launch { repo.restoreEvent(deleted); deletedEvent = null } }.padding(horizontal = 14.dp, vertical = 14.dp),
+                    modifier = Modifier.clickable { scope.launch { com.berkeozkul.babylog.ui.motion.UndoHighlight.key = "${deleted.type}|${deleted.at}"; repo.restoreEvent(deleted); deletedEvent = null } }.padding(horizontal = 14.dp, vertical = 14.dp),
                 )
             }
             com.berkeozkul.babylog.ui.motion.CountdownBar(deleted.id, Color(0xFF9FD3C9), durationMs = 8_000L)
@@ -1820,6 +1822,7 @@ internal fun QuickStartRow(
     val cs = androidx.compose.material3.MaterialTheme.colorScheme
     val haptics = com.berkeozkul.babylog.ui.motion.rememberHaptics()
     var success by remember { mutableStateOf<QuickKind?>(null) }
+    val night = com.berkeozkul.babylog.ui.motion.isNightHours(Repository.now().hour)
     LaunchedEffect(success) { if (success != null) { delay(com.berkeozkul.babylog.ui.motion.Alive.SUCCESS_HOLD_MS); success = null } }
     Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         QuickKind.entries.forEach { k ->
@@ -1832,7 +1835,9 @@ internal fun QuickStartRow(
                 QuickKind.DIAPER -> BtIcons.Bez
             }
             val isRunning = k in running
-            val hint = if (isRunning) "Sürüyor" else when (k) {
+            // Gece (22–06): başlatmak için 600 ms basılı tutulur; yanlışlıkla dokunma kayıt açmaz.
+            val hold = night && !isRunning && (k == QuickKind.SLEEP || k == QuickKind.NURSE)
+            val hint = if (isRunning) "Sürüyor" else if (hold) "Basılı tutun" else when (k) {
                 QuickKind.SLEEP -> "Başlat"
                 QuickKind.NURSE -> if (nurseSide == "Sağ") "Sağdan başla" else "Soldan başla"
                 QuickKind.FORMULA -> if (stockMl > 0) "Stok ${mlText(stockMl)}" else lastMl?.let { "$it ml" } ?: "Kaydet"
@@ -1845,7 +1850,7 @@ internal fun QuickStartRow(
                     .clip(shape)
                     .background(if (isRunning) cs.primaryContainer else DaySurface)
                     .border(if (isRunning) 2.dp else 1.dp, if (isRunning) cs.primary else DayOutline, shape)
-                    .combinedClickable(
+                    .then(if (hold) Modifier.let { with(com.berkeozkul.babylog.ui.motion.AliveMods) { it.hold(cs.primary) { success = k; haptics.timer(); onTap(k) } } } else Modifier.combinedClickable(
                         interactionSource = src, indication = androidx.compose.material3.ripple(),
                         onClickLabel = hint,
                         onLongClick = if (k == QuickKind.DIAPER) null else ({ onLong(k) }),
@@ -1853,7 +1858,7 @@ internal fun QuickStartRow(
                         // Uyku/emzirme anında kaydolur: ✓ ve hafif titreşim. Süt/bez pencere açar.
                         if (k == QuickKind.SLEEP || k == QuickKind.NURSE) { success = k; haptics.timer() }
                         onTap(k)
-                    }
+                    })
                     .semantics(mergeDescendants = true) {
                         contentDescription = "$name, ${hint.lowercase()}"
                         if (isRunning) stateDescription = "sürüyor"

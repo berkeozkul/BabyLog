@@ -183,6 +183,16 @@ internal fun RecentLogSection(
 @Composable
 private fun SwipeRow(e: Event, r: RecentRow, isLast: Boolean, swipeable: Boolean, appear: Boolean, onEdit: () -> Unit, onDelete: () -> Unit) {
     val c = LocalBebekColors.current
+    // Geri alınan kayıt: 300 ms'de açılır ve 1 sn primaryContainer ile vurgulanır.
+    val undone = com.berkeozkul.babylog.ui.motion.UndoHighlight.key == "${e.type}|${e.at}"
+    var glow by remember { mutableStateOf(false) }
+    androidx.compose.runtime.LaunchedEffect(undone) {
+        if (undone) { glow = true; kotlinx.coroutines.delay(com.berkeozkul.babylog.ui.motion.Alive2.UNDO_HIGHLIGHT_MS); glow = false; com.berkeozkul.babylog.ui.motion.UndoHighlight.key = null }
+    }
+    val rowBg by androidx.compose.animation.animateColorAsState(
+        if (glow && !com.berkeozkul.babylog.ui.motion.LocalReduceMotion.current) androidx.compose.material3.MaterialTheme.colorScheme.primaryContainer else c.surface,
+        androidx.compose.animation.core.tween(com.berkeozkul.babylog.ui.motion.Motion.Medium), label = "undoGlow",
+    )
     val reduce = com.berkeozkul.babylog.ui.motion.LocalReduceMotion.current
     val M = com.berkeozkul.babylog.ui.motion.Motion
     var gone by remember { mutableStateOf(false) }
@@ -195,7 +205,7 @@ private fun SwipeRow(e: Event, r: RecentRow, isLast: Boolean, swipeable: Boolean
     androidx.compose.animation.AnimatedVisibility(
         vis,
         enter = if (reduce) androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(M.REDUCED))
-            else androidx.compose.animation.expandVertically(M.tween(false, M.ITEM_MS)) + androidx.compose.animation.fadeIn(M.tween(false, M.ITEM_MS)),
+            else androidx.compose.animation.expandVertically(M.tween(false, if (undone) com.berkeozkul.babylog.ui.motion.Alive2.UNDO_OPEN_MS else M.ITEM_MS)) + androidx.compose.animation.fadeIn(M.tween(false, M.ITEM_MS)),
         exit = if (reduce) androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(M.REDUCED))
             else androidx.compose.animation.shrinkVertically(M.tween(false, M.Medium, M.EmphasizedAccel)) + androidx.compose.animation.fadeOut(M.tween(false, M.Medium, M.EmphasizedAccel)),
     ) {
@@ -210,7 +220,7 @@ private fun SwipeRow(e: Event, r: RecentRow, isLast: Boolean, swipeable: Boolean
         },
     ) {
         Row(
-            Modifier.fillMaxWidth().background(c.surface)
+            Modifier.fillMaxWidth().background(rowBg)
                 .clickable { onEdit() }
                 .height(IntrinsicSize.Min),
             horizontalArrangement = Arrangement.spacedBy(14.dp),
