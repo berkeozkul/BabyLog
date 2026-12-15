@@ -16,6 +16,8 @@ private const val SYNC_LAST_STATE = "sync_last_state"
 private const val JOIN_FAILS = "sync_join_fails"
 private const val LOCK_MS = 15 * 60_000L
 
+private var lastSilentPush = 0L
+
 class FamilySyncController(val repo: Repository) {
     suspend fun createFamily(url: String, anonKey: String, displayName: String = "", babyNames: String = ""): String {
         val client = SupabaseSyncClient(url, anonKey)
@@ -25,7 +27,7 @@ class FamilySyncController(val repo: Repository) {
         repo.setSetting(SYNC_REFRESH, client.refreshToken)
         val state = cloudState()
         val version = client.pushState(state, 0)
-        repo.setSetting(SYNC_VERSION, version.toString()); FamilyRealtime.notifyChanged()
+        repo.setSetting(SYNC_VERSION, version.toString()); FamilyRealtime.notifyChanged(); silentPush()
         repo.setSetting(SYNC_LAST_STATE, state)
         return code
     }
@@ -147,7 +149,7 @@ class FamilySyncController(val repo: Repository) {
                 repo.setSetting(SYNC_LAST_STATE, cloudOf(remote.state))
                 return true
             }
-            repo.setSetting(SYNC_VERSION, version.toString()); FamilyRealtime.notifyChanged()
+            repo.setSetting(SYNC_VERSION, version.toString()); FamilyRealtime.notifyChanged(); silentPush()
             repo.setSetting(SYNC_LAST_STATE, localState)
             return true
         }
@@ -158,7 +160,7 @@ class FamilySyncController(val repo: Repository) {
                 if (e.error != FamilyError.READ_ONLY) throw e
                 repo.wipeRecords(); importRemote(remote); return true
             }
-            repo.setSetting(SYNC_VERSION, version.toString()); FamilyRealtime.notifyChanged()
+            repo.setSetting(SYNC_VERSION, version.toString()); FamilyRealtime.notifyChanged(); silentPush()
             repo.setSetting(SYNC_LAST_STATE, localState)
             return true
         }
@@ -166,6 +168,18 @@ class FamilySyncController(val repo: Repository) {
     }
 
     suspend fun familyCode(): String? = repo.getSetting(SYNC_FAMILY_CODE)
+
+    /** Kapalı telefonlar için sessiz push; art arda kayıtlarda en fazla 15 sn'de bir (Apple da kısar). */
+    private suspend fun silentPush() {
+        val now = kotlinx.datetime.Clock.System.now().toEpochMilliseconds()
+        if (now - lastSilentPush < 15_000) return
+        lastSilentPush = now
+        val body = kotlinx.serialization.json.buildJsonObject {
+            put("sync", kotlinx.serialization.json.JsonPrimitive(true))
+            put("device_id", kotlinx.serialization.json.JsonPrimitive(com.berkeozkul.babylog.live.LivePush.deviceId(repo)))
+        }
+        runCatching { broadcastLive(body) }
+    }
 
     /** Anlık kanal için bağlantı bilgisi (url, anahtar, oturum). */
     suspend fun realtimeParams(): Triple<String, String, String>? {

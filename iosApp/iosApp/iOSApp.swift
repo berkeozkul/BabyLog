@@ -12,6 +12,7 @@ struct iOSApp: App {
     // Keeps widget data in sync with the shared database.
     @StateObject private var store = BabyLogStore.shared
     @Environment(\.scenePhase) private var scenePhase
+    @UIApplicationDelegateAdaptor(SilentPushDelegate.self) private var pushDelegate
 
     init() {
         if #available(iOS 16.2, *) { LiveActivityBridge.shared.host = BabyLiveActivityHost() }
@@ -378,6 +379,40 @@ struct BebekShortcuts: AppShortcutsProvider {
     }
 }
 
+
+/// Sessiz push: ailede biri kayıt yapınca sunucu bu telefona görünmez bir bildirim yollar,
+/// iOS uygulamayı arka planda kısa süre uyandırır ve aile verisi çekilir (widget'lar da tazelenir).
+final class SilentPushDelegate: NSObject, UIApplicationDelegate {
+    func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
+        application.registerForRemoteNotifications()
+        return true
+    }
+
+    func application(_ application: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data) {
+        LivePush.shared.onToken(kind: "device", token: deviceToken.map { String(format: "%02x", $0) }.joined())
+    }
+
+    func application(_ application: UIApplication, didFailToRegisterForRemoteNotificationsWithError error: Error) {}
+
+    func application(_ application: UIApplication, didReceiveRemoteNotification userInfo: [AnyHashable: Any],
+                     fetchCompletionHandler completionHandler: @escaping (UIBackgroundFetchResult) -> Void) {
+        guard (userInfo["bl_sync"] as? Int) == 1 || (userInfo["bl_sync"] as? Bool) == true else { completionHandler(.noData); return }
+        var done = false
+        let finish: (UIBackgroundFetchResult) -> Void = { r in
+            DispatchQueue.main.async { guard !done else { return }; done = true; completionHandler(r) }
+        }
+        // iOS ~30 sn verir; güvenli tarafta kal.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 25) { finish(.failed) }
+        DispatchQueue.main.async {
+            BabyLogStore.shared.syncFamily { _ in
+                DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
+                    WidgetCenter.shared.reloadAllTimelines()
+                    finish(.newData)
+                }
+            }
+        }
+    }
+}
 
 /// Uygulama kapalıyken aile verisini eşitler; değişen kayıtlar widget'a yansır.
 /// iOS çalıştırma zamanını kendisi belirler (pil, kullanım alışkanlığı); 15 dakikadan önce istenmez.

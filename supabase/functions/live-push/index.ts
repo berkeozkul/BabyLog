@@ -33,11 +33,18 @@ async function apnsJwt(): Promise<string> {
   return cachedJwt.token;
 }
 
-async function sendApns(token: string, payload: unknown): Promise<number> {
+async function sendApns(token: string, payload: unknown, background = false): Promise<number> {
   const host = env("APNS_PRODUCTION") === "true" ? "api.push.apple.com" : "api.sandbox.push.apple.com";
   const res = await fetch(`https://${host}/3/device/${token}`, {
     method: "POST",
-    headers: {
+    headers: background ? {
+      // Sessiz push: bildirim göstermez, uygulamayı arka planda uyandırır (Apple önceliği 5 ister).
+      authorization: `bearer ${await apnsJwt()}`,
+      "apns-topic": env("APNS_BUNDLE_ID"),
+      "apns-push-type": "background",
+      "apns-priority": "5",
+      "apns-collapse-id": "bl-sync",
+    } : {
       authorization: `bearer ${await apnsJwt()}`,
       "apns-topic": `${env("APNS_BUNDLE_ID")}.push-type.liveactivity`,
       "apns-push-type": "liveactivity",
@@ -62,8 +69,21 @@ Deno.serve(async (req) => {
   const { data: me } = await admin.from("family_members").select("family_id").eq("user_id", auth.user.id).limit(1).maybeSingle();
   if (!me) return new Response("not_member", { status: 403, headers: cors });
 
+  // Aile verisi değişti: diğer telefonlara sessiz push (uygulama kapalıyken de eşitlesinler).
+  if (body.sync === true) {
+    const { data: devs } = await admin.from("push_tokens").select("device_id, token")
+      .eq("family_id", me.family_id).eq("kind", "device").neq("device_id", body.device_id ?? "");
+    let n = 0;
+    for (const d of devs ?? []) {
+      const st = await sendApns(d.token, { aps: { "content-available": 1 }, bl_sync: 1 }, true);
+      if (st === 200) n++;
+      else if (st === 400 || st === 410) await admin.from("push_tokens").delete().eq("device_id", d.device_id).eq("kind", "device");
+    }
+    return new Response(JSON.stringify({ sent: n }), { headers: { ...cors, "content-type": "application/json" } });
+  }
+
   const { data: rows } = await admin.from("push_tokens").select("device_id, kind, token")
-    .eq("family_id", me.family_id).neq("device_id", body.device_id ?? "");
+    .eq("family_id", me.family_id).in("kind", ["start", "activity"]).neq("device_id", body.device_id ?? "");
   const byDevice = new Map<string, { start?: string; activity?: string }>();
   for (const r of rows ?? []) {
     const d = byDevice.get(r.device_id) ?? {};

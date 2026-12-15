@@ -188,7 +188,8 @@ fun App(
         val sync = FamilySyncController(repo)
         // Anlık: başka telefon yazınca websocket sinyali eşitleme döngüsünü hemen uyandırır.
         launch { com.berkeozkul.babylog.sync.FamilyRealtime.run({ sync.realtimeParams() }, { sync.realtimeChannel() }) { com.berkeozkul.babylog.sync.SyncKick.remote() } }
-        var tokensRegistered = false
+        // Yeni gelen adres (ör. sessiz push "device") da kaydedilsin.
+        var registeredTokens = emptyMap<String, String>()
         var tick = 0
         while (true) {
             // Yönetici: yeni üye katıldıysa bilgi bildirimi (her ~30 sn'de bir bakılır)
@@ -209,9 +210,9 @@ fun App(
                 }
                 .onSuccess {
                     syncError = false
-                    if (!tokensRegistered && sync.familyCode()?.isNotBlank() == true && com.berkeozkul.babylog.live.LivePush.tokens.isNotEmpty()) {
+                    if (registeredTokens != com.berkeozkul.babylog.live.LivePush.tokens.toMap() && sync.familyCode()?.isNotBlank() == true && com.berkeozkul.babylog.live.LivePush.tokens.isNotEmpty()) {
                         com.berkeozkul.babylog.live.LivePush.registerAll(repo)
-                        tokensRegistered = true
+                        registeredTokens = com.berkeozkul.babylog.live.LivePush.tokens.toMap()
                     }
                 }
                 .onFailure { syncError = true }
