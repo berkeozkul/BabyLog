@@ -68,6 +68,7 @@ import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.daysUntil
 import kotlinx.datetime.minus
+import kotlinx.datetime.toInstant
 import kotlinx.datetime.plus
 import kotlinx.datetime.toLocalDateTime
 import kotlinx.datetime.TimeZone
@@ -208,6 +209,31 @@ fun MomRedesignScreen(repo: Repository, baby: Baby, modifier: Modifier = Modifie
                     else TopBarMeta("Aileyle paylaşılıyor · değiştir", LineIcons.Family)
                 }
             })
+        }
+        item {
+            val sleep = events.filter { it.type == "SLEEP" }.maxByOrNull { it.at }
+            val sleepMin = sleep?.takeIf { it.detail == null }?.let { s ->
+                runCatching<Long> {
+                    val tz = kotlinx.datetime.TimeZone.currentSystemDefault()
+                    val start = kotlinx.datetime.LocalDateTime.parse(s.at.take(19))
+                    val startI = start.toInstant(tz)
+                    (kotlinx.datetime.Clock.System.now() - startI).inWholeMinutes
+                }.getOrNull()
+            }
+            if (sleepMin != null && sleepMin >= 10) {
+                Row(
+                    Modifier.padding(horizontal = 16.dp, vertical = 6.dp).fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                        .border(1.dp, Color(0x22000000), RoundedCornerShape(12.dp)).padding(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    NiniMascot(NiniState.TEA, 44.dp, priority = 5)
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text("Anne dinlensin", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFF1F2328))
+                        Text("${baby.name} uyuyor. Şimdi senin molan.", fontSize = 14.sp, color = Color(0xFF6B6F76))
+                    }
+                }
+            }
         }
         item {
             MomMoodCard(

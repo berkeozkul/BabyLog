@@ -58,6 +58,15 @@ fun RecordToastHost(repo: Repository) {
             if (r.type == "SLEEP" && r.detail == null) return@collect
             val d = r.detail.orEmpty()
             var rest = d.takeIf { it.isNotBlank() }?.let { " · ${it.take(40)}" } ?: ""
+            when (r.type) {
+                "GROWTH" -> { toast = Toast(r, "Ölçüm kaydedildi", rest, NiniState.MEASURE); return@collect }
+                "FIRST" -> { toast = Toast(r, "İlk an kaydedildi!", rest, if ("adım" in d.lowercase()) NiniState.WALK else NiniState.CELEBRATE); return@collect }
+                "VACCINE_DONE" -> {
+                    val name = (com.berkeozkul.babylog.model.VACCINE_SCHEDULE + com.berkeozkul.babylog.model.OPTIONAL_VACCINES + com.berkeozkul.babylog.model.NEWBORN_CARE)
+                        .firstOrNull { it.key == r.key }?.name ?: "Aşı"
+                    toast = Toast(r, "Cesur bebek!", " · $name tamam", NiniState.BRAVE); return@collect
+                }
+            }
             val nini = when (r.type) {
                 "DIAPER", "PEE", "POOP" -> {
                     val today = Repository.today().toString()
@@ -93,7 +102,14 @@ fun RecordToastHost(repo: Repository) {
                     )
                     Text(
                         "Geri al", color = Color(0xFF9FD3C9), fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.clickable { toast = null; scope.launch { repo.deleteEvent(t.rec.id) } }.padding(horizontal = 14.dp, vertical = 14.dp),
+                        modifier = Modifier.clickable { toast = null; scope.launch {
+                            when (t.rec.type) {
+                                "GROWTH" -> repo.deleteGrowth(t.rec.id)
+                                "FIRST" -> repo.deleteMilestone(t.rec.id)
+                                "VACCINE_DONE" -> t.rec.key?.let { repo.setVaccineDone(it, false) }
+                                else -> repo.deleteEvent(t.rec.id)
+                            }
+                        } }.padding(horizontal = 14.dp, vertical = 14.dp),
                     )
                 }
                 com.berkeozkul.babylog.ui.motion.CountdownBar(t, Color(0xFF9FD3C9), durationMs = 6_000L)

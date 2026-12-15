@@ -114,8 +114,15 @@ class Repository(private val driverFactory: DriverFactory) {
         activeBabyId.flatMapLatest { q.allGrowth(it).asFlow().mapToList(Dispatchers.Default) }
 
     suspend fun addGrowth(heightCm: Double?, weightKg: Double?, date: kotlinx.datetime.LocalDate = today(), headCm: Double? = null, place: String? = null) = withContext(Dispatchers.Default) {
-        q.insertGrowth(activeBabyId.value, date.toString(), heightCm, weightKg, headCm, place)
+        val id = db.transactionWithResult {
+            q.insertGrowth(activeBabyId.value, date.toString(), heightCm, weightKg, headCm, place)
+            q.lastInsertId().executeAsOne()
+        }
+        val parts = listOfNotNull(heightCm?.let { "${fmt1(it)} cm" }, weightKg?.let { "${fmt1(it)} kg" }, headCm?.let { "baş ${fmt1(it)} cm" })
+        RecordBus.emit(RecordBus.Rec(id, "GROWTH", parts.joinToString(" · ")))
     }
+
+    private fun fmt1(v: Double) = ((v * 10).toLong() / 10.0).toString().replace('.', ',').removeSuffix(",0")
 
     suspend fun updateGrowth(id: Long, date: String, heightCm: Double?, weightKg: Double?, headCm: Double?, place: String?) = withContext(Dispatchers.Default) {
         q.updateGrowth(date, heightCm, weightKg, headCm, place, id)
@@ -242,7 +249,11 @@ class Repository(private val driverFactory: DriverFactory) {
 
     suspend fun addMilestone(title: String, date: String, note: String?, photoPath: String?) =
         withContext(Dispatchers.Default) {
-            q.insertMilestone(activeBabyId.value, title, date, note, photoPath)
+            val id = db.transactionWithResult {
+                q.insertMilestone(activeBabyId.value, title, date, note, photoPath)
+                q.lastInsertId().executeAsOne()
+            }
+            RecordBus.emit(RecordBus.Rec(id, "FIRST", title))
         }
 
     suspend fun updateMilestone(id: Long, title: String, date: String, note: String?, photoPath: String?) = withContext(Dispatchers.Default) {
@@ -257,12 +268,14 @@ class Repository(private val driverFactory: DriverFactory) {
         activeBabyId.flatMapLatest { q.allVaccinesDone(it).asFlow().mapToList(Dispatchers.Default) }
 
     suspend fun setVaccineDate(key: String, date: String) = withContext(Dispatchers.Default) {
+        RecordBus.emit(RecordBus.Rec(-1, "VACCINE_DONE", null, key))
         q.markVaccine(key, date, activeBabyId.value)
     }
 
     suspend fun setVaccineDone(key: String, done: Boolean) = withContext(Dispatchers.Default) {
         if (done) q.markVaccine(key, today().toString(), activeBabyId.value)
         else q.unmarkVaccine(key, activeBabyId.value)
+        if (done) RecordBus.emit(RecordBus.Rec(-1, "VACCINE_DONE", null, key))
     }
 
     // ---------------------------------------------------------------- Yedekleme

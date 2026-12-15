@@ -1322,7 +1322,11 @@ private fun DayEmptyStart(now: LocalDateTime, onStartSleep: () -> Unit, onFed: (
         Row(Modifier.padding(top = 4.dp).fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             listOf("00", "06", "12", "18", "24").forEach { Text(it, fontSize = 12.sp, color = DayMuted) }
         }
-        Text("Günün henüz boş", fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = DayInk, modifier = Modifier.padding(top = 32.dp))
+        Row(Modifier.padding(top = 24.dp), verticalAlignment = Alignment.CenterVertically) {
+            NiniMascot(NiniState.PEEK, 48.dp, priority = 4)
+            Spacer(Modifier.width(12.dp))
+            Text("Günün henüz boş", fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = DayInk)
+        }
         Text("İlk kaydınız gün şeridinde belirir. Şu an ne oluyor?", fontSize = 16.sp, lineHeight = 23.sp, color = DayMuted, modifier = Modifier.padding(top = 6.dp))
         Button(
             onClick = onStartSleep,
