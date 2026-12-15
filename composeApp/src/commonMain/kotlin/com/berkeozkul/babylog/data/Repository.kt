@@ -80,10 +80,7 @@ class Repository(private val driverFactory: DriverFactory) {
     fun eventsForDay(day: LocalDate): Flow<List<Event>> =
         activeBabyId.flatMapLatest { q.eventsForDay(it, "$day%").asFlow().mapToList(Dispatchers.Default) }
 
-    suspend fun addEvent(type: String, detail: String?) = withContext(Dispatchers.Default) {
-        val author = q.getSetting("sync_display_name").executeAsOneOrNull()?.trim()?.ifEmpty { null }
-        q.insertEvent(activeBabyId.value, type, (com.berkeozkul.babylog.ui.EventClock.consume() ?: now()).toString(), detail, author).also { com.berkeozkul.babylog.sync.SyncKick.kick() }
-    }
+    suspend fun addEvent(type: String, detail: String?) { addEventReturningId(type, detail) }
 
     suspend fun deleteEvent(id: Long) = withContext(Dispatchers.Default) {
         q.deleteEvent(id).also { com.berkeozkul.babylog.sync.SyncKick.kick() }
@@ -208,6 +205,9 @@ class Repository(private val driverFactory: DriverFactory) {
         db.transactionWithResult {
             q.insertEvent(activeBabyId.value, type, (com.berkeozkul.babylog.ui.EventClock.consume() ?: now()).toString(), detail, author)
             q.lastInsertId().executeAsOne()
+        }.also { id ->
+            com.berkeozkul.babylog.sync.SyncKick.kick()
+            RecordBus.emit(RecordBus.Rec(id, type, detail))
         }
     }
 

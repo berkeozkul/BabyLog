@@ -414,6 +414,7 @@ fun App(
             }
             }
         }
+        com.berkeozkul.babylog.ui.RecordToastHost(repo)
         com.berkeozkul.babylog.ui.PushToTalkHost { said -> tab = Tab.TODAY; overlay = Overlay.NONE; com.berkeozkul.babylog.ui.VoiceRequest.pttText = said }
     }
   }

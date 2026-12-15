@@ -131,7 +131,7 @@ import kotlin.time.Duration.Companion.minutes
 
 private val DayBackground: Color
     @Composable @ReadOnlyComposable get() = LocalBebekColors.current.background
-private val DaySurface: Color
+internal val DaySurface: Color
     @Composable @ReadOnlyComposable get() = LocalBebekColors.current.surface
 private val DaySegment: Color
     @Composable @ReadOnlyComposable get() = LocalBebekColors.current.surfaceSubtle
@@ -139,7 +139,7 @@ private val DayOutline: Color
     @Composable @ReadOnlyComposable get() = LocalBebekColors.current.border
 private val DayTrack: Color
     @Composable @ReadOnlyComposable get() = LocalBebekColors.current.border
-private val DayInk: Color
+internal val DayInk: Color
     @Composable @ReadOnlyComposable get() = LocalBebekColors.current.textStrong
 private val DayMuted: Color
     @Composable @ReadOnlyComposable get() = LocalBebekColors.current.textMuted
@@ -500,7 +500,8 @@ fun TodayDayScreen(
     fun showVoice(t: VoiceToast) { voiceToast = t; scope.launch { delay(8_000); if (voiceToast == t) voiceToast = null } }
     suspend fun addAndConfirm(type: String, detail: String?, label: String) {
         val first = repo.lastEventOfType(type) == null
-        repo.addEvent(type, detail)
+        // Bu ekran kendi (daha zengin) Nini onayını gösterir; genel bildirim susar.
+        com.berkeozkul.babylog.data.RecordBus.quietly { repo.addEvent(type, detail) }
         haptics.record()
         val added = repo.lastEventOfType(type)
         val d = detail.orEmpty().lowercase()
@@ -588,7 +589,7 @@ fun TodayDayScreen(
                     return@forEach
                 }
                 if (r.minutesAgo > 0) EventClock.set(kotlinx.datetime.Instant.fromEpochMilliseconds(Repository.now().toInstant(tz).toEpochMilliseconds() - r.minutesAgo * 60_000L).toLocalDateTime(tz))
-                repo.addEvent(r.type, r.detail)
+                com.berkeozkul.babylog.data.RecordBus.quietly { repo.addEvent(r.type, r.detail) }
                 repo.lastEventOfType(r.type)?.let { ids += it.id }
             }
             haptics.record()
