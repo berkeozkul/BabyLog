@@ -583,12 +583,11 @@ private struct SleepDesignCard: View {
         let feedAt: Date? = { let t = groupDefaults.double(forKey: "widget_last_feed_at"); return t > 0 && t < s.start.timeIntervalSince1970 ? Date(timeIntervalSince1970: t) : nil }()
         let wake = s.windowTo
         VStack(alignment: .leading, spacing: 0) {
-            CardHeader()
-            HStack(spacing: 12) {
-                NiniGlyph(body_: LA.accentPrimary, eye: LA.container, pose: .sleep, size: 60)
+            HStack(spacing: 10) {
+                NiniGlyph(body_: LA.accentPrimary, eye: LA.container, pose: .sleep, size: 44)
                 VStack(alignment: .leading, spacing: 0) {
                     Text("\(name) uyuyor").font(.system(size: 13, weight: .semibold)).opacity(0.8)
-                    ElapsedText(state: s).font(.system(size: 34, weight: .bold)).monospacedDigit()
+                    ElapsedText(state: s).font(.system(size: 28, weight: .bold)).monospacedDigit()
                     Text("\(hhmm(s.start))’\(s.start.ablSuffix) beri" + (wake.map { " · ~\(hhmm($0)) uyanır" } ?? "")).font(.system(size: 12)).opacity(0.75)
                 }
                 Spacer(minLength: 0)
@@ -598,18 +597,18 @@ private struct SleepDesignCard: View {
                     .progressViewStyle(.linear).tint(LA.accentPrimary)
                     .background(Capsule().fill(Color.white.opacity(0.6)))
                     .scaleEffect(x: 1, y: 2, anchor: .center)
-                    .padding(.top, 14)
+                    .padding(.top, 8)
                 HStack {
                     Text(hhmm(s.start)); Spacer()
                     if let f = feedAt { Text("son beslenme \(hhmm(f))"); Spacer() }
                     Text("~\(hhmm(w))")
                 }
-                .font(.system(size: 11)).opacity(0.7).padding(.top, 6)
+                .font(.system(size: 11)).opacity(0.7).padding(.top, 3)
             }
-            ActionTile(title: "Uyandı", url: "babylog://live/wake", primary: true, radius: 22, height: 44).padding(.top, 12)
+            ActionTile(title: "Uyandı", url: "babylog://live/wake", primary: true, radius: 18, height: 36).padding(.top, 8)
         }
         .foregroundStyle(LA.onContainer)
-        .padding(.horizontal, 16).padding(.vertical, 14)
+        .padding(.horizontal, 14).padding(.vertical, 10)
     }
 }
 
@@ -624,7 +623,6 @@ private struct NurseDesignCard: View {
         let segStart = parts.count == 3 ? Date(timeIntervalSince1970: parts[2] / 1000) : s.start
         let last = groupDefaults.string(forKey: "widget_last_feed_side") ?? ""
         VStack(alignment: .leading, spacing: 0) {
-            CardHeader()
             HStack {
                 Text("Emzirme · \(hhmm(s.start))"); Spacer()
                 if !last.isEmpty && last != "Mama" { Text("son taraf: \(last)") }
@@ -632,7 +630,7 @@ private struct NurseDesignCard: View {
             .font(.system(size: 13, weight: .semibold)).opacity(0.8)
             HStack(spacing: 10) {
                 sideBox("Sol", acc: acc, segStart: segStart)
-                NiniGlyph(body_: LA.accentPrimary, eye: LA.container, pose: .happy, size: 48)
+                NiniGlyph(body_: LA.accentPrimary, eye: LA.container, pose: .happy, size: 40)
                     .rotationEffect(.degrees(s.side == "Sol" ? -8 : 8))
                 sideBox("Sağ", acc: acc, segStart: segStart)
             }
@@ -644,12 +642,12 @@ private struct NurseDesignCard: View {
                 } else {
                     OutlineTile(title: "Taraf değiştir", action: other == "Sol" ? "nurse_left" : "nurse_right")
                 }
-                ActionTile(title: "Bitir", url: "babylog://live/nurse_end", primary: true, radius: 22, height: 44)
+                ActionTile(title: "Bitir", url: "babylog://live/nurse_end", primary: true, radius: 18, height: 36)
             }
-            .padding(.top, 10)
+            .padding(.top, 8)
         }
         .foregroundStyle(LA.onContainer)
-        .padding(.horizontal, 16).padding(.vertical, 14)
+        .padding(.horizontal, 14).padding(.vertical, 10)
     }
 
     @ViewBuilder private func sideBox(_ side: String, acc: [String: Double], segStart: Date) -> some View {
@@ -667,7 +665,7 @@ private struct NurseDesignCard: View {
             }
             .font(.system(size: 20, weight: .bold)).monospacedDigit()
         }
-        .padding(.vertical, 8).padding(.horizontal, 10)
+        .padding(.vertical, 5).padding(.horizontal, 10)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(active ? Color.white : Color.white.opacity(0.45), in: RoundedRectangle(cornerRadius: 12))
         .overlay(RoundedRectangle(cornerRadius: 12).stroke(active ? LA.accentPrimary : .clear, lineWidth: 2))
@@ -902,17 +900,18 @@ private struct AwakeDesignCard: View {
         let feedAt: Date? = { let t = groupDefaults.double(forKey: "widget_last_feed_at"); return t > 0 ? Date(timeIntervalSince1970: t) : nil }()
         let feedDetail = groupDefaults.string(forKey: "widget_last_feed_detail") ?? ""
         VStack(alignment: .leading, spacing: 0) {
-            CardHeader()
-            HStack(spacing: 12) {
-                NiniGlyph(body_: LA.accentPrimary, eye: LA.container, pose: over ? .think : .happy, size: 60, pupil: LA.accentPrimary)
+            HStack(spacing: 10) {
+                NiniGlyph(body_: LA.accentPrimary, eye: LA.container, pose: over ? .think : .happy, size: 44, pupil: LA.accentPrimary)
                 VStack(alignment: .leading, spacing: 0) {
                     Text("\(name) uyanık").font(.system(size: 13, weight: .semibold)).opacity(0.8)
                     Text(timerInterval: s.start...Date.distantFuture, countsDown: false)
-                        .font(.system(size: 34, weight: .bold)).monospacedDigit()
+                        .font(.system(size: 28, weight: .bold)).monospacedDigit()
                     Group {
-                        if over { Text("Uyku penceresi ") + Text(to, style: .relative) + Text(" önce geçti") }
-                        else { Text("Sıradaki uyku ~\(hhmm(to))") }
+                        // Kilit ekranı kartı ~160 pt: son beslenme / yorgunluk uyarısı alt satıra değil buraya.
+                        if over { Text("Pencere ") + Text(to, style: .relative) + Text(" önce geçti · yorulmuş olabilir") }
+                        else { Text("Sıradaki uyku ~\(hhmm(to))" + (feedAt.map { " · son beslenme \(hhmm($0))" + (feedDetail.isEmpty ? "" : " \(feedDetail)") } ?? "")) }
                     }
+                    .lineLimit(1).minimumScaleFactor(0.8)
                     .font(.system(size: 12)).opacity(0.75)
                 }
                 Spacer(minLength: 0)
@@ -934,35 +933,25 @@ private struct AwakeDesignCard: View {
                 }
             }
             .frame(height: 8)
-            .padding(.top, 12)
+            .padding(.top, 8)
             HStack {
                 Text("uyandı \(hhmm(s.start))"); Spacer()
                 Text("ideal \(dur(s.start, from))–\(dur(s.start, to))"); Spacer()
                 Text("~\(hhmm(to))")
             }
             .font(.system(size: 11)).opacity(0.7).padding(.top, 4)
-            if over {
-                HStack(spacing: 6) {
-                    Circle().fill(LA.warn).frame(width: 8, height: 8)
-                    Text("Yorulmuş olabilir · esneme, göz ovma")
-                }
-                .font(.system(size: 12)).padding(.top, 8)
-            } else if let f = feedAt {
-                Text("Son beslenme \(hhmm(f))" + (feedDetail.isEmpty ? "" : " · \(feedDetail)"))
-                    .font(.system(size: 12)).opacity(0.75).padding(.top, 8)
-            }
             HStack(spacing: 8) {
                 OutlineTile(title: "Süt", action: "feed")
                 Button(intent: LiveActionIntent(action: "sleep")) {
                     Text("Uyku başlat").font(.system(size: 15, weight: .bold)).foregroundStyle(.white)
-                        .frame(maxWidth: .infinity, minHeight: 44).background(LA.accentPrimary, in: Capsule())
+                        .frame(maxWidth: .infinity, minHeight: 36).background(LA.accentPrimary, in: Capsule())
                 }
                 .buttonStyle(.plain)
             }
-            .padding(.top, 12)
+            .padding(.top, 8)
         }
         .foregroundStyle(LA.onContainer)
-        .padding(.horizontal, 16).padding(.vertical, 14)
+        .padding(.horizontal, 14).padding(.vertical, 10)
     }
 }
 

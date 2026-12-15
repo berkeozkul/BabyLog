@@ -755,14 +755,16 @@ fun TodayDayScreen(
             indicator = {
                 val f = if (refreshing) 1f else ptr.distanceFraction.coerceIn(0f, 1.2f)
                 if (f > 0f || refreshing) Box(
-                    Modifier.align(Alignment.TopCenter).padding(top = 12.dp)
+                    // Üst bardaki Nini zaten "düşünüyor"a geçer; gösterge bardan aşağıda, Nini'siz.
+                    Modifier.align(Alignment.TopCenter).padding(top = 76.dp)
                         .graphicsLayer { scaleX = 0.4f + 0.6f * f.coerceAtMost(1f); scaleY = scaleX; alpha = f.coerceAtMost(1f) }
                         .size(44.dp).clip(CircleShape).background(DaySurface).border(1.dp, DayOutline, CircleShape),
                     contentAlignment = Alignment.Center,
                 ) {
                     androidx.compose.animation.Crossfade(refreshedOk, label = "ptrOk") { ok ->
                         if (ok) androidx.compose.material3.Icon(LineIcons.Check, "Eşitlendi", tint = androidx.compose.material3.MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp))
-                        else NiniOwl(32.dp, if (refreshing) NiniMood.THINKING else NiniMood.HAPPY, animate = refreshing)
+                        else if (refreshing) androidx.compose.material3.CircularProgressIndicator(Modifier.size(20.dp), color = androidx.compose.material3.MaterialTheme.colorScheme.primary, strokeWidth = 2.dp)
+                        else androidx.compose.material3.CircularProgressIndicator(progress = { f.coerceAtMost(1f) }, modifier = Modifier.size(20.dp), color = androidx.compose.material3.MaterialTheme.colorScheme.primary, strokeWidth = 2.dp)
                     }
                 }
             },

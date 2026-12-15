@@ -106,7 +106,7 @@ fun NiniAlert(active: Boolean = true) {
 enum class Season { WINTER, SUMMER, NEW_YEAR, NONE }
 
 fun seasonOf(d: LocalDate): Season = when {
-    (d.monthNumber == 12 && d.dayOfMonth >= 20) || (d.monthNumber == 1 && d.dayOfMonth <= 2) -> Season.NEW_YEAR
+    d.monthNumber == 12 || (d.monthNumber == 1 && d.dayOfMonth <= 6) -> Season.NEW_YEAR
     d.monthNumber in listOf(12, 1, 2) -> Season.WINTER
     d.monthNumber in 6..8 -> Season.SUMMER
     else -> Season.NONE
