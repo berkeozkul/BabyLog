@@ -331,11 +331,19 @@ class Repository(private val driverFactory: DriverFactory) {
         activeBabyId.value = 0L
     }
 
-    suspend fun importJson(json: String): Result<Int> = withContext(Dispatchers.Default) {
+    /**
+     * [replace]: kayıt tabloları (ayarlar hariç) aynı işlemde boşaltılıp gelen veriyle doldurulur.
+     * Aile eşitlemesinde gereklidir: aksi halde başka telefonda silinen kayıtlar burada kalır ve geri gönderilir.
+     */
+    suspend fun importJson(json: String, replace: Boolean = false): Result<Int> = withContext(Dispatchers.Default) {
         runCatching {
             val data = Json { ignoreUnknownKeys = true }
                 .decodeFromString(BackupData.serializer(), json)
             db.transaction {
+                if (replace) {
+                    q.wipeEvent(); q.wipeGrowth(); q.wipeVaccine(); q.wipeMilestone(); q.wipeCare()
+                    q.wipeTooth(); q.wipeDev(); q.wipeMilk(); q.wipeDoctor(); q.wipeBaby()
+                }
                 data.babies.forEach { q.insertBabyWithId(it.id, it.name, it.birthDate, it.gender) }
                 val fallbackBabyId = data.babies.firstOrNull()?.id ?: 0L
                 data.events.forEach { q.insertEventWithId(it.id, it.babyId.takeIf { id -> id != 0L } ?: fallbackBabyId, it.type, it.at, it.detail, it.author) }

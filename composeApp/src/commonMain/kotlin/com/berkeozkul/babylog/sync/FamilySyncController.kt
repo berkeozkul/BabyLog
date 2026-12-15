@@ -139,7 +139,7 @@ class FamilySyncController(val repo: Repository) {
             }
             // Bu cihazda gönderilmemiş değişiklik var: buluttakiyle birleştir, sonra gönder.
             val merged = mergeStates(lastAgreed, localState, cloudOf(remote.state))
-            repo.importJson(restoreLocalSyncSettings(merged, syncSettings())).getOrThrow()
+            repo.importJson(keepPrivate(restoreLocalSyncSettings(merged, syncSettings())), replace = true).getOrThrow()
             localState = cloudState()
             val version = runCatching { authed(client) { it.pushState(localState, remote.version) } }.getOrElse {
                 // Bu arada başka bir cihaz gönderdi; bir sonraki turda yeniden birleşir.
@@ -225,10 +225,22 @@ class FamilySyncController(val repo: Repository) {
     }
 
     private suspend fun importRemote(remote: RemoteFamilyState) {
-        val result = repo.importJson(restoreLocalSyncSettings(remote.state, syncSettings()))
+        val result = repo.importJson(keepPrivate(restoreLocalSyncSettings(remote.state, syncSettings())), replace = true)
         result.getOrThrow()
         repo.setSetting(SYNC_VERSION, remote.version.toString())
         repo.setSetting(SYNC_LAST_STATE, cloudState())
+    }
+
+    /** Buluta gitmeyen anne kayıtları (anne bölümü bu telefonda gizliyse) tam değiştirmede korunur. */
+    private suspend fun keepPrivate(json: String): String {
+        if (!momPrivate()) return json
+        val j = kotlinx.serialization.json.Json { ignoreUnknownKeys = true; encodeDefaults = true }
+        val incoming = j.decodeFromString<com.berkeozkul.babylog.data.BackupData>(json)
+        val local = j.decodeFromString<com.berkeozkul.babylog.data.BackupData>(repo.exportJson())
+        return j.encodeToString(com.berkeozkul.babylog.data.BackupData.serializer(), incoming.copy(
+            events = incoming.events.filterNot { it.type in MOM_EVENT_TYPES } + local.events.filter { it.type in MOM_EVENT_TYPES },
+            care = incoming.care.filterNot { it.key.startsWith("mom_") } + local.care.filter { it.key.startsWith("mom_") },
+        ))
     }
 
     private suspend fun syncSettings(): List<KeyValueDto> = listOf(
