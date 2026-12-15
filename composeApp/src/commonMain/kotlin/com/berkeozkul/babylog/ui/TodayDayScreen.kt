@@ -1096,7 +1096,7 @@ fun TodayDayScreen(
         }
         GreetingOverlay(repo, baby.name)
         voiceToast?.let { t ->
-            Column(Modifier.align(Alignment.BottomCenter).padding(horizontal = 20.dp, vertical = 96.dp).fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(DayInk)) {
+            Column(Modifier.align(Alignment.BottomCenter).padding(start = 16.dp, end = 16.dp, bottom = 12.dp).fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(DayInk)) {
             Row(
                 Modifier.padding(start = 14.dp, top = 4.dp, bottom = 4.dp, end = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -1124,7 +1124,7 @@ fun TodayDayScreen(
             }
         }
         hiddenInsight?.let { ins ->
-            Column(Modifier.align(Alignment.BottomCenter).padding(horizontal = 20.dp, vertical = 96.dp).fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(DayInk)) {
+            Column(Modifier.align(Alignment.BottomCenter).padding(start = 16.dp, end = 16.dp, bottom = 12.dp).fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(DayInk)) {
             Row(
                 Modifier.padding(start = 14.dp, top = 4.dp, bottom = 4.dp, end = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -1143,7 +1143,7 @@ fun TodayDayScreen(
             }
         }
         deletedEvent?.let { deleted ->
-            Column(Modifier.align(Alignment.BottomCenter).padding(horizontal = 20.dp, vertical = 96.dp).fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(DayInk)) {
+            Column(Modifier.align(Alignment.BottomCenter).padding(start = 16.dp, end = 16.dp, bottom = 12.dp).fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(DayInk)) {
             Row(
                 Modifier.padding(start = 14.dp, top = 4.dp, bottom = 4.dp, end = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
