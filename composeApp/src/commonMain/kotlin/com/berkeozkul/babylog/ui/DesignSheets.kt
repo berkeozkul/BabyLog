@@ -336,8 +336,8 @@ fun AllRecordsSheet(
                 BebekIcon(BebekIcons.Formula, null, size = 24.dp, tint = primary)
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
-                    Text(suggestion.sub, fontSize = 12.sp, color = c.actionContent.copy(alpha = 0.8f))
-                    Text(suggestion.title, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = c.actionContent)
+                    Text(suggestion.sub, fontSize = 12.sp, color = c.textStrong.copy(alpha = 0.8f))
+                    Text(suggestion.title, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = c.textStrong)
                 }
                 Box(
                     Modifier.height(40.dp).clip(RoundedCornerShape(20.dp)).background(primary).clickable { suggestion.save() }.padding(horizontal = 16.dp),

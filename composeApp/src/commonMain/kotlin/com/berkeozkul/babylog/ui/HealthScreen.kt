@@ -97,25 +97,21 @@ private val HEALTH_PRIMARY_TABS = listOf(
 fun HealthScreen(repo: Repository, baby: Baby, backupIo: BackupIo, modifier: Modifier = Modifier, notifier: com.berkeozkul.babylog.notify.Notifier? = null, photoPicker: com.berkeozkul.babylog.photo.PhotoPicker? = null) {
     var tab by remember { mutableStateOf(HealthTab.GENERAL) }
     val back = { tab = HealthTab.GENERAL }
-    when (tab) {
-        HealthTab.VACCINES -> { VaccineCalendarPage(repo, baby, back, modifier, notifier); return }
-        HealthTab.ILLNESS -> { HealthRecordsPage(repo, back, modifier, baby); return }
-        HealthTab.DOCTOR -> { DoctorPage(repo, baby, backupIo, back, modifier, notifier, photoPicker = photoPicker, onReport = { tab = HealthTab.REPORT }, onVaccines = { tab = HealthTab.VACCINES }, onMeds = { tab = HealthTab.ILLNESS }); return }
-        HealthTab.TEETH -> { TeethPage(repo, baby, back, modifier); return }
-        HealthTab.DEV -> { DevelopmentPage(repo, baby, back, modifier, photoPicker); return }
-        HealthTab.REPORT -> { DoctorReportPage(repo, baby, backupIo, back, modifier); return }
-        else -> Unit
-    }
-
     androidx.compose.runtime.LaunchedEffect(HealthDeepLink.openReport) {
         if (HealthDeepLink.openReport) { tab = HealthTab.REPORT; HealthDeepLink.openReport = false }
     }
-    when (tab) {
-        HealthTab.CARE -> Column(modifier.fillMaxSize()) {
+    com.berkeozkul.babylog.ui.motion.PageSwitch(tab, { it == HealthTab.GENERAL }, modifier) { t -> when (t) {
+        HealthTab.VACCINES -> VaccineCalendarPage(repo, baby, back, Modifier.fillMaxSize(), notifier)
+        HealthTab.ILLNESS -> HealthRecordsPage(repo, back, Modifier.fillMaxSize(), baby)
+        HealthTab.DOCTOR -> DoctorPage(repo, baby, backupIo, back, Modifier.fillMaxSize(), notifier, photoPicker = photoPicker, onReport = { tab = HealthTab.REPORT }, onVaccines = { tab = HealthTab.VACCINES }, onMeds = { tab = HealthTab.ILLNESS })
+        HealthTab.TEETH -> TeethPage(repo, baby, back, Modifier.fillMaxSize())
+        HealthTab.DEV -> DevelopmentPage(repo, baby, back, Modifier.fillMaxSize(), photoPicker)
+        HealthTab.REPORT -> DoctorReportPage(repo, baby, backupIo, back, Modifier.fillMaxSize())
+        HealthTab.CARE -> Column(Modifier.fillMaxSize()) {
             DetailPage("Rutinler", back, Modifier.weight(1f)) { CareSection(repo, baby) }
         }
-        else -> HealthHome(repo, baby, modifier, onNavigate = { tab = it })
-    }
+        else -> HealthHome(repo, baby, Modifier.fillMaxSize(), onNavigate = { tab = it })
+    } }
 }
 
 private val HealthPageBackground: Color

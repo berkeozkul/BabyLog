@@ -1796,7 +1796,7 @@ private fun DayQuickFab(repo: Repository, types: List<String>, sleepStart: Local
     @Composable fun color(t: String) = when (t) { "ALL" -> DayMuted; "MED" -> DayHealth; else -> dayEventStyle(t).color }
 
     androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
-        val fab = 64.dp; val m = 20.dp
+        val fab = 56.dp; val m = 20.dp
         // Menü kapanırken de çizili kalır: ters animasyon bitince kaldırılır.
         var rendered by remember { mutableStateOf(false) }
         LaunchedEffect(open) {
@@ -1915,7 +1915,7 @@ private fun DayQuickFab(repo: Repository, types: List<String>, sleepStart: Local
                 .pushToTalk(),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(LineIcons.Plus, null, tint = LocalBebekColors.current.actionContent, modifier = Modifier.size(28.dp).graphicsLayer { rotationZ = rot })
+            Icon(LineIcons.Plus, null, tint = LocalBebekColors.current.actionContent, modifier = Modifier.size(24.dp).graphicsLayer { rotationZ = rot })
         }
         // Nini +'nın üstünde: yavaşça süzülür (2.8 sn ±4 dp); basınca zıplar.
         val bobT = androidx.compose.animation.core.rememberInfiniteTransition(label = "bob")
@@ -1924,8 +1924,8 @@ private fun DayQuickFab(repo: Repository, types: List<String>, sleepStart: Local
         val hopA = remember { androidx.compose.animation.core.Animatable(0f) }
         LaunchedEffect(hop) { if (hop > 0 && !reduceMotion) { hopA.snapTo(0f); hopA.animateTo(1f, tween(400)) } }
         if (!dragging) Box(
-            Modifier.offset { IntOffset((ax.value + (fabPx - 44.dp.toPx()) / 2).toInt(), (ay.value - 30.dp.toPx()).toInt()) }
-                .size(44.dp)
+            Modifier.offset { IntOffset((ax.value + (fabPx - 34.dp.toPx()) / 2).toInt(), (ay.value - 24.dp.toPx()).toInt()) }
+                .size(34.dp)
                 .graphicsLayer {
                     val b = bob ?: 0f
                     val h = hopA.value
@@ -1934,7 +1934,7 @@ private fun DayQuickFab(repo: Repository, types: List<String>, sleepStart: Local
                     rotationZ = -6f * hs
                 }
                 .clearAndSetSemantics {},
-        ) { NiniOwl(44.dp, NiniMood.HAPPY, animate = false) }
+        ) { NiniOwl(34.dp, NiniMood.HAPPY, animate = false) }
         if (suggestion != null && !tipHidden && !sleeping) {
             val pop = remember { androidx.compose.animation.core.Animatable(if (reduceMotion) 1f else 0f) }
             LaunchedEffect(Unit) { pop.animateTo(1f, tween(320)) }

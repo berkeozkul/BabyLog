@@ -320,3 +320,17 @@ object SyncStatus {
     /** Aileye yeni katılan kişi metni (Nini el sallar); gösterildikten sonra temizlenir. */
     var welcome by mutableStateOf<String?>(null)
 }
+
+/**
+ * Sayfa içi alt sayfa geçişi (ör. Sağlık → İlaç ve vitaminler): kökten alt sayfaya ileri kayma, geri dönüşte ters.
+ * [isRoot] kök (ana liste) durumunu söyler; kökten çıkış ve iki alt sayfa arası ileri sayılır.
+ */
+@Composable
+fun <T> PageSwitch(target: T, isRoot: (T) -> Boolean, modifier: Modifier = Modifier, content: @Composable (T) -> Unit) {
+    val reduce = LocalReduceMotion.current
+    val shift = maxShiftPx()
+    androidx.compose.animation.AnimatedContent(
+        target, modifier.background(androidx.compose.material3.MaterialTheme.colorScheme.background),
+        transitionSpec = { Motion.detail(this, !isRoot(targetState), shift, reduce) }, label = "page",
+    ) { content(it) }
+}

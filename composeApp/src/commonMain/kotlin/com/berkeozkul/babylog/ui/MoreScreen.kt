@@ -84,14 +84,43 @@ fun MoreScreen(
     settings: Boolean = false,
     onSettings: (Boolean) -> Unit = {},
 ) {
+    val routinesState = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    com.berkeozkul.babylog.ui.motion.PageSwitch(routinesState.value && !settings, { !it }, modifier) { shown ->
+        MoreInner(modifier = Modifier.fillMaxSize(), onMemories = onMemories, onSounds = onSounds, onAssistant = onAssistant, onFamilySync = onFamilySync, onDataAndBackup = onDataAndBackup, onPrivacy = onPrivacy, onHelp = onHelp, onNotifications = onNotifications, onHomeSettings = onHomeSettings, onBabyProfiles = onBabyProfiles, onShift = onShift, onVoice = onVoice, onExplore = onExplore, repo = repo, baby = baby, settings = settings, onSettings = onSettings, routinesState = routinesState, shownRoutines = shown)
+    }
+}
+
+@Composable
+private fun MoreInner(
+    modifier: Modifier = Modifier,
+    onMemories: () -> Unit,
+    onSounds: () -> Unit,
+    onAssistant: () -> Unit,
+    onFamilySync: () -> Unit,
+    onDataAndBackup: () -> Unit,
+    onPrivacy: () -> Unit,
+    onHelp: () -> Unit,
+    onNotifications: () -> Unit,
+    onHomeSettings: () -> Unit,
+    onBabyProfiles: () -> Unit,
+    onShift: () -> Unit = {},
+    onVoice: () -> Unit = {},
+    onExplore: () -> Unit = {},
+    repo: com.berkeozkul.babylog.data.Repository? = null,
+    baby: com.berkeozkul.babylog.db.Baby? = null,
+    settings: Boolean = false,
+    onSettings: (Boolean) -> Unit = {},
+    routinesState: androidx.compose.runtime.MutableState<Boolean>,
+    shownRoutines: Boolean,
+) {
     val colors = MoreLight
     val c = LocalBebekColors.current
     if (settings) {
         MoreSettingsPage(repo, baby, modifier, onBack = { onSettings(false) }, onBabyProfiles, onFamilySync, onHomeSettings, onNotifications, onVoice, onDataAndBackup, onPrivacy, onHelp)
         return
     }
-    var routines by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
-    if (routines && repo != null) { RoutinesPage(repo, baby?.name.orEmpty(), { routines = false }, modifier); return }
+    var routines by routinesState
+    if (shownRoutines && repo != null) { RoutinesPage(repo, baby?.name.orEmpty(), { routines = false }, modifier); return }
     val memories = repo?.milestones()?.androidx_collect()
     androidx.compose.runtime.LaunchedEffect(repo) { if (repo != null) Members.load(repo) }
     val members = Members.all.values.map { it.name }.filter { it.isNotBlank() }

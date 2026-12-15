@@ -120,11 +120,19 @@ private fun leftText(now: Long): String? = if (NowPlaying.endsAt > 0) mmss(NowPl
 
 @Composable
 fun SoundsScreen(player: NoisePlayer, modifier: Modifier = Modifier, onBack: () -> Unit = {}, repo: Repository? = null, babyName: String = "") {
+    val pageState = remember { mutableStateOf("library") }
+    com.berkeozkul.babylog.ui.motion.PageSwitch(pageState.value, { it == "library" }, modifier) { shown ->
+        SoundsInner(player, Modifier.fillMaxSize(), onBack, repo, babyName, pageState, shown)
+    }
+}
+
+@Composable
+private fun SoundsInner(player: NoisePlayer, modifier: Modifier, onBack: () -> Unit, repo: Repository?, babyName: String, pageState: androidx.compose.runtime.MutableState<String>, shown: String) {
     NowPlaying.player = player
     val c = LocalBebekColors.current
     val scope = rememberCoroutineScope()
     val json = remember { kotlinx.serialization.json.Json { ignoreUnknownKeys = true } }
-    var page by remember { mutableStateOf("library") } // library | player | night
+    var page by pageState // library | player | night
     var mixerOpen by remember { mutableStateOf(false) }
     var timerOpen by remember { mutableStateOf(false) }
     var saved by remember { mutableStateOf(listOf<SavedMix>()) }
@@ -154,7 +162,7 @@ fun SoundsScreen(player: NoisePlayer, modifier: Modifier = Modifier, onBack: () 
     }
     val now = rememberClock()
 
-    when (page) {
+    when (shown) {
         "night" -> { NightScreen(now) { page = "player" }; return }
         "player" -> if (NowPlaying.mix != null) {
             PlayerPage(now, modifier, logSleep,

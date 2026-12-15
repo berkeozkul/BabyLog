@@ -110,6 +110,14 @@ private val MOM_MOODS = listOf(
 
 @Composable
 fun MomRedesignScreen(repo: Repository, baby: Baby, modifier: Modifier = Modifier, notifier: com.berkeozkul.babylog.notify.Notifier? = null, backupIo: com.berkeozkul.babylog.data.BackupIo? = null) {
+    val pageState = remember { mutableStateOf<String?>(null) }
+    com.berkeozkul.babylog.ui.motion.PageSwitch(pageState.value, { it == null }, modifier) { shown ->
+        MomRedesignInner(repo, baby, Modifier.fillMaxSize(), notifier, backupIo, pageState, shown)
+    }
+}
+
+@Composable
+private fun MomRedesignInner(repo: Repository, baby: Baby, modifier: Modifier, notifier: com.berkeozkul.babylog.notify.Notifier?, backupIo: com.berkeozkul.babylog.data.BackupIo?, pageState: androidx.compose.runtime.MutableState<String?>, shown: String?) {
     val scope = rememberCoroutineScope()
     val today = Repository.today()
     val events by repo.eventsForDay(today).collectAsState(initial = emptyList())
@@ -121,9 +129,9 @@ fun MomRedesignScreen(repo: Repository, baby: Baby, modifier: Modifier = Modifie
     var recoverySheet by remember { mutableStateOf<String?>(null) }
     var weekMoods by remember { mutableStateOf<List<Event>>(emptyList()) }
     var showEpds by remember { mutableStateOf(false) }
-    var page by remember { mutableStateOf<String?>(null) }
+    var page by pageState
     var supportSheet by remember { mutableStateOf(false) }
-    when (page) {
+    when (shown) {
         "milk" -> { MilkStockPage(repo, { page = null }, modifier); return }
         "doctor" -> if (backupIo != null) { DoctorPage(repo, baby, backupIo, { page = null }, modifier, notifier, profile = DoctorProfile.Mother); return }
     }
