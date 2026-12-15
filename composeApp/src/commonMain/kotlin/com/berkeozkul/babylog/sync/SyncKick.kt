@@ -13,6 +13,8 @@ object SyncKick {
     var syncing = false
 
     fun kick() { if (!syncing) ch.trySend(Unit) }
+    /** Başka telefondan gelen sinyal: eşitleme sürerken de kaybolmasın, tur bitince yeniden çeker. */
+    fun remote() { ch.trySend(Unit) }
 
     /** En fazla [ms] bekler; arada yerel değişiklik olursa hemen döner. */
     suspend fun await(ms: Long) {

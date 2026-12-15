@@ -25,7 +25,7 @@ class FamilySyncController(val repo: Repository) {
         repo.setSetting(SYNC_REFRESH, client.refreshToken)
         val state = cloudState()
         val version = client.pushState(state, 0)
-        repo.setSetting(SYNC_VERSION, version.toString())
+        repo.setSetting(SYNC_VERSION, version.toString()); FamilyRealtime.notifyChanged()
         repo.setSetting(SYNC_LAST_STATE, state)
         return code
     }
@@ -147,7 +147,7 @@ class FamilySyncController(val repo: Repository) {
                 repo.setSetting(SYNC_LAST_STATE, cloudOf(remote.state))
                 return true
             }
-            repo.setSetting(SYNC_VERSION, version.toString())
+            repo.setSetting(SYNC_VERSION, version.toString()); FamilyRealtime.notifyChanged()
             repo.setSetting(SYNC_LAST_STATE, localState)
             return true
         }
@@ -158,7 +158,7 @@ class FamilySyncController(val repo: Repository) {
                 if (e.error != FamilyError.READ_ONLY) throw e
                 repo.wipeRecords(); importRemote(remote); return true
             }
-            repo.setSetting(SYNC_VERSION, version.toString())
+            repo.setSetting(SYNC_VERSION, version.toString()); FamilyRealtime.notifyChanged()
             repo.setSetting(SYNC_LAST_STATE, localState)
             return true
         }
@@ -166,6 +166,24 @@ class FamilySyncController(val repo: Repository) {
     }
 
     suspend fun familyCode(): String? = repo.getSetting(SYNC_FAMILY_CODE)
+
+    /** Anlık kanal için bağlantı bilgisi (url, anahtar, oturum). */
+    suspend fun realtimeParams(): Triple<String, String, String>? {
+        if (familyCode().isNullOrBlank()) return null
+        val url = repo.getSetting(SYNC_URL)?.takeIf { it.isNotBlank() } ?: return null
+        val key = repo.getSetting(SYNC_KEY)?.takeIf { it.isNotBlank() } ?: return null
+        val token = repo.getSetting(SYNC_TOKEN)?.takeIf { it.isNotBlank() } ?: return null
+        return Triple(url, key, token)
+    }
+
+    /** Ailenin anlık kanal adı (eşitlenen ayar); yoksa bu telefon üretir ve aileye gider. */
+    suspend fun realtimeChannel(): String? {
+        if (familyCode().isNullOrBlank()) return null
+        repo.getSetting(FamilyRealtime.CHANNEL_KEY)?.takeIf { it.isNotBlank() }?.let { return it }
+        val id = (1..24).map { "abcdefghijklmnopqrstuvwxyz0123456789".random(kotlin.random.Random.Default) }.joinToString("")
+        repo.setSetting(FamilyRealtime.CHANNEL_KEY, id)
+        return id
+    }
 
     /** Anne bölümü bir telefonda gizlendiyse anne kayıtları buluta gitmez. */
     private suspend fun momPrivate() = !repo.getSetting(MOM_PRIVATE_DEVICE).isNullOrBlank()

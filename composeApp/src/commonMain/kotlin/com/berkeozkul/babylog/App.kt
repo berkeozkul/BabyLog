@@ -186,6 +186,8 @@ fun App(
 
     LaunchedEffect(repo) {
         val sync = FamilySyncController(repo)
+        // Anlık: başka telefon yazınca websocket sinyali eşitleme döngüsünü hemen uyandırır.
+        launch { com.berkeozkul.babylog.sync.FamilyRealtime.run({ sync.realtimeParams() }, { sync.realtimeChannel() }) { com.berkeozkul.babylog.sync.SyncKick.remote() } }
         var tokensRegistered = false
         var tick = 0
         while (true) {
