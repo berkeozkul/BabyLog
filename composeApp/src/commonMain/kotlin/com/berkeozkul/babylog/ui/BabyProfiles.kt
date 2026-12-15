@@ -85,10 +85,10 @@ fun BabyProfilesScreen(repo: Repository, picker: PhotoPicker? = null, modifier: 
     val scope = rememberCoroutineScope()
     var mode by remember { mutableStateOf<ProfileMode>(ProfileMode.List) }
 
-    when (val m = mode) {
-        ProfileMode.List -> ProfileList(repo, babies, active?.id, modifier, onBack, onEdit = { mode = ProfileMode.Edit(it) }, onAdd = { mode = ProfileMode.New })
+    com.berkeozkul.babylog.ui.motion.PageSwitch(mode, { it == ProfileMode.List }, modifier) { m -> when (m) {
+        ProfileMode.List -> ProfileList(repo, babies, active?.id, Modifier.fillMaxSize(), onBack, onEdit = { mode = ProfileMode.Edit(it) }, onAdd = { mode = ProfileMode.New })
         ProfileMode.New -> androidx.compose.runtime.key("new") {
-            ProfileForm(repo, null, isActive = true, picker, modifier, onBack = { mode = ProfileMode.List }) { name, date, gender, accent, photo ->
+            ProfileForm(repo, null, isActive = true, picker, Modifier.fillMaxSize(), onBack = { mode = ProfileMode.List }) { name, date, gender, accent, photo ->
                 scope.launch {
                     repo.addBaby(name, date.toString(), gender)
                     val id = repo.baby().first { it != null && it.name == name }?.id
@@ -100,10 +100,10 @@ fun BabyProfilesScreen(repo: Repository, picker: PhotoPicker? = null, modifier: 
         }
         is ProfileMode.Edit -> {
             val baby = babies.firstOrNull { it.id == m.id }
-            if (baby == null) { mode = ProfileMode.List; return }
+            if (baby == null) { mode = ProfileMode.List; return@PageSwitch }
             androidx.compose.runtime.key(baby.id) {
                 ProfileForm(
-                    repo, baby, isActive = active?.id == baby.id, picker, modifier,
+                    repo, baby, isActive = active?.id == baby.id, picker, Modifier.fillMaxSize(),
                     onBack = { mode = ProfileMode.List },
                     onDelete = { scope.launch { repo.deleteBaby(baby.id); BabyPhotos.set(repo, baby.id, null); mode = ProfileMode.List } },
                 ) { name, date, gender, accent, photo ->
@@ -115,7 +115,7 @@ fun BabyProfilesScreen(repo: Repository, picker: PhotoPicker? = null, modifier: 
                 }
             }
         }
-    }
+    } }
 }
 
 @Composable

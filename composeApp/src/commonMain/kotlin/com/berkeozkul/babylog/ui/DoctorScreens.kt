@@ -1,5 +1,6 @@
 package com.berkeozkul.babylog.ui
 
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -176,13 +177,33 @@ internal fun DoctorPage(
     photoPicker: com.berkeozkul.babylog.photo.PhotoPicker? = null,
     profile: DoctorProfile = DoctorProfile.Baby,
 ) {
-    val c = LocalBebekColors.current
-    val scope = rememberCoroutineScope()
-    var prof by remember { mutableStateOf(profile) }
-    androidx.compose.runtime.DisposableEffect(prof) {
-        docWho = if (prof == DoctorProfile.Mother) "M" else null
+    val profState = remember { mutableStateOf(profile) }
+    val pageState = remember { mutableStateOf<String?>(null) }
+    val pageIdState = remember { mutableStateOf(0L) }
+    val addApptState = remember { mutableStateOf(false) }
+    androidx.compose.runtime.DisposableEffect(profState.value) {
+        docWho = if (profState.value == DoctorProfile.Mother) "M" else null
         onDispose { docWho = null }
     }
+    com.berkeozkul.babylog.ui.motion.PageSwitch(pageState.value, { it == null }, modifier) { shown ->
+        DoctorInner(repo, baby, backupIo, onBack, Modifier.fillMaxSize(), notifier, onReport, onVaccines, onMeds, photoPicker, profState, pageState, pageIdState, addApptState, shown)
+    }
+}
+
+@Composable
+private fun DoctorInner(
+    repo: Repository, baby: Baby, backupIo: BackupIo, onBack: () -> Unit, modifier: Modifier,
+    notifier: com.berkeozkul.babylog.notify.Notifier?, onReport: () -> Unit, onVaccines: () -> Unit, onMeds: () -> Unit,
+    photoPicker: com.berkeozkul.babylog.photo.PhotoPicker?,
+    profState: androidx.compose.runtime.MutableState<DoctorProfile>,
+    pageState: androidx.compose.runtime.MutableState<String?>,
+    pageIdState: androidx.compose.runtime.MutableState<Long>,
+    addApptState: androidx.compose.runtime.MutableState<Boolean>,
+    shown: String?,
+) {
+    val c = LocalBebekColors.current
+    val scope = rememberCoroutineScope()
+    var prof by profState
     val allItems by repo.doctorItems().collectAsState(initial = emptyList())
     val items = allItems.filter { (it.m().who == "M") == (prof == DoctorProfile.Mother) }
     val today = Repository.today()
@@ -191,15 +212,15 @@ internal fun DoctorPage(
     val next = upcoming.firstOrNull()
     val open = items.filter { it.kind == QUESTION && it.done == 0L }
         .sortedWith(compareByDescending<DoctorItem> { it.m().important }.thenBy { it.id })
-    var page by remember { mutableStateOf<String?>(null) }
-    var pageId by remember { mutableStateOf(0L) }
+    var page by pageState
+    var pageId by pageIdState
     var addQ by remember { mutableStateOf<String?>(null) }
     var editQ by remember { mutableStateOf<DoctorItem?>(null) }
-    var addAppt by remember { mutableStateOf(false) }
+    var addAppt by addApptState
     var quick by remember { mutableStateOf("") }
     var confirmDelete by remember { mutableStateOf<DoctorItem?>(null) }
 
-    when (page) {
+    when (shown) {
         "exam" -> items.firstOrNull { it.id == pageId }?.let { a ->
             ExamMode(repo, a, items.filter { it.kind == QUESTION && it.done == 0L && (it.m().apptId == null || it.m().apptId == a.id) }
                 .sortedWith(compareByDescending<DoctorItem> { it.m().important }.thenBy { it.id }),
