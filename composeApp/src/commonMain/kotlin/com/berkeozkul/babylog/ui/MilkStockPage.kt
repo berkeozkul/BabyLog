@@ -1,5 +1,6 @@
 package com.berkeozkul.babylog.ui
 
+import kotlinx.coroutines.flow.first
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -147,6 +148,22 @@ internal suspend fun resolveLeftover(repo: Repository, use: MilkUse, keep: Boole
     } else repo.deleteMilkBag(use.bagId)
     val log = readMilkLog(repo).map { if (it == use) it.copy(fate = if (keep) "fridge" else "discard") else it }
     writeMilkLog(repo, if (keep) log else log + MilkUse(now.toString(), use.bagId, use.bagDate, use.left, 0, 0, "discard", null, true))
+}
+
+/** Kullanılanlar kaydını listeden kaldırır (stok ve beslenme kaydı değişmez). */
+internal suspend fun removeMilkUse(repo: Repository, use: MilkUse) =
+    writeMilkLog(repo, readMilkLog(repo).filterNot { it == use })
+
+/**
+ * Yanlış kullanımı geri alır: poşet verilmeden önceki miktarıyla stoğa döner, eklenen "Süt" kaydı silinir,
+ * kayıt (ve aynı poşetin sonradan atılan kalanı) listeden kalkar.
+ */
+internal suspend fun undoMilkUse(repo: Repository, use: MilkUse) {
+    val existing = repo.milkBags().first().firstOrNull { it.id == use.bagId }
+    if (existing != null) repo.updateMilkBag(existing.id, use.bagMl, existing.location)
+    else repo.addMilkBagAt(use.bagMl, use.at.take(10), FRIDGE)
+    use.eventId?.let { repo.deleteEvent(it) }
+    writeMilkLog(repo, readMilkLog(repo).filterNot { it == use || (it.bagId == use.bagId && it.leftover && it.at >= use.at && it.given == 0L) })
 }
 
 /* ---------- Bileşenler ---------- */
@@ -490,6 +507,7 @@ private fun MilkStockContent(repo: Repository, onBack: () -> Unit, modifier: Mod
     var manage by remember { mutableStateOf<MilkBag?>(null) }
     var giveFrom by remember { mutableStateOf<MilkBag?>(null) }
     var leftover by remember { mutableStateOf<MilkUse?>(null) }
+    var editUse by remember { mutableStateOf<MilkUse?>(null) }
 
     val weekAgo = now.date.plus(DatePeriod(days = -6))
     fun inWeek(at: String) = runCatching { LocalDate.parse(at.take(10)) >= weekAgo }.getOrDefault(false)
@@ -540,7 +558,7 @@ private fun MilkStockContent(repo: Repository, onBack: () -> Unit, modifier: Mod
                             if (u.left > 0) when (u.fate) { "fridge" -> add("${u.left} ml buzdolabında"); "discard" -> add("${u.left} ml atıldı"); else -> add("${u.left} ml kaldı") }
                         }
                     }.joinToString(" · ")
-                    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Row(Modifier.fillMaxWidth().clickable(onClickLabel = "Düzenle veya sil") { editUse = u }.padding(horizontal = 16.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         Box(Modifier.size(32.dp).clip(CircleShape).background(if (discard) c.surfaceSubtle else c.actionContainer), contentAlignment = Alignment.Center) {
                             Icon(if (discard) LineIcons.Trash else LineIcons.Check, null, tint = if (discard) c.textMuted else c.actionContent, modifier = Modifier.size(16.dp))
                         }
@@ -570,6 +588,20 @@ private fun MilkStockContent(repo: Repository, onBack: () -> Unit, modifier: Mod
     giveFrom?.let { b ->
         MilkFeedSheet(repo, null, onDismiss = { giveFrom = null }, initialBagId = b.id) { use ->
             giveFrom = null; leftover = use; scope.launch { log = readMilkLog(repo) }
+        }
+    }
+    editUse?.let { u ->
+        DesignSheet("${u.bagDate} poşeti", { editUse = null }, subtitle = if (u.given == 0L) "${u.bagMl} ml atıldı" else "${u.given} ml verildi") {
+            NoteBox(
+                if (u.given == 0L) "Geri alırsanız ${u.bagMl} ml poşet yeniden stoğa girer."
+                else "Geri alırsanız ${u.bagMl} ml poşet stoğa döner ve bu “Süt” kaydı da silinir."
+            )
+            PrimaryAction("Geri al · stoğa geri koy", top = 12.dp) {
+                editUse = null; scope.launch { undoMilkUse(repo, u); log = readMilkLog(repo) }
+            }
+            SecondaryAction("Yalnızca listeden sil", Modifier.padding(top = 8.dp)) {
+                editUse = null; scope.launch { removeMilkUse(repo, u); log = readMilkLog(repo) }
+            }
         }
     }
     leftover?.let { use -> LeftoverSheet(use) { keep -> leftover = null; scope.launch { resolveLeftover(repo, use, keep); log = readMilkLog(repo) } } }
