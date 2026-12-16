@@ -108,7 +108,7 @@ fun HealthScreen(repo: Repository, baby: Baby, backupIo: BackupIo, modifier: Mod
         HealthTab.DEV -> DevelopmentPage(repo, baby, back, Modifier.fillMaxSize(), photoPicker)
         HealthTab.REPORT -> DoctorReportPage(repo, baby, backupIo, back, Modifier.fillMaxSize())
         HealthTab.CARE -> Column(Modifier.fillMaxSize()) {
-            DetailPage("Rutinler", back, Modifier.weight(1f)) { CareSection(repo, baby) }
+            DetailPage("Günlük takviyeler", back, Modifier.weight(1f), scroll = false) { CareSection(repo, baby) }
         }
         else -> HealthHome(repo, baby, Modifier.fillMaxSize(), onNavigate = { tab = it })
     } }
