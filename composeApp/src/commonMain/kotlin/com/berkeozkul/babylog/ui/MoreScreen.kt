@@ -115,6 +115,7 @@ private fun MoreInner(
 ) {
     val colors = MoreLight
     val c = LocalBebekColors.current
+    val backMod = com.berkeozkul.babylog.ui.motion.rememberBackEnter(settings)
     if (settings) {
         com.berkeozkul.babylog.ui.motion.PageEnter { MoreSettingsPage(repo, baby, modifier, onBack = { onSettings(false) }, onBabyProfiles, onFamilySync, onHomeSettings, onNotifications, onVoice, onDataAndBackup, onPrivacy, onHelp) }
         return
@@ -124,7 +125,7 @@ private fun MoreInner(
     val memories = repo?.milestones()?.androidx_collect()
     androidx.compose.runtime.LaunchedEffect(repo) { if (repo != null) Members.load(repo) }
     val members = Members.all.values.map { it.name }.filter { it.isNotBlank() }
-    LazyColumn(modifier.fillMaxSize().background(colors.background), contentPadding = PaddingValues(bottom = 12.dp)) {
+    LazyColumn(modifier.then(backMod).fillMaxSize().background(colors.background), contentPadding = PaddingValues(bottom = 12.dp)) {
         item {
             if (repo != null && baby != null) TabTopBar(repo, baby, null, extra = listOf(TopBarAction(GearIcon, "Ayarlar") { onSettings(true) }))
         }

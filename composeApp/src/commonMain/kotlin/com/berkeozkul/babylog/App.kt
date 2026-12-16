@@ -339,7 +339,7 @@ fun App(
                 transitionSpec = { com.berkeozkul.babylog.ui.motion.Motion.detail(this, targetState.ordinal > initialState.ordinal, shiftPx, reduceMotion) },
                 label = "overlay",
             ) { overlayNow ->
-            androidx.compose.runtime.CompositionLocalProvider(com.berkeozkul.babylog.ui.motion.LocalInPageTransition provides (overlayNow != Overlay.NONE)) {
+            androidx.compose.runtime.CompositionLocalProvider(com.berkeozkul.babylog.ui.motion.LocalInPageTransition provides transition.isRunning) {
             val mod = Modifier.fillMaxSize()
             when (overlayNow) {
                 Overlay.PROFILE -> BabyProfilesScreen(repo, photoPicker, mod, onBack = { overlay = Overlay.NONE })

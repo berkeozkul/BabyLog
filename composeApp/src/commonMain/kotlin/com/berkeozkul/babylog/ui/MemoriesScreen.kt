@@ -103,6 +103,7 @@ fun MemoriesScreen(
             addingFirst = null
         }
     }
+    val backMod = com.berkeozkul.babylog.ui.motion.rememberBackEnter((story && stats != null && backupIo != null) || viewing != null || filter == "İlkler", rootIsDetailPage = true)
     if (story && stats != null && backupIo != null) {
         StoryPreviewPage(babyName, stats, monthPhoto, backupIo, onBack = { story = false }, modifier = modifier,
             photos = monthPhotos(stats, all, favs, monthPhoto))
@@ -123,6 +124,7 @@ fun MemoriesScreen(
         "Aylık" -> all.filter { memoryKind(it) == "Aylık" }
         else -> all
     }
+    @Suppress("NAME_SHADOWING") val modifier = modifier.then(backMod)
 
     if (all.isEmpty()) {
         DetailPage("Anılar", onBack, modifier, subtitle = babyName.ifBlank { null }) {

@@ -99,6 +99,7 @@ internal fun DoctorReportPage(repo: Repository, baby: Baby, backupIo: BackupIo, 
     val questionsOn = if (qTouched) s.questions else qCount > 0
     val sections = s.copy(growth = s.growth && hasGrowth, questions = questionsOn && qCount > 0)
 
+    val backMod = com.berkeozkul.babylog.ui.motion.rememberBackEnter(present || preview != null, rootIsDetailPage = true)
     if (present) {
         com.berkeozkul.babylog.ui.motion.PageEnter { PresentPage(input, sections, onBack = { present = false }, modifier = modifier) }
         return
@@ -114,6 +115,7 @@ internal fun DoctorReportPage(repo: Repository, baby: Baby, backupIo: BackupIo, 
         )
         return
     }
+    @Suppress("NAME_SHADOWING") val modifier = modifier.then(backMod)
 
     if (anyEver == false && growth.isEmpty()) {
         DetailPage("Doktor raporu", onBack, modifier, scroll = false) {

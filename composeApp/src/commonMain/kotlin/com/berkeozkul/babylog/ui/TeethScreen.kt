@@ -122,12 +122,13 @@ internal fun TeethPage(repo: Repository, baby: Baby, onBack: () -> Unit, modifie
     val recentDays = (0..2).map { today.minus(DatePeriod(days = it)) }
     val streak = recentDays.takeWhile { !symLog[it.toString()].isNullOrEmpty() }.size
 
+    val backMod = com.berkeozkul.babylog.ui.motion.rememberBackEnter(teethingOpen, rootIsDetailPage = true)
     if (teethingOpen) {
         com.berkeozkul.babylog.ui.motion.PageEnter { TeethingPage(next, symLog, today, streak, onBack = { teethingOpen = false }) { list -> scope.launch { saveSymptoms(today, list) } } }
         return
     }
 
-    DetailPage("Dişler", onBack, modifier, action = "+ Diş", onAction = { recordKey = next?.key ?: ERUPTION.first().key }) {
+    DetailPage("Dişler", onBack, modifier.then(backMod), action = "+ Diş", onAction = { recordKey = next?.key ?: ERUPTION.first().key }) {
         if (done.isEmpty()) {
             EmptyLayout(EmptySection.TEETH, "Henüz diş yok", "İlk diş genelde 6–10. ayda çıkar; bazı bebeklerde 1 yaşa kadar beklemek olağandır.",
                 "İlk dişi kaydet") { recordKey = ERUPTION.first().key }

@@ -332,7 +332,7 @@ fun <T> PageSwitch(target: T, isRoot: (T) -> Boolean, modifier: Modifier = Modif
     androidx.compose.animation.AnimatedContent(
         target, modifier.background(androidx.compose.material3.MaterialTheme.colorScheme.background),
         transitionSpec = { Motion.detail(this, !isRoot(targetState), shift, reduce) }, label = "page",
-    ) { androidx.compose.runtime.CompositionLocalProvider(LocalInPageTransition provides true) { content(it) } }
+    ) { androidx.compose.runtime.CompositionLocalProvider(LocalInPageTransition provides transition.isRunning) { content(it) } }
 }
 
 /** Bir AnimatedContent geçişinin içindeyken true: içerideki sayfalar ayrıca giriş animasyonu oynatmaz. */
@@ -344,7 +344,10 @@ val LocalInPageTransition = staticCompositionLocalOf { false }
  */
 fun Modifier.pageEnter(): Modifier = composed {
     val reduce = LocalReduceMotion.current
-    if (reduce || LocalInPageTransition.current) return@composed this
+    val inTransition = LocalInPageTransition.current
+    // İlk çizimdeki karar sabitlenir; sonradan değişen yerel değer animasyonu yeniden başlatmaz.
+    val skip = remember { reduce || inTransition || BackGate.consume() }
+    if (skip) return@composed this
     val p = remember { Animatable(0f) }
     LaunchedEffect(Unit) { p.animateTo(1f, androidx.compose.animation.core.tween(Motion.Long, easing = Motion.EmphasizedDecel)) }
     val shift = with(LocalDensity.current) { 48.dp.toPx() }
@@ -354,10 +357,42 @@ fun Modifier.pageEnter(): Modifier = composed {
 /** İçeriği [pageEnter] ile sarar (alt sayfa çağrıları için). */
 @Composable
 fun PageEnter(content: @Composable () -> Unit) {
+    var animating by remember { androidx.compose.runtime.mutableStateOf(true) }
+    LaunchedEffect(Unit) { kotlinx.coroutines.delay(Motion.Long.toLong()); animating = false }
     androidx.compose.foundation.layout.Box(Modifier.pageEnter()) {
-        androidx.compose.runtime.CompositionLocalProvider(LocalInPageTransition provides true) { content() }
+        androidx.compose.runtime.CompositionLocalProvider(LocalInPageTransition provides animating) { content() }
     }
 }
 
 /** Dosya dışından nitelikli kullanım için. */
 object PageEnterMod { fun Modifier.enter(): Modifier = pageEnter() }
+
+/**
+ * Alt sayfadan geri dönüş: [subOpen] true → false olduğunda ana sayfa soldan yarım kayma + solma ile girer
+ * (Motion.detail'in geri yönü). Alt sayfa açıkken de çağrılmalı (erken return'lerden önce).
+ */
+@Composable
+fun rememberBackEnter(subOpen: Boolean, rootIsDetailPage: Boolean = false): Modifier {
+    val reduce = LocalReduceMotion.current
+    val p = remember { Animatable(1f) }
+    var was by remember { androidx.compose.runtime.mutableStateOf(subOpen) }
+    val justClosed = was && !subOpen
+    // Geri dönülen kök bir DetailPage ise onun ileri giriş animasyonu bu kez oynamasın.
+    if (justClosed && rootIsDetailPage) BackGate.armed = true
+    LaunchedEffect(subOpen) {
+        if (was && !subOpen && !reduce) { p.snapTo(0f); was = false; p.animateTo(1f, androidx.compose.animation.core.tween(Motion.Long, easing = Motion.EmphasizedDecel)) }
+        was = subOpen
+    }
+    if (reduce || LocalInPageTransition.current) return Modifier
+    val shift = with(LocalDensity.current) { 48.dp.toPx() }
+    return Modifier.graphicsLayer {
+        val v = if (justClosed && p.value == 1f) 0f else p.value
+        translationX = -shift * (1f - v); alpha = (v * 1.6f).coerceAtMost(1f)
+    }
+}
+
+/** Geri dönüşte kök sayfanın kendi ileri giriş animasyonunu bir kez bastırır. */
+object BackGate {
+    var armed = false
+    fun consume(): Boolean = armed.also { armed = false }
+}

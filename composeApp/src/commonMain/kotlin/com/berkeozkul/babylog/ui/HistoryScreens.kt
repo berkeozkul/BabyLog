@@ -279,6 +279,7 @@ internal fun HistoryPage(repo: Repository, baby: Baby, onBack: () -> Unit, modif
     val birth = runCatching { LocalDate.parse(baby.birthDate) }.getOrNull()
 
     var avgCat by remember { mutableStateOf<String?>(null) }
+    val backMod = com.berkeozkul.babylog.ui.motion.rememberBackEnter(openDay != null || avgCat != null, rootIsDetailPage = true)
     openDay?.let { d ->
         com.berkeozkul.babylog.ui.motion.PageEnter { DayDetailPage(repo, baby, d, onBack = { openDay = null }, onDay = { openDay = it }, modifier = modifier) }
         return
@@ -302,7 +303,7 @@ internal fun HistoryPage(repo: Repository, baby: Baby, onBack: () -> Unit, modif
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     var stripList by remember { mutableStateOf(false) }
     var editEvent by remember { mutableStateOf<Event?>(null) }
-    DetailPage("Geçmiş", onBack, modifier, action = "Bugün", actionPill = true, divider = false, onAction = {
+    DetailPage("Geçmiş", onBack, modifier.then(backMod), action = "Bugün", actionPill = true, divider = false, onAction = {
         dayCur = today; month = LocalDate(today.year, today.monthNumber, 1); weekStart = today.minus(today.dayOfWeek.ordinal, DateTimeUnit.DAY)
     }) {
         Row(Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp).fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(c.surfaceSubtle).padding(4.dp)) {

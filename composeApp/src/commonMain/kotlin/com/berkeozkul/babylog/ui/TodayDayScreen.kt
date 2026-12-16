@@ -701,6 +701,7 @@ fun TodayDayScreen(
         value = viewDay?.let { d -> repo.eventsSince("${d}T00:00").filter { it.at <= "${d}T23:59:59" } }.orEmpty()
     }
     if (showFeedAlarm) FeedAlarmSheet(repo, notifier) { showFeedAlarm = false }
+    val backMod = com.berkeozkul.babylog.ui.motion.rememberBackEnter(showMilk || showFamily || showHistory || showDev || (showPhases && birth != null))
     if (showMilk) {
         com.berkeozkul.babylog.ui.motion.PageEnter { MilkStockPage(repo, onBack = { showMilk = false }, modifier = modifier) }
         return
@@ -733,7 +734,7 @@ fun TodayDayScreen(
         return
     }
 
-    Box(modifier.fillMaxSize().background(DayBackground)) {
+    Box(modifier.then(backMod).fillMaxSize().background(DayBackground)) {
         // Aşağı çekince eşitle: göstergede Nini, çekme oranıyla büyür; bitince ✓.
         val ptr = androidx.compose.material3.pulltorefresh.rememberPullToRefreshState()
         var refreshing by remember { mutableStateOf(false) }
