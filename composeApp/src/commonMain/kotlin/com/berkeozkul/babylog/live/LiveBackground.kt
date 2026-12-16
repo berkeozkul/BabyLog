@@ -68,6 +68,48 @@ object LiveBackground {
     /** Eşitlemeyle başka telefondan canlı durum geldiğinde ekranı yeniden okut. */
     fun refresh() { tick++ }
 
+    /**
+     * Ekran açık olmasa da (sessiz push / arka plan eşitleme) diğer telefondan gelen
+     * değişikliğe göre kilit ekranı kartını günceller: uyku, emzirme, süt sağma ya da kapat.
+     */
+    suspend fun recompute(repo: Repository) {
+        runCatching {
+            val name = lastState?.babyName ?: repo.babies().first().firstOrNull()?.name ?: ""
+            val now = Repository.now()
+            val sleeping = repo.eventsSince(now.date.minus(DatePeriod(days = 2)).toString())
+                .filter { it.type == "SLEEP" || it.type == "WAKE" }.maxByOrNull { it.at }
+                ?.takeIf { it.type == "SLEEP" && it.detail == null }
+            val nursing = repo.getSetting(NURSING_KEY)?.takeIf { it.isNotBlank() }?.split("|")?.takeIf { it.size == 2 }
+                ?.let { p -> runCatching { LocalDateTime.parse(p[0]) }.getOrNull()?.let { it to p[1] } }
+            val pausedAt = repo.getSetting(NURSING_PAUSED_KEY)?.takeIf { it.isNotBlank() }?.let { runCatching { LocalDateTime.parse(it) }.getOrNull() }
+            val pump = repo.getSetting(PUMP_KEY)?.takeIf { it.isNotBlank() }?.split("|")?.takeIf { it.size == 2 }
+                ?.let { p -> runCatching { LocalDateTime.parse(p[0]) }.getOrNull()?.let { t -> p[1].toIntOrNull()?.let { t to it } } }
+            val state = when {
+                sleeping != null -> runCatching { LocalDateTime.parse(sleeping.at) }.getOrNull()?.let { LiveState(LiveState.Kind.SLEEP, name, ms(it)) }
+                nursing != null -> {
+                    val sd = NursingSides.read(repo, nursing.first)
+                    LiveState(
+                        LiveState.Kind.NURSE, name, ms(nursing.first), side = nursing.second,
+                        pausedElapsedMs = pausedAt?.let { ms(it) - ms(nursing.first) },
+                        note = "sides:${sd.sol}|${sd.sag}|${ms(sd.segStart)}",
+                    )
+                }
+                pump != null -> LiveState(LiveState.Kind.PUMP, name, ms(pump.first), targetMs = pump.second * 60_000L, note = "Hedef ${formatMinutes(pump.second)}")
+                // Uyku az önce bittiyse "uyanık" kartı; aksi halde mevcut uyanık kartı korunur.
+                lastState?.kind == LiveState.Kind.SLEEP -> repo.lastEventOfType("WAKE")?.let { w ->
+                    runCatching { LocalDateTime.parse(w.at) }.getOrNull()?.let { awakeState(repo, name, it) }
+                }
+                lastState?.kind == LiveState.Kind.AWAKE -> lastState
+                else -> null
+            }
+            if (state?.kind == lastState?.kind && state?.startEpochMs == lastState?.startEpochMs && state?.side == lastState?.side &&
+                state?.pausedElapsedMs == lastState?.pausedElapsedMs && state?.note == lastState?.note) return@runCatching
+            lastState = state
+            tick++
+            LiveHub.publish(name, state)
+        }
+    }
+
     val ACTIONS = setOf("nurse_pause", "nurse_left", "nurse_right", "nurse_end", "wake", "sleep", "live_undo", "feed")
 
     private fun ms(t: LocalDateTime) = t.toInstant(TimeZone.currentSystemDefault()).toEpochMilliseconds()

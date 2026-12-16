@@ -124,6 +124,8 @@ class FamilySyncController(val repo: Repository) {
         runCatching { enforceMomPrivacy() }
         // Eşim emzirmeyi bitirdi/başlattıysa bu telefondaki kart hemen güncellensin.
         if (keys.map { repo.getSetting(it).orEmpty() } != before) com.berkeozkul.babylog.live.LiveBackground.refresh()
+        // Kilit ekranı kartı (Live Activity / bildirim) ekran kapalıyken de eşlensin.
+        com.berkeozkul.babylog.live.LiveBackground.recompute(repo)
         return ok
     }
 
