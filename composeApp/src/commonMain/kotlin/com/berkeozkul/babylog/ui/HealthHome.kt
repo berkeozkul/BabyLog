@@ -137,6 +137,45 @@ internal fun HealthHome(repo: Repository, baby: Baby, modifier: Modifier, onNavi
                 ) { if (nextAppt != null) onNavigate(HealthTab.DOCTOR) else onNavigate(HealthTab.VACCINES) }
             }
         }
+        // Günlük takviyeler (D vitamini, demir): tek dokunuşla "bugün verildi".
+        item {
+            val todayS = today.toString()
+            val care by repo.careSince(todayS).collectAsState(initial = emptyList())
+            val ageM = runCatching { kotlinx.datetime.LocalDate.parse(baby.birthDate).let { b -> (today.year - b.year) * 12 + (today.monthNumber - b.monthNumber) - (if (today.dayOfMonth < b.dayOfMonth) 1 else 0) } }.getOrNull() ?: 0
+            LoadCustomCare(repo)
+            val daily = CustomCare.forBaby(ageM)
+            var adding by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+            if (adding) AddCareSheet(repo) { adding = false }
+            run {
+                val scope = androidx.compose.runtime.rememberCoroutineScope()
+                Column(
+                    Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp))
+                        .background(c.surface).border(1.dp, c.border, RoundedCornerShape(14.dp)).padding(14.dp),
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Günlük takviyeler", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong, modifier = Modifier.weight(1f))
+                        Text("Geçmiş", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = c.action, modifier = Modifier.clickable { onNavigate(HealthTab.CARE) }.padding(4.dp))
+                    }
+                    daily.forEach { item ->
+                        val done = care.any { it.itemKey == item.key && it.date == todayS }
+                        Row(
+                            Modifier.padding(top = 10.dp).fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                                .background(if (done) c.actionContainer else c.surfaceSubtle)
+                                .clickable { scope.launch { repo.setCare(item.key, todayS, !done) } }
+                                .padding(horizontal = 12.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(if (done) LineIcons.Check else LineIcons.Pill, null, tint = c.action, modifier = Modifier.size(20.dp))
+                            Spacer(Modifier.width(10.dp))
+                            Text(item.name, fontSize = 15.sp, color = c.textStrong, modifier = Modifier.weight(1f))
+                            Text(if (done) "Bugün verildi" else "Ver · işaretle", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = if (done) c.action else c.textMuted)
+                        }
+                    }
+                    Text("+ Takviye ekle", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = c.action,
+                        modifier = Modifier.padding(top = 8.dp).clip(RoundedCornerShape(8.dp)).clickable { adding = true }.padding(vertical = 8.dp, horizontal = 4.dp))
+                }
+            }
+        }
         // Hızlı kayıt
         item {
             Row(Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -174,45 +213,6 @@ internal fun HealthHome(repo: Repository, baby: Baby, modifier: Modifier, onNavi
                             fontSize = 13.sp, color = c.textMuted,
                         )
                     }
-                }
-            }
-        }
-        // Günlük takviyeler (D vitamini, demir): tek dokunuşla "bugün verildi".
-        item {
-            val todayS = today.toString()
-            val care by repo.careSince(todayS).collectAsState(initial = emptyList())
-            val ageM = runCatching { kotlinx.datetime.LocalDate.parse(baby.birthDate).let { b -> (today.year - b.year) * 12 + (today.monthNumber - b.monthNumber) - (if (today.dayOfMonth < b.dayOfMonth) 1 else 0) } }.getOrNull() ?: 0
-            LoadCustomCare(repo)
-            val daily = CustomCare.forBaby(ageM)
-            var adding by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
-            if (adding) AddCareSheet(repo) { adding = false }
-            run {
-                val scope = androidx.compose.runtime.rememberCoroutineScope()
-                Column(
-                    Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp))
-                        .background(c.surface).border(1.dp, c.border, RoundedCornerShape(14.dp)).padding(14.dp),
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("Günlük takviyeler", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong, modifier = Modifier.weight(1f))
-                        Text("Geçmiş", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = c.action, modifier = Modifier.clickable { onNavigate(HealthTab.CARE) }.padding(4.dp))
-                    }
-                    daily.forEach { item ->
-                        val done = care.any { it.itemKey == item.key && it.date == todayS }
-                        Row(
-                            Modifier.padding(top = 10.dp).fillMaxWidth().clip(RoundedCornerShape(12.dp))
-                                .background(if (done) c.actionContainer else c.surfaceSubtle)
-                                .clickable { scope.launch { repo.setCare(item.key, todayS, !done) } }
-                                .padding(horizontal = 12.dp, vertical = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Icon(if (done) LineIcons.Check else LineIcons.Pill, null, tint = c.action, modifier = Modifier.size(20.dp))
-                            Spacer(Modifier.width(10.dp))
-                            Text(item.name, fontSize = 15.sp, color = c.textStrong, modifier = Modifier.weight(1f))
-                            Text(if (done) "Bugün verildi" else "Ver · işaretle", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = if (done) c.action else c.textMuted)
-                        }
-                    }
-                    Text("+ Takviye ekle", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = c.action,
-                        modifier = Modifier.padding(top = 8.dp).clip(RoundedCornerShape(8.dp)).clickable { adding = true }.padding(vertical = 8.dp, horizontal = 4.dp))
                 }
             }
         }
