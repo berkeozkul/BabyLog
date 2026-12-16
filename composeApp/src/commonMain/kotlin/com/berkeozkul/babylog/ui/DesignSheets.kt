@@ -644,14 +644,26 @@ fun EditEventSheet(
     val isSleep = event.type == "SLEEP" && event.detail != null
     val durMin = if (isSleep) parseMinutes(event.detail) else 0
     fun minOf(re: String) = Regex(re).find(event.detail.orEmpty())?.groupValues?.get(1)?.toIntOrNull() ?: 0
-    var left by remember { mutableStateOf(if (isNurse) minOf("""Sol\s*(\d+)""") else 0) }
-    var right by remember { mutableStateOf(if (isNurse) minOf("""Sağ\s*(\d+)""") else 0) }
+    // Kayıtlar "Sol · 15 dk · Sol memeden bitti" ya da "… · Sol 10 · Sağ 5 dakika" biçiminde; tek taraflıysa toplam süre o tarafa yazılır.
+    val nurseInit = remember(event.id) {
+        if (!isNurse) 0 to 0 else {
+            val l = minOf("""Sol\s*(\d+)"""); val r = minOf("""Sağ\s*(\d+)""")
+            if (l > 0 || r > 0) l to r else {
+                val total = parseMinutes(event.detail)
+                val endSide = Regex("(Sol|Sağ) memeden bitti").find(event.detail.orEmpty())?.groupValues?.get(1)
+                val side = event.detail.orEmpty().substringBefore("·").trim().takeIf { it == "Sol" || it == "Sağ" } ?: endSide ?: "Sol"
+                if (side == "Sağ") 0 to total else total to 0
+            }
+        }
+    }
+    var left by remember { mutableStateOf(nurseInit.first) }
+    var right by remember { mutableStateOf(nurseInit.second) }
     fun hm(total: Int) = "${(total / 60 % 24).toString().padStart(2, '0')}:${(total % 60).toString().padStart(2, '0')}"
     val startMin = at?.let { it.hour * 60 + it.minute } ?: 0
     var time by remember { mutableStateOf(at?.let(::sheetTime) ?: "") }
     var endTime by remember { mutableStateOf(hm(startMin + if (isNurse) left + right else durMin)) }
     val nurseNote = if (isNurse) event.detail.orEmpty().split("·").map { it.trim() }
-        .filter { p -> !p.contains("Sol") && !p.contains("Sağ") && !Regex("""^\d+\s*dk$""").matches(p) }.joinToString(" · ") else ""
+        .filter { p -> !p.contains("Sol") && !p.contains("Sağ") && !Regex("""^(\d+\s*sa)?\s*(\d+\s*dk)?$""").matches(p.trim()) }.joinToString(" · ") else ""
     var detail by remember { mutableStateOf(if (isNurse) nurseNote else if (isSleep) "" else event.detail ?: "") }
     var error by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
@@ -723,7 +735,11 @@ fun EditEventSheet(
             val atIso = event.at.take(10) + "T${hm(st)}:00"
             val newDetail = when {
                 isSleep -> formatMinutes(((en - st + 1440) % 1440).coerceAtLeast(1))
-                isNurse -> (listOfNotNull(left.takeIf { it > 0 }?.let { "Sol $it dk" }, right.takeIf { it > 0 }?.let { "Sağ $it dk" }) +
+                isNurse -> (listOfNotNull(
+                    (event.detail.orEmpty().substringBefore("·").trim().takeIf { it == "Sol" || it == "Sağ" } ?: if (left > 0 || right == 0) "Sol" else "Sağ")
+                        .takeIf { left + right > 0 }?.let { "$it · ${formatMinutes(left + right)}" },
+                    if (left > 0 && right > 0) "Sol $left · Sağ $right dakika" else null,
+                ) +
                     listOfNotNull(detail.trim().ifBlank { null }) +
                     listOfNotNull(Regex("(Sol|Sağ) memeden bitti").find(event.detail.orEmpty())?.value)).joinToString(" · ").ifBlank { null }
                 else -> detail.ifBlank { null }
