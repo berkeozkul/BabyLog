@@ -52,30 +52,6 @@ import com.berkeozkul.babylog.data.Repository
 import com.berkeozkul.babylog.db.Event
 import kotlinx.datetime.LocalDateTime
 
-/** Pastel, hap şeklinde seçim çipi. */
-@Composable
-private fun SelectChip(
-    text: String,
-    selected: Boolean,
-    fg: Color,
-    bg: Color,
-    onClick: () -> Unit,
-) {
-    Box(
-        Modifier
-            .clip(RoundedCornerShape(50))
-            .background(if (selected) fg else bg)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 10.dp)
-    ) {
-        Text(
-            text,
-            style = MaterialTheme.typography.labelLarge,
-            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-            color = if (selected) Color.White else fg
-        )
-    }
-}
 
 @Composable
 private fun SectionLabel(text: String) {

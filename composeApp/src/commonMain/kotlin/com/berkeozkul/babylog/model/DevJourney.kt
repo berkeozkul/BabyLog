@@ -12,7 +12,6 @@ data class DevStage(
     val watch: String,
 )
 
-val DEV_DOMAINS = listOf("Zihinsel", "Sosyal", "Hareket", "Dil", "Duyular")
 
 val DEV_STAGES = listOf(
     DevStage(0, 1, "Dünyaya alışma haftası",
@@ -159,4 +158,3 @@ val DEV_STAGES = listOf(
 
 fun devStageForWeek(week: Int): DevStage = DEV_STAGES.firstOrNull { week in it.fromWeek..it.toWeek } ?: DEV_STAGES.last()
 
-fun devGameKey(stage: DevStage, index: Int) = "game_${stage.fromWeek}_$index"

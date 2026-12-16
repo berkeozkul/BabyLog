@@ -125,41 +125,6 @@ private fun rangeEvents(repo: Repository, from: LocalDate, to: LocalDate, key: A
 
 // ---------------------------------------------------------------------------- Bugün: hafta şeridi
 
-@Composable
-internal fun WeekStrip(repo: Repository, today: LocalDate, selected: LocalDate, refresh: Any?, onPick: (LocalDate) -> Unit, onCalendar: () -> Unit) {
-    val c = LocalBebekColors.current
-    val days = (6 downTo 0).map { today.minus(it, DateTimeUnit.DAY) }
-    val ev = rangeEvents(repo, days.first(), today, refresh)
-    val byDay = ev.groupBy { it.at.take(10) }
-    Column(Modifier.padding(start = 12.dp, end = 12.dp, top = 8.dp)) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(monthTitle(selected), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong, modifier = Modifier.weight(1f))
-            Row(Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = onCalendar).padding(6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                Icon(LineIcons.Calendar, null, tint = c.action, modifier = Modifier.size(16.dp))
-                Text("Takvim", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = c.action)
-            }
-        }
-        Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-            days.forEach { d ->
-                val s = summarize(byDay[d.toString()].orEmpty())
-                val sel = d == selected
-                Column(
-                    Modifier.weight(1f).heightIn(min = 76.dp).clip(RoundedCornerShape(10.dp))
-                        .then(if (sel) Modifier.background(c.actionContainer).border(2.dp, c.action, RoundedCornerShape(10.dp)) else Modifier)
-                        .clickable { onPick(d) },
-                    horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
-                ) {
-                    Text(WD_SHORT[d.dayOfWeek.ordinal], fontSize = 12.sp, fontWeight = FontWeight.Medium, color = c.textMuted)
-                    Text("${d.dayOfMonth}", fontSize = 18.sp, fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium, color = c.textStrong)
-                    Box(Modifier.width(24.dp).height(4.dp).clip(RoundedCornerShape(2.dp)).background(c.surfaceSubtle)) {
-                        Box(Modifier.fillMaxHeight().fillMaxWidth((s.sleepMin / (16f * 60)).coerceIn(0f, 1f)).background(c.sleep))
-                    }
-                    Box(Modifier.size(4.dp).clip(CircleShape).background(if (d == today) c.action else Color.Transparent))
-                }
-            }
-        }
-    }
-}
 
 /** Bugün ekranında geçmiş gün seçildiğinde çıkan "… görüntüleniyor · Bugüne dön" bandı. */
 @Composable
@@ -457,7 +422,6 @@ private fun metricOf(metric: String, l: List<Event>): Pair<Int, Int> {
     }
 }
 
-private fun metricText(metric: String, v: Double) = if (metric == "Uyku" || metric == "Anne uykusu") hmShort(v.toInt()) else one(v)
 
 @Composable
 private fun WeekChart(metric: String, weekStart: LocalDate, today: LocalDate, byDay: Map<String, List<Event>>, onMetric: (String) -> Unit) {

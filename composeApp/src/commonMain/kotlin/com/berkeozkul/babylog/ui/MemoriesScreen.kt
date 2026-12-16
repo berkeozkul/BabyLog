@@ -51,7 +51,6 @@ import kotlinx.datetime.LocalDate
 import kotlinx.datetime.minus
 
 private fun memoryKind(m: Milestone): String = memoryKindOf(m)
-private fun memoryNote(m: Milestone): String? = memoryNoteOf(m)
 
 private val MONTHS_LONG = listOf("Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran", "Temmuz", "Ağustos", "Eylül", "Ekim", "Kasım", "Aralık")
 
@@ -249,18 +248,6 @@ fun MemoriesScreen(
     }
 }
 
-@Composable
-private fun MemoryDialog(m: Milestone, onClose: () -> Unit, onDelete: () -> Unit) {
-    val c = LocalBebekColors.current
-        AlertDialog(
-            onDismissRequest = onClose,
-            containerColor = c.surface,
-            title = { Text(m.title, color = c.textStrong) },
-            text = { Text(listOfNotNull(runCatching { LocalDate.parse(m.date) }.getOrNull()?.let { "${trLongDate(it)} ${it.year}" }, memoryNote(m)).joinToString("\n"), color = c.textMuted) },
-            confirmButton = { TextButton(onClick = onClose) { Text("Kapat", color = c.action) } },
-            dismissButton = { TextButton(onClick = onDelete) { Text("Anıyı sil", color = c.error) } },
-        )
-}
 
 @Composable
 private fun AddMemorySheet(

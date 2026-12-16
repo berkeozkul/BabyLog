@@ -61,15 +61,6 @@ import kotlinx.datetime.plus
 // Status badge
 // ---------------------------------------------------------------------------
 
-@Composable
-internal fun StatusBadge(text: String, kind: String) {
-    val c = LocalBebekColors.current
-    val color = when (kind) { "done" -> c.success; "late" -> c.warning; else -> c.textMuted }
-    Text(
-        text.uppercase(), fontSize = 10.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.4.sp, color = color,
-        modifier = Modifier.border(1.dp, color, RoundedCornerShape(4.dp)).padding(horizontal = 6.dp, vertical = 2.dp),
-    )
-}
 
 // ---------------------------------------------------------------------------
 // Aşı takvimi
@@ -249,12 +240,6 @@ internal fun FutureDatePicker(initial: LocalDate, onDismiss: () -> Unit, onPick:
 // Gelişim adımları
 // ---------------------------------------------------------------------------
 
-private fun devCategory(key: String) = when (key) {
-    "d4", "d6", "d7", "d8", "d9", "d11", "d12", "d15", "d17", "d18" -> "Hareket"
-    "d5", "d13", "d16", "d19" -> "Dil"
-    "d1", "d3", "d10", "d14" -> "Sosyal"
-    else -> "Bilişsel"
-}
 
 @Composable
 internal fun DevelopmentPage(repo: Repository, baby: Baby, onBack: () -> Unit, modifier: Modifier = Modifier, picker: com.berkeozkul.babylog.photo.PhotoPicker? = null) =

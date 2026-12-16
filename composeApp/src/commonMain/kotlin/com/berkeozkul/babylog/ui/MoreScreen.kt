@@ -254,73 +254,7 @@ private fun MoreSettingsPage(
     }
 }
 
-private data class MoreItem(val icon: ImageVector, val label: String, val value: String, val onClick: () -> Unit)
 
-@Composable
-private fun MoreStatusCard(colors: MorePalette, onSync: () -> Unit, onBackup: () -> Unit) {
-    Column(
-        Modifier.padding(horizontal = 20.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp))
-            .background(colors.surface).border(1.dp, colors.border, RoundedCornerShape(14.dp)),
-    ) {
-        Row(
-            Modifier.fillMaxWidth().clickable(onClick = onSync).padding(horizontal = 16.dp, vertical = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(LineIcons.Family, null, tint = colors.muted, modifier = Modifier.size(20.dp))
-            Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) {
-                Text("Aile eşitlemesi", fontSize = 16.sp, fontWeight = FontWeight.Medium, color = colors.text)
-                Text("Kayıtları eşinizle ve bakıcınızla paylaşın", fontSize = 14.sp, color = colors.muted)
-            }
-        }
-        Box(Modifier.fillMaxWidth().height(1.dp).background(colors.border))
-        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(LineIcons.Cloud, null, tint = colors.muted, modifier = Modifier.size(20.dp))
-            Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) {
-                Text("Yedekleme", fontSize = 16.sp, fontWeight = FontWeight.Medium, color = colors.text)
-                Text("Verilerinizi güvende tutun", fontSize = 14.sp, color = colors.muted)
-            }
-            Box(
-                Modifier.height(44.dp).clip(RoundedCornerShape(10.dp)).background(colors.button)
-                    .border(1.dp, colors.border, RoundedCornerShape(10.dp)).clickable(onClick = onBackup).padding(horizontal = 12.dp),
-                contentAlignment = Alignment.Center,
-            ) { Text("Şimdi yedekle", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = colors.text, maxLines = 1) }
-        }
-    }
-}
 
-@Composable
-private fun MoreSection(title: String, colors: MorePalette, items: List<MoreItem>) {
-    Column(Modifier.padding(top = 24.dp)) {
-        Text(title, fontSize = 12.sp, letterSpacing = .5.sp, fontWeight = FontWeight.SemiBold, color = colors.muted, modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp))
-        Box(Modifier.fillMaxWidth().height(1.dp).background(colors.border))
-        items.forEach { item -> MoreRow(item, colors) }
-    }
-}
 
-@Composable
-private fun MoreAppearanceSection(
-    colors: MorePalette,
-    items: List<MoreItem>,
-) {
-    Column(Modifier.padding(top = 24.dp)) {
-        Text("KİŞİSELLEŞTİRME", fontSize = 12.sp, letterSpacing = .5.sp, fontWeight = FontWeight.SemiBold, color = colors.muted, modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp))
-        Box(Modifier.fillMaxWidth().height(1.dp).background(colors.border))
-        items.forEach { item -> MoreRow(item, colors) }
-    }
-}
 
-@Composable
-private fun MoreRow(item: MoreItem, colors: MorePalette) {
-    Row(
-        Modifier.fillMaxWidth().height(56.dp).clickable(onClick = item.onClick).padding(horizontal = 20.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Icon(item.icon, null, tint = colors.muted, modifier = Modifier.size(20.dp))
-        Text(item.label, fontSize = 16.sp, color = colors.text, modifier = Modifier.weight(1f), maxLines = 1)
-        if (item.value.isNotEmpty()) Text(item.value, fontSize = 14.sp, color = colors.muted, maxLines = 1)
-        Icon(LineIcons.ChevronRight, null, tint = colors.muted, modifier = Modifier.size(16.dp))
-    }
-    Box(Modifier.fillMaxWidth().height(1.dp).background(colors.border))
-}

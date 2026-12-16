@@ -423,18 +423,6 @@ private fun NewbornCard(onHepB: () -> Unit) {
     }
 }
 
-@Composable
-private fun QuickTile(icon: ImageVector, label: String, modifier: Modifier, onClick: () -> Unit) {
-    val c = LocalBebekColors.current
-    Column(
-        modifier.heightIn(min = 76.dp).clip(RoundedCornerShape(12.dp)).background(c.surface).border(1.dp, c.border, RoundedCornerShape(12.dp))
-            .clickable(onClick = onClick).padding(vertical = 12.dp),
-        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
-    ) {
-        Icon(icon, null, tint = c.textStrong, modifier = Modifier.size(22.dp))
-        Text(label, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong)
-    }
-}
 
 @Composable
 private fun QuickBtn(icon: ImageVector, label: String, modifier: Modifier, onClick: () -> Unit) {
@@ -467,19 +455,6 @@ private fun SectionRow(icon: ImageVector, title: String, sub: String, onClick: (
     }
 }
 
-@Composable
-private fun SectionTile(icon: ImageVector, title: String, sub: String, modifier: Modifier, onClick: () -> Unit) {
-    val c = LocalBebekColors.current
-    Column(
-        modifier.heightIn(min = 84.dp).clip(RoundedCornerShape(12.dp)).background(c.surface).border(1.dp, c.border, RoundedCornerShape(12.dp))
-            .clickable(onClick = onClick).padding(12.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        Icon(icon, null, tint = c.textStrong, modifier = Modifier.size(20.dp))
-        Text(title, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong)
-        Text(sub, fontSize = 12.sp, lineHeight = 16.sp, color = c.textMuted, maxLines = 2)
-    }
-}
 
 @Composable
 private fun OutlineBtn(text: String, modifier: Modifier = Modifier, onClick: () -> Unit) {

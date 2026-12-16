@@ -79,19 +79,6 @@ object FamilyInviteLink {
     }
 }
 
-@Composable
-private fun InviteQr(code: String, modifier: Modifier = Modifier) {
-    val ink = androidx.compose.material3.MaterialTheme.colorScheme.onSurface
-    val link = FamilyInviteLink.qr(code)
-    val painter = io.github.alexzhirkevich.qrose.rememberQrCodePainter(link)
-    Column(modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(Modifier.size(150.dp).clip(RoundedCornerShape(12.dp)).background(androidx.compose.ui.graphics.Color.White).padding(10.dp)) {
-            androidx.compose.foundation.Image(painter, "Davet bağlantısı QR kodu", Modifier.fillMaxSize(),
-                colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(ink, androidx.compose.ui.graphics.BlendMode.SrcIn))
-        }
-        Text("Telefonun kamerasıyla okutun", fontSize = 13.sp, color = LocalBebekColors.current.textMuted, modifier = Modifier.padding(top = 8.dp))
-    }
-}
 
 private fun spaced(code: String) = if (code.length == 6) "${code.take(3)} ${code.drop(3)}" else code
 
@@ -333,13 +320,6 @@ private fun FamBtn(text: String, filled: Boolean, onClick: () -> Unit) {
 private fun shareText(babyNames: String, code: String) =
     "${babyNames.ifBlank { "Bebeğimizin" }.let { if (babyNames.isBlank()) it else "$it'un" }} kayıtlarını birlikte tutalım. BabyLog'te Aileye katıl'a ${spaced(code)} yaz ya da bağlantıya dokun: ${FamilyInviteLink.of(code)}"
 
-@Composable
-private fun CodeActions(code: String, babyNames: String, backupIo: BackupIo, modifier: Modifier) {
-    val clipboard = LocalClipboardManager.current
-    var copied by remember { mutableStateOf(false) }
-    SecondaryAction(if (copied) "Kopyalandı" else "Kopyala", modifier) { clipboard.setText(AnnotatedString(code)); copied = true }
-    SecondaryAction("Paylaş", modifier) { backupIo.shareMessage(shareText(babyNames, code)) }
-}
 
 /** Tasarım: 6 kutu, 6dp aralık; etkin kutu 2dp primary, hata halinde tüm kutular 2dp turuncu çerçeve. */
 @Composable

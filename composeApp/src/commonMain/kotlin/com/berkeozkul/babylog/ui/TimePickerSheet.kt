@@ -429,14 +429,4 @@ fun TimeRangeSheet(
     }
 }
 
-/** Ayar kutusu gibi görünen saat alanı + açılan [TimePickerSheet]. */
-@Composable
-internal fun TimePickField(
-    label: String, value: LocalDateTime, title: String = "Saat", allowFuture: Boolean = false, dayPicker: Boolean = true, quickChips: Boolean = true,
-    onPick: (LocalDateTime) -> Unit,
-) {
-    var open by remember { mutableStateOf(false) }
-    TimeField(label) { open = true }
-    if (open) TimePickerSheet(title, value, { open = false }, { onPick(it); open = false }, allowFuture, dayPicker, quickChips)
-}
 

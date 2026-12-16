@@ -108,8 +108,6 @@ private val GrowthTeal: Color
     @Composable @ReadOnlyComposable get() = MaterialTheme.colorScheme.primary
 private val GrowthBandOuter: Color
     @Composable @ReadOnlyComposable get() = LocalBebekColors.current.chartBandOuter
-private val GrowthWarning: Color
-    @Composable @ReadOnlyComposable get() = LocalBebekColors.current.warning
 
 private enum class GrowthTab(val label: String, val metric: GrowthMetric, val unit: String, val noun: String, val more: String) {
     WEIGHT("Kilo", GrowthMetric.WEIGHT, "kg", "kilo", "ağır"),
@@ -172,8 +170,6 @@ private fun sinceText(d: LocalDate): String = when (val n = d.daysUntil(Reposito
 /** Türkiye'de olağan çocuk sağlığı kontrolleri (ay). */
 private val CHECKUP_MONTHS = listOf(1, 2, 4, 6, 9, 12, 15, 18, 24)
 
-/** Persentil eğri çizgileri; iki çizgi aşağı inmek dikkat ister. */
-private val MAJOR_LINES = listOf(3, 15, 50, 85, 97)
 
 @Composable
 fun GrowthRedesignScreen(repo: Repository, baby: Baby, modifier: Modifier = Modifier) {
@@ -609,15 +605,6 @@ private fun SimpleLine(points: List<GPoint>) {
     }
 }
 
-/** Son iki ölçüm arasında iki ya da daha çok persentil çizgisi aşağı inildiyse (üstteki çizgi, alttaki çizgi). */
-private fun percentileDrop(points: List<GPoint>): Pair<Int, Int>? {
-    if (points.size < 2) return null
-    val prev = points[points.lastIndex - 1].pct ?: return null
-    val now = points.last().pct ?: return null
-    val crossed = MAJOR_LINES.filter { it in (now + 1)..prev }
-    if (crossed.size < 2) return null
-    return crossed.max() to crossed.min()
-}
 
 @Composable
 private fun GrowthSegments(selected: GrowthTab, onSelect: (GrowthTab) -> Unit) {
@@ -643,47 +630,8 @@ private fun CardBox(modifier: Modifier = Modifier, content: @Composable androidx
     )
 }
 
-private fun relativeLabel(pct: Int) = when {
-    pct < 15 -> "Altta"
-    pct > 85 -> "Üstte"
-    else -> "Ortada"
-}
 
-@Composable
-private fun SummaryCard(baby: Baby, tab: GrowthTab, points: List<GPoint>, sex: Sex?, onChart: () -> Unit) {
-    val last = points.last()
-    val prev = points[points.lastIndex - 1]
-    CardBox {
-        Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Stat("Son ölçüm", fmtUnit(last.value, tab), "${trShortDate(last.date)} · ${ageText(last.days)}", Modifier.weight(1f))
-            Box(Modifier.width(1.dp).fillMaxHeight().background(GrowthOutline))
-            Stat(
-                "Yaşıtlarına göre", last.pct?.let(::relativeLabel) ?: "—",
-                last.pct?.let { if (it in 3..97) "Olağan aralıkta" else "Aralığın dışında" } ?: "Cinsiyet gerekli",
-                Modifier.weight(1f),
-            )
-            Box(Modifier.width(1.dp).fillMaxHeight().background(GrowthOutline))
-            val gap = prev.date.daysUntil(last.date).coerceAtLeast(1)
-            val delta = last.value - prev.value
-            val rate = if (tab == GrowthTab.WEIGHT) " · ~${(delta * 1000 / gap).roundToInt()} g/gün" else ""
-            Stat("Son ölçümden beri", fmtDelta(delta, tab), "$gap günde$rate", Modifier.weight(1f))
-        }
-        last.pct?.let { pct -> PercentileStrip(tab, pct, sex) }
-        Text("Aylara göre ${tab.noun}", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = GrowthInk, modifier = Modifier.padding(top = 14.dp))
-        Box(Modifier.padding(top = 6.dp).clickable(onClick = onChart)) {
-            GrowthCurve(tab, points, sex, xMaxMonths = summaryRange(points.last()), labelPoints = true)
-        }
-        ChartLegend(baby.name)
-        Text(
-            "Noktalar renkli alanın içinde kaldıkça büyüme olağan. Önemli olan tek ölçüm değil, çizginin alanla aynı yönde ilerlemesi. Kaynak: DSÖ (WHO) standartları.",
-            fontSize = 13.sp, lineHeight = 19.sp, color = GrowthMuted, modifier = Modifier.padding(top = 10.dp),
-        )
-    }
-}
 
-/** İlk haftalarda eksen haftalık (noktalar üst üste binmesin), sonra aylık. */
-private fun summaryRange(last: GPoint): Float =
-    if (last.days < 42) ((last.days / 7) + 2) * 7 / 30.44f else ceil(last.months + 0.5f)
 
 @Composable
 private fun Stat(label: String, value: String, sub: String, modifier: Modifier) {
@@ -694,38 +642,6 @@ private fun Stat(label: String, value: String, sub: String, modifier: Modifier) 
     }
 }
 
-@Composable
-private fun PercentileStrip(tab: GrowthTab, pct: Int, sex: Sex?) {
-    val container = MaterialTheme.colorScheme.primaryContainer
-    val outline = GrowthOutline
-    val ink = GrowthInk
-    val surface = GrowthSurface
-    Column(Modifier.padding(top = 16.dp).fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(GrowthSegment).padding(14.dp)) {
-        val who = if (sex == Sex.GIRL) "kız" else "erkek"
-        Text(
-            buildAnnotatedString {
-                append("Aynı yaştaki 100 $who bebekten ")
-                withStyle(SpanStyle(color = MaterialTheme.colorScheme.primary)) { append("yaklaşık $pct'${pctSuffix(pct)} ${tab.more}") }
-                append(".")
-            },
-            fontSize = 15.sp, fontWeight = FontWeight.SemiBold, lineHeight = 21.sp, color = GrowthInk,
-        )
-        Canvas(Modifier.padding(top = 12.dp).fillMaxWidth().height(28.dp)) {
-            val h = 8.dp.toPx(); val top = 10.dp.toPx(); val w = size.width
-            val r = androidx.compose.ui.geometry.CornerRadius(4.dp.toPx())
-            drawRoundRect(outline, Offset(0f, top), androidx.compose.ui.geometry.Size(w, h), r)
-            drawRect(container, Offset(w * .03f, top), androidx.compose.ui.geometry.Size(w * .94f, h))
-            val cx = w * pct / 100f
-            drawCircle(surface, 9.dp.toPx(), Offset(cx, top + h / 2))
-            drawCircle(ink, 7.5.dp.toPx(), Offset(cx, top + h / 2), style = Stroke(3.dp.toPx()))
-        }
-        Row(Modifier.fillMaxWidth()) {
-            Text(if (tab == GrowthTab.WEIGHT) "Daha hafif" else "Daha küçük", fontSize = 12.sp, color = GrowthMuted, modifier = Modifier.weight(1f))
-            Text("Olağan aralık", fontSize = 12.sp, color = GrowthMuted)
-            Text(if (tab == GrowthTab.WEIGHT) "Daha ağır" else "Daha büyük", fontSize = 12.sp, color = GrowthMuted, textAlign = TextAlign.End, modifier = Modifier.weight(1f))
-        }
-    }
-}
 
 /** "52'sinden", "40'ından", "3'ünden" — ayrılma hâli + iyelik. */
 private fun pctSuffix(n: Int): String {
@@ -734,191 +650,10 @@ private fun pctSuffix(n: Int): String {
     return if (n % 10 != 0) ones.getValue(n % 10) else tens[n / 10] ?: "ünden"
 }
 
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun ChartLegend(name: String) {
-    val ink = GrowthInk
-    val teal = GrowthTeal
-    FlowRow(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        LegendItem("$name'${nameSuffix(name)} ölçümleri") { Box(Modifier.size(8.dp).border(2.dp, ink, CircleShape)) }
-        LegendItem("Yaşıtlarının olağan aralığı") { Box(Modifier.size(width = 14.dp, height = 10.dp).clip(RoundedCornerShape(3.dp)).background(MaterialTheme.colorScheme.primaryContainer)) }
-        LegendItem("Ortalama") {
-            Canvas(Modifier.size(width = 14.dp, height = 10.dp)) {
-                drawLine(teal, Offset(0f, size.height / 2), Offset(size.width, size.height / 2), 1.5.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 2.dp.toPx())))
-            }
-        }
-    }
-}
 
-/** "Bertuğ'un", "Defne'nin", "Ali'nin": iyelik eki. */
-private fun nameSuffix(name: String): String {
-    val vowels = "aıoueiöü"
-    val last = name.lowercase().lastOrNull { it in vowels } ?: 'e'
-    val endsVowel = name.lowercase().lastOrNull()?.let { it in vowels } == true
-    val v = when (last) { 'a', 'ı' -> "ı"; 'e', 'i' -> "i"; 'o', 'u' -> "u"; else -> "ü" }
-    return if (endsVowel) "n$v" + "n" else "$v" + "n"
-}
 
-@Composable
-private fun LegendItem(text: String, mark: @Composable () -> Unit) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        mark()
-        Text(text, fontSize = 12.sp, color = GrowthMuted)
-    }
-}
 
-/**
- * Doğru ölçekli büyüme eğrisi: y ekseni değer, x ekseni ay; yeşil alan yaşıtların olağan aralığı (P3–P97),
- * kesikli çizgi ortalama (P50). Dokunulan nokta (selected) vurgulanır.
- */
-@Composable
-private fun GrowthCurve(
-    tab: GrowthTab,
-    points: List<GPoint>,
-    sex: Sex?,
-    xMaxMonths: Float,
-    labelPoints: Boolean,
-    selected: GPoint? = null,
-    onSelect: ((GPoint) -> Unit)? = null,
-) {
-    val measurer = rememberTextMeasurer()
-    val band = MaterialTheme.colorScheme.primaryContainer
-    val onBand = MaterialTheme.colorScheme.onPrimaryContainer
-    val teal = GrowthTeal
-    val ink = GrowthInk
-    val muted = GrowthMuted
-    val outline = GrowthOutline
-    val surface = GrowthSurface
-    val visible = points.filter { it.months <= xMaxMonths + 0.01f }
-    val reveal = com.berkeozkul.babylog.ui.motion.rememberChartReveal(visible.size)
-    // y ölçeği: veriler ve aralık birlikte
-    var lo = visible.minOfOrNull { it.value.toFloat() } ?: 0f
-    var hi = visible.maxOfOrNull { it.value.toFloat() } ?: 1f
-    if (sex != null) {
-        for (i in 0..60) { val (l, h) = whoBand(tab.metric, sex, xMaxMonths * i / 60f); lo = minOf(lo, l); hi = maxOf(hi, h) }
-    }
-    val step = listOf(0.5f, 1f, 2f, 5f, 10f).first { (hi - lo) / it <= 4f }
-    val yMin = floor(lo / step) * step
-    val yMax = ceil(hi / step) * step
-    val monthStep = when { xMaxMonths <= 6f -> 1; xMaxMonths <= 12f -> 2; else -> 4 }
-    val desc = "${tab.label} eğrisi; son değer ${fmtUnit(points.last().value, tab)}"
-    Canvas(
-        Modifier.fillMaxWidth().height(210.dp).semantics { contentDescription = desc }.then(
-            if (onSelect != null) Modifier.pointerInput(visible, xMaxMonths) {
-                detectTapGestures { pos ->
-                    val left = 34.dp.toPx(); val right = size.width - 30.dp.toPx()
-                    val nearest = visible.minByOrNull { abs(left + it.months / xMaxMonths * (right - left) - pos.x) }
-                    if (nearest != null) onSelect(nearest)
-                }
-            } else Modifier
-        ),
-    ) {
-        val left = 34.dp.toPx(); val right = size.width - 30.dp.toPx()
-        val top = 10.dp.toPx(); val bottom = size.height - 30.dp.toPx()
-        fun x(m: Float) = left + m / xMaxMonths * (right - left)
-        fun y(v: Float) = bottom - (v - yMin) / (yMax - yMin) * (bottom - top)
-        val small = TextStyle(fontSize = 11.sp, color = muted)
-        // yatay çizgiler + değer etiketleri
-        var v = yMin
-        while (v <= yMax + 0.001f) {
-            drawLine(outline, Offset(left, y(v)), Offset(right, y(v)), 1.dp.toPx())
-            val label = if (step < 1f) growthNumber(v.toDouble()) else v.roundToInt().toString()
-            val t = measurer.measure(label, small)
-            drawText(t, topLeft = Offset(left - 6.dp.toPx() - t.size.width, y(v) - t.size.height / 2))
-            v += step
-        }
-        // ay etiketleri
-        if (xMaxMonths < 1.5f) {
-            val weeks = (xMaxMonths * 30.44f / 7f).toInt()
-            for (w in 0..weeks) {
-                val t = measurer.measure(if (w == 0) "Doğum" else "$w. hf", small)
-                drawText(t, topLeft = Offset((x(w * 7 / 30.44f) - t.size.width / 2).coerceIn(0f, size.width - t.size.width), size.height - t.size.height))
-            }
-        } else {
-            var m = 0
-            while (m <= xMaxMonths) {
-                val t = measurer.measure(if (m == 0) "Doğum" else "$m ay", small)
-                drawText(t, topLeft = Offset((x(m.toFloat()) - t.size.width / 2).coerceIn(0f, size.width - t.size.width), size.height - t.size.height))
-                m += monthStep
-            }
-        }
-        if (sex != null) {
-            // Örnekleme adımı eksen genişliğine göre; son nokta her zaman dahil (bant ve ortalama uç uca kapansın).
-            val samples = (0..60).map { xMaxMonths * it / 60f }
-            val area = Path()
-            samples.forEachIndexed { i, a ->
-                val p = Offset(x(a), y(whoBand(tab.metric, sex, a).second))
-                if (i == 0) area.moveTo(p.x, p.y) else area.lineTo(p.x, p.y)
-            }
-            samples.asReversed().forEach { a -> area.lineTo(x(a), y(whoBand(tab.metric, sex, a).first)) }
-            area.close()
-            drawPath(area, band)
-            val med = Path()
-            samples.forEachIndexed { i, a ->
-                val p = Offset(x(a), y(whoMedian(tab.metric, sex, a)))
-                if (i == 0) med.moveTo(p.x, p.y) else med.lineTo(p.x, p.y)
-            }
-            drawPath(med, teal.copy(alpha = .7f), style = Stroke(1.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 3.dp.toPx()))))
-            val ort = measurer.measure("Ort.", TextStyle(fontSize = 10.sp, color = teal))
-            drawText(ort, topLeft = Offset(right + 4.dp.toPx(), y(whoMedian(tab.metric, sex, xMaxMonths)) - ort.size.height / 2))
-            val lm = xMaxMonths * .25f
-            val lbl = measurer.measure("Olağan aralık", TextStyle(fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = onBand))
-            val (bl, bh) = whoBand(tab.metric, sex, lm)
-            val mid = y(whoMedian(tab.metric, sex, lm) + (bh - whoMedian(tab.metric, sex, lm)) * .55f)
-            if (bh - bl > 0f) drawText(lbl, topLeft = Offset(x(lm), mid - lbl.size.height / 2))
-        }
-        if (visible.isNotEmpty()) {
-            val line = Path()
-            visible.forEachIndexed { i, p -> if (i == 0) line.moveTo(x(p.months), y(p.value.toFloat())) else line.lineTo(x(p.months), y(p.value.toFloat())) }
-            drawPath(com.berkeozkul.babylog.ui.motion.partialPath(line, reveal.line), ink, style = Stroke(2.dp.toPx(), join = StrokeJoin.Round))
-            val lastP = visible.last()
-            visible.forEachIndexed { pi, p ->
-                if (reveal.point(pi) <= 0f) return@forEachIndexed
-                val big = p === lastP || p === selected
-                val c = Offset(x(p.months), y(p.value.toFloat()))
-                if (p === selected) drawLine(ink, Offset(c.x, top), Offset(c.x, bottom), 1.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 3.dp.toPx())))
-                drawCircle(surface, if (big) 5.dp.toPx() else 3.5.dp.toPx(), c)
-                drawCircle(ink, if (big) 5.dp.toPx() else 3.5.dp.toPx(), c, style = Stroke(2.dp.toPx()))
-            }
-            if (labelPoints) {
-                // Sondan başlayarak etiketle; birbirine 32dp'den yakın olanları atla.
-                var lastX = Float.MAX_VALUE
-                visible.asReversed().forEach { p ->
-                    val px = x(p.months)
-                    if (lastX - px < 32.dp.toPx()) return@forEach
-                    val t = measurer.measure(growthNumber(((p.value * 10).roundToInt() / 10.0)), TextStyle(fontSize = 10.sp, fontWeight = FontWeight.SemiBold, color = ink))
-                    drawText(t, topLeft = Offset(px - t.size.width / 2, y(p.value.toFloat()) - 8.dp.toPx() - t.size.height))
-                    lastX = px
-                }
-            }
-        }
-    }
-}
 
-@Composable
-private fun SingleCard(tab: GrowthTab, p: GPoint, sex: Sex?) {
-    CardBox {
-        val title = if (p.days > 0) "İlk ölçüm" else when (tab) { GrowthTab.WEIGHT -> "Doğum kilosu"; GrowthTab.HEIGHT -> "Doğum boyu"; GrowthTab.HEAD -> "Doğumda baş çevresi" }
-        Text(title,
-            fontSize = 12.sp, color = GrowthMuted)
-        Text(
-            buildAnnotatedString {
-                append(fmtUnit(p.value, tab))
-                p.pct?.let { withStyle(SpanStyle(fontSize = 13.sp, fontWeight = FontWeight.Medium, color = GrowthMuted)) { append(" · P$it") } }
-            },
-            fontSize = 22.sp, fontWeight = FontWeight.SemiBold, color = GrowthInk,
-        )
-        Box(Modifier.padding(top = 12.dp)) { GrowthCurve(tab, listOf(p), sex, xMaxMonths = 4f, labelPoints = false) }
-        Text(
-            buildAnnotatedString {
-                append("Eğrinin çizilmesi için ")
-                withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append("en az iki ölçüm") }
-                append(" gerekiyor. İlk kontrolden sonra ölçüm ekleyin.")
-            },
-            fontSize = 14.sp, lineHeight = 20.sp, color = GrowthInk, modifier = Modifier.padding(top = 8.dp),
-        )
-    }
-}
 
 @Composable
 private fun MetricEmpty(tab: GrowthTab, onAdd: () -> Unit) {
@@ -954,61 +689,8 @@ private fun NextMeasureCard(birth: LocalDate?, onAdd: () -> Unit) {
     }
 }
 
-@Composable
-private fun DropWarning(tab: GrowthTab, drop: Pair<Int, Int>, added: Boolean, onQuestion: () -> Unit, onFix: () -> Unit) {
-    val warn = GrowthWarning
-    Column(
-        Modifier.padding(start = 20.dp, end = 20.dp, top = 14.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(GrowthSurface)
-            .border(1.5.dp, warn, RoundedCornerShape(14.dp)).padding(horizontal = 16.dp, vertical = 14.dp),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Icon(BtIcons.Uyari, null, tint = warn, modifier = Modifier.size(20.dp))
-            Text("Eğri iki çizgi aşağı indi", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = GrowthInk)
-        }
-        Text(
-            "${tab.label} son iki ölçümde P${drop.first}'${pctAblative(drop.first)} P${drop.second}'${pctGenitive(drop.second)} altına geçti. Tek ölçüm yanıltıcı olabilir; tartı farkı da sebep olabilir. Bir sonraki kontrolde doktorunuza gösterin.",
-            fontSize = 14.sp, lineHeight = 20.sp, color = GrowthInk, modifier = Modifier.padding(top = 8.dp),
-        )
-        Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            val cs = MaterialTheme.colorScheme
-            Box(
-                Modifier.heightIn(min = 44.dp).clip(RoundedCornerShape(10.dp)).background(if (added) cs.primaryContainer else cs.primary)
-                    .clickable(enabled = !added, onClick = onQuestion).padding(horizontal = 16.dp),
-                contentAlignment = Alignment.Center,
-            ) { Text(if (added) "Soru eklendi" else "Doktor sorusu ekle", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = if (added) cs.onPrimaryContainer else cs.onPrimary) }
-            Box(
-                Modifier.heightIn(min = 44.dp).clip(RoundedCornerShape(10.dp)).background(GrowthSurface).border(1.dp, GrowthOutline, RoundedCornerShape(10.dp))
-                    .clickable(onClick = onFix).padding(horizontal = 16.dp),
-                contentAlignment = Alignment.Center,
-            ) { Text("Ölçümü düzelt", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = GrowthInk) }
-        }
-    }
-}
 
-private fun pctAblative(n: Int) = when (n) { 3 -> "ten"; 15 -> "ten"; 50 -> "den"; 85 -> "ten"; 97 -> "den"; else -> "den" }
-private fun pctGenitive(n: Int) = when (n) { 3 -> "ün"; 15 -> "in"; 50 -> "nin"; 85 -> "in"; 97 -> "nin"; else -> "in" }
 
-@Composable
-private fun ThreeMeasures(entries: List<Growth>, birth: LocalDate?, sex: Sex?, onOpen: (GrowthTab) -> Unit) {
-    Column {
-        Text("Üç ölçü bir arada", fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = GrowthInk, modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 8.dp))
-        GrowthTab.entries.forEach { t ->
-            val last = pointsFor(entries, t, birth, sex).lastOrNull()
-            Row(
-                Modifier.fillMaxWidth().topRule().clickable { onOpen(t) }.padding(horizontal = 20.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Box(Modifier.size(36.dp).clip(RoundedCornerShape(10.dp)).background(GrowthSegment), contentAlignment = Alignment.Center) {
-                    Icon(when (t) { GrowthTab.WEIGHT -> BtIcons.Kilo; GrowthTab.HEIGHT -> BebekIcons.line(BebekIcons.Growth); GrowthTab.HEAD -> BebekIcons.line(BebekIcons.Baby) }, null, tint = GrowthInk, modifier = Modifier.size(18.dp))
-                }
-                Text(t.label, fontSize = 15.sp, fontWeight = FontWeight.Medium, color = GrowthInk, modifier = Modifier.weight(1f))
-                Text(last?.let { fmtUnit(it.value, t) } ?: "—", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = GrowthInk)
-                Text(last?.pct?.let { "P$it" } ?: "", fontSize = 13.sp, color = GrowthMuted, textAlign = TextAlign.End, modifier = Modifier.width(48.dp))
-                Icon(LineIcons.ChevronRight, null, tint = GrowthMuted, modifier = Modifier.size(18.dp))
-            }
-        }
-    }
-}
 
 @Composable
 private fun Modifier.topRule(): Modifier {
@@ -1047,54 +729,6 @@ private fun androidx.compose.foundation.layout.RowScope.HeadCell(text: String, w
     Text(text, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = GrowthMuted, textAlign = if (end) TextAlign.End else TextAlign.Start, modifier = Modifier.weight(w), maxLines = 1)
 }
 
-/** Eğri detayı: dönem seçimi, dokununca değer, ölçüm geçmişi. */
-@Composable
-private fun GrowthCurvePage(
-    baby: Baby, tab: GrowthTab, points: List<GPoint>, sex: Sex?, birth: LocalDate?,
-    onBack: () -> Unit, onAdd: () -> Unit, onEdit: (Growth) -> Unit, modifier: Modifier,
-) {
-    val lastM = points.last().months
-    var range by remember(tab) { mutableStateOf(listOf(6, 12, 24).firstOrNull { lastM <= it } ?: 24) }
-    var selected by remember(tab) { mutableStateOf<GPoint?>(points.lastOrNull()) }
-    LazyColumn(modifier.fillMaxSize().background(GrowthBg), contentPadding = PaddingValues(bottom = 12.dp)) {
-        item {
-            Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                Box(Modifier.size(48.dp).clip(CircleShape).clickable(onClick = onBack), contentAlignment = Alignment.Center) { Icon(BtIcons.Geri, "Geri", tint = GrowthInk) }
-                Text("${tab.label} eğrisi", fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = GrowthInk, modifier = Modifier.weight(1f))
-                Box(Modifier.size(48.dp).clip(CircleShape).clickable(onClick = onAdd), contentAlignment = Alignment.Center) { Icon(BtIcons.Ekle, "Ölçüm ekle", tint = GrowthInk) }
-            }
-        }
-        item {
-            Row(Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf(6, 12, 24).forEach { r ->
-                    val sel = r == range
-                    val cs = MaterialTheme.colorScheme
-                    Box(
-                        Modifier.height(36.dp).clip(RoundedCornerShape(18.dp)).background(if (sel) cs.primaryContainer else GrowthSurface)
-                            .border(1.dp, if (sel) cs.primary else GrowthOutline, RoundedCornerShape(18.dp)).clickable { range = r }.padding(horizontal = 14.dp),
-                        contentAlignment = Alignment.Center,
-                    ) { Text("0–$r ay", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = if (sel) cs.onPrimaryContainer else GrowthInk) }
-                }
-            }
-        }
-        item {
-            CardBox(Modifier) {
-                val s = selected?.takeIf { it.months <= range }
-                Box(Modifier.fillMaxWidth().height(46.dp)) {
-                    if (s != null) Column(
-                        Modifier.clip(RoundedCornerShape(10.dp)).background(GrowthInk).padding(horizontal = 10.dp, vertical = 8.dp),
-                    ) {
-                        Text(fmtUnit(s.value, tab), fontSize = 14.sp, fontWeight = FontWeight.Bold, color = GrowthBg)
-                        Text("${trShortDate(s.date)} · ${ageText(s.days)}${s.pct?.let { " · P$it" } ?: ""}", fontSize = 12.sp, color = GrowthBg)
-                    }
-                }
-                GrowthCurve(tab, points, sex, xMaxMonths = range.toFloat(), labelPoints = false, selected = s) { selected = it }
-                ChartLegend(baby.name)
-            }
-        }
-        item { HistoryTable(tab, points, onEdit) }
-    }
-}
 
 private val PLACES = listOf("Doktorda", "Evde", "Eczanede")
 
@@ -1225,8 +859,6 @@ private fun GrowthNoData(onAdd: () -> Unit) {
 private fun latestSize(details: List<String>, kind: String): String? =
     details.firstOrNull { it.startsWith("$kind · ") }?.substringAfter("·")?.trim()
 
-@Composable
-private fun Modifier.growthStartDivider(): Modifier = background(GrowthOutline).padding(start = 1.dp).background(GrowthBg)
 
 /** Bedenler · son ölçüme göre: kıyafet, bez, ayakkabı satırları + geçiş tahmini. */
 @Composable
@@ -1331,10 +963,6 @@ private val CLOTHES = listOf("Prematüre", "Yenidoğan", "0–3 ay", "3–6 ay",
 private val CLOTHES_CM = mapOf("Prematüre" to 50, "Yenidoğan" to 56, "0–3 ay" to 62, "3–6 ay" to 68, "6–9 ay" to 74, "9–12 ay" to 80, "12–18 ay" to 86, "18–24 ay" to 92)
 private val CLOTHES_RANGE = mapOf("Yenidoğan" to "0–1 ay")
 private val DIAPER_ORDER = listOf("YD", "1", "2", "3", "4", "5", "6")
-private val CLOTHES_TAG = mapOf(
-    "0–3 ay" to "62 cm etiket", "3–6 ay" to "68 cm etiket", "6–9 ay" to "74 cm etiket",
-    "9–12 ay" to "80 cm etiket", "12–18 ay" to "86 cm etiket", "18–24 ay" to "92 cm etiket",
-)
 /** Bez numaralarının yaygın kilo aralıkları (kg). Markaya göre değişir. */
 private val DIAPER_KG = mapOf("1" to (2.0 to 5.0), "2" to (3.0 to 6.0), "3" to (4.0 to 9.0), "4" to (7.0 to 18.0), "5" to (11.0 to 25.0), "6" to (16.0 to 30.0))
 private const val SHOE_NONE = "Henüz gerekmiyor"

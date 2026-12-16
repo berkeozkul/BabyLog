@@ -389,9 +389,6 @@ internal suspend fun loadPdfFonts(): Map<Int, ByteArray> = buildMap {
     }
 }
 
-/** PdfDoc'un ilk sayfasını ekranda çizer. */
-@Composable
-fun PdfPreview(doc: PdfDoc, modifier: Modifier = Modifier) = PdfPagePreview(doc.ops, modifier)
 
 /** Bir PDF sayfasını ekranda çizer (platform PDF'iyle aynı işlem listesi). */
 @Composable

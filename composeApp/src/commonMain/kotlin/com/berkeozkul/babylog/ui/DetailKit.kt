@@ -105,46 +105,7 @@ internal fun RowDivider(inset: Int = 0) {
     Box(Modifier.fillMaxWidth().padding(start = inset.dp).height(1.dp).background(LocalBebekColors.current.border))
 }
 
-/** List row: optional leading icon, title/subtitle, trailing text, chevron. */
-@Composable
-internal fun ListRow(
-    title: String,
-    subtitle: String? = null,
-    icon: String? = null,
-    trailing: String? = null,
-    chevron: Boolean = true,
-    titleColor: Color? = null,
-    leading: (@Composable () -> Unit)? = null,
-    end: (@Composable () -> Unit)? = null,
-    onClick: (() -> Unit)? = null,
-) {
-    val c = LocalBebekColors.current
-    Row(
-        Modifier.fillMaxWidth().heightIn(min = 56.dp).let { if (onClick != null) it.clickable(onClick = onClick) else it }
-            .padding(horizontal = 20.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        if (leading != null) { leading(); Spacer(Modifier.width(12.dp)) }
-        else if (icon != null) { BebekIcon(icon, null, size = 20.dp, tint = c.textStrong); Spacer(Modifier.width(14.dp)) }
-        Column(Modifier.weight(1f)) {
-            Text(title, fontSize = 16.sp, color = titleColor ?: c.textStrong)
-            if (subtitle != null) Text(subtitle, fontSize = 13.sp, color = c.textMuted, modifier = Modifier.padding(top = 2.dp))
-        }
-        if (trailing != null) Text(trailing, fontSize = 13.sp, color = c.textMuted, modifier = Modifier.padding(start = 8.dp))
-        if (end != null) { Spacer(Modifier.width(8.dp)); end() }
-        if (chevron && onClick != null) {
-            Spacer(Modifier.width(8.dp))
-            BebekIcon(BebekIcons.ChevronRight, null, size = 16.dp, tint = c.textMuted)
-        }
-    }
-    RowDivider()
-}
 
-/** List row with a switch. */
-@Composable
-internal fun SwitchRow(title: String, subtitle: String?, checked: Boolean, onChange: (Boolean) -> Unit) {
-    ListRow(title, subtitle, chevron = false, end = { DesignSwitch(checked, onChange) })
-}
 
 @Composable
 internal fun DesignSwitch(checked: Boolean, onChange: (Boolean) -> Unit) {
@@ -158,14 +119,6 @@ internal fun DesignSwitch(checked: Boolean, onChange: (Boolean) -> Unit) {
     )
 }
 
-/** Circle avatar with initial. */
-@Composable
-internal fun InitialAvatar(name: String, size: Int = 40) {
-    val c = LocalBebekColors.current
-    Box(Modifier.size(size.dp).clip(CircleShape).background(c.actionContainer), contentAlignment = Alignment.Center) {
-        Text(name.take(1).uppercase(), fontSize = (size * 0.4).sp, fontWeight = FontWeight.SemiBold, color = c.textStrong)
-    }
-}
 
 @Composable
 internal fun FootNote(text: String, top: Int = 16) {
@@ -200,10 +153,3 @@ internal fun PastDatePicker(initial: LocalDate?, onDismiss: () -> Unit, onPick: 
     ) { DatePicker(state = state) }
 }
 
-/** Plain paragraph block used on info pages. */
-@Composable
-internal fun Paragraphs(items: List<String>) {
-    Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        items.forEach { Text(it, fontSize = 15.sp, lineHeight = 22.sp, color = LocalBebekColors.current.textStrong) }
-    }
-}

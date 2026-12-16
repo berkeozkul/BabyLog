@@ -422,19 +422,6 @@ fun App(
     }
     }
 
-@Composable
-private fun OverlayPage(
-    modifier: Modifier,
-    onBack: () -> Unit,
-    content: @Composable ColumnScope.() -> Unit,
-) {
-    Column(modifier) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
-            TextButton(onClick = onBack) { Text("← Geri", fontWeight = FontWeight.Bold) }
-        }
-        content()
-    }
-}
 
 @Composable
 private fun BabyLogBottomNavigation(selected: Tab?, onSelect: (Tab) -> Unit) {

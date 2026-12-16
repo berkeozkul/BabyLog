@@ -60,7 +60,6 @@ private fun periodText(a: LocalDate, b: LocalDate) = when {
 }
 private fun isWetE(e: Event) = e.type == "PEE" || (e.type == "DIAPER" && isWet(e))
 private fun isDirtyE(e: Event) = e.type == "POOP" || (e.type == "DIAPER" && isDirty(e))
-private fun isDiaper(e: Event) = e.type == "DIAPER" || e.type == "PEE" || e.type == "POOP"
 private fun isFeed(e: Event) = e.type == "NURSE" || e.type == "FEED"
 
 /** Bir günün çıkarılmış sayıları. */

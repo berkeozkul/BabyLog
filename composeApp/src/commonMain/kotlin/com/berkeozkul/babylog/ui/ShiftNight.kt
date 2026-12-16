@@ -555,7 +555,6 @@ private fun SwapBanner(p: ShiftPlan, s: List<String>, onOpen: () -> Unit) {
     }
 }
 
-private fun hm2(m: Int) = if (m >= 60) "${m / 60} sa ${m % 60} dk" else "$m dk"
 
 // ---------------------------------------------------------------------------
 // Nasıl hesaplandı?

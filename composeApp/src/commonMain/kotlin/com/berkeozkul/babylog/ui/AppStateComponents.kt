@@ -41,7 +41,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 private val StateBg = BebekLightColors.background
-private val StateSurface = BebekLightColors.surface
 private val StateSkeleton = Color(0xFFECE9E2)
 private val StateOutline = BebekLightColors.border
 private val StateInk = BebekLightColors.textStrong
@@ -114,38 +113,5 @@ fun StartupErrorState(message: String, onRetry: () -> Unit, modifier: Modifier =
     }
 }
 
-@Composable
-fun SaveFailureMessage(message: String, onRetry: () -> Unit, onDismiss: () -> Unit, modifier: Modifier = Modifier) {
-    Column(modifier.fillMaxWidth().background(StateSurface, RoundedCornerShape(10.dp)).border(1.dp, StateError, RoundedCornerShape(10.dp)).padding(12.dp)) {
-        Row(verticalAlignment = Alignment.Top) {
-            Icon(LineIcons.Info, contentDescription = null, tint = StateError, modifier = Modifier.size(20.dp))
-            Text("Kaydedilemedi. Girdiğiniz değerler korunuyor. $message", fontSize = 14.sp, lineHeight = 20.sp, color = StateInk, modifier = Modifier.padding(start = 9.dp))
-        }
-        Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(onClick = onRetry, colors = ButtonDefaults.buttonColors(containerColor = StateTeal), shape = RoundedCornerShape(8.dp)) { Text("Tekrar dene") }
-            Box(Modifier.height(40.dp).clickable(onClick = onDismiss).padding(horizontal = 12.dp), contentAlignment = Alignment.Center) { Text("Kapat", color = StateInk) }
-        }
-    }
-}
 
-data class ConflictVersion(val owner: String, val time: String, val detail: String)
 
-@Composable
-fun SyncConflictChooser(first: ConflictVersion, second: ConflictVersion, onUse: (ConflictVersion) -> Unit, onKeepBoth: () -> Unit, modifier: Modifier = Modifier) {
-    var selected by remember(first, second) { mutableStateOf(first) }
-    Column(modifier.fillMaxWidth().background(Color(0xFF192122), RoundedCornerShape(14.dp)).border(1.dp, Color(0xFF34403D), RoundedCornerShape(14.dp)).padding(20.dp)) {
-        Text("Aynı kayıt iki kez düzenlendi", fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFFE7ECE8))
-        Text("Hangi sürümün doğru olduğunu seçin.", fontSize = 15.sp, color = Color(0xFFA9B3AD), modifier = Modifier.padding(top = 8.dp))
-        listOf(first, second).forEach { version ->
-            Column(
-                Modifier.padding(top = 8.dp).fillMaxWidth().border(if (selected == version) 2.dp else 1.dp, if (selected == version) Color(0xFF79B7AD) else Color(0xFF34403D), RoundedCornerShape(10.dp))
-                    .clickable { selected = version }.padding(12.dp),
-            ) {
-                Text("${version.owner} · ${version.time}", fontSize = 13.sp, color = Color(0xFFA9B3AD))
-                Text(version.detail, fontSize = 15.sp, color = Color(0xFFE7ECE8))
-            }
-        }
-        Button(onClick = { onUse(selected) }, modifier = Modifier.padding(top = 16.dp).fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF79B7AD), contentColor = Color(0xFF0B2622))) { Text("Seçileni kullan", fontWeight = FontWeight.SemiBold) }
-        Box(Modifier.fillMaxWidth().height(48.dp).clickable(onClick = onKeepBoth), contentAlignment = Alignment.Center) { Text("İkisini de sakla", color = Color(0xFF79B7AD)) }
-    }
-}

@@ -419,7 +419,6 @@ private const val FREEZER = "FREEZER"
 private const val FRIDGE_DAYS = 4      // anne sütü buzdolabında ~4 gün
 private const val FREEZER_DAYS = 180   // dondurucuda ~6 ay
 
-private fun locEmoji(loc: String) = ""
 private fun locName(loc: String) = if (loc == FREEZER) "Dondurucu" else "Buzdolabı"
 
 @androidx.compose.runtime.Composable

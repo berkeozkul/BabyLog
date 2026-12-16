@@ -228,26 +228,6 @@ internal fun phaseRange(birth: LocalDate, p: GrowthPhase): String {
     return "~${trShortDate(a)} – ${trShortDate(b)}"
 }
 
-@Composable
-internal fun GrowthPhaseCard(birth: LocalDate, today: LocalDate, phase: GrowthPhase, onOpen: () -> Unit) {
-    val c = LocalBebekColors.current
-    val now = com.berkeozkul.babylog.model.ageInDays(birth, today) >= phase.startDay
-    NewCard {
-        CardCaps(
-            (if (now) "ŞU AN · " else "YAKINDA · ") + "${phase.label} ${phase.title}".uppercase(),
-            NewIcons.Trend, c.action,
-        )
-        Text(phase.cardBody, fontSize = 15.sp, lineHeight = 22.sp, color = c.textStrong, modifier = Modifier.padding(top = 8.dp))
-        Row(Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(phaseRange(birth, phase), fontSize = 13.sp, color = c.textMuted, modifier = Modifier.weight(1f))
-            Row(Modifier.clickable(onClick = onOpen), verticalAlignment = Alignment.CenterVertically) {
-                Text("Takvim", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = c.action)
-                Spacer(Modifier.width(4.dp))
-                Icon(NewIcons.ChevronRight, null, tint = c.action, modifier = Modifier.size(16.dp))
-            }
-        }
-    }
-}
 
 @Composable
 internal fun GrowthPhasesPage(birth: LocalDate, babyName: String, onBack: () -> Unit, modifier: Modifier = Modifier) {

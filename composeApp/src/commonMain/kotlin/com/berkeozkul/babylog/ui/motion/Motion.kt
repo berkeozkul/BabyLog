@@ -205,16 +205,6 @@ fun DelayedVisible(content: @Composable () -> Unit) {
     if (show) content()
 }
 
-/** Eşitleme: dönen gösterge, bitince onay ikonuna crossfade. */
-@Composable
-fun SyncIndicator(syncing: Boolean, color: Color, modifier: Modifier = Modifier, size: Dp = 18.dp) {
-    val reduce = LocalReduceMotion.current
-    Crossfade(syncing, modifier, animationSpec = tween(if (reduce) Motion.REDUCED else Motion.Medium), label = "sync") { s ->
-        if (s && !reduce) CircularProgressIndicator(Modifier.size(size), color = color, strokeWidth = 2.dp)
-        else if (s) Box(Modifier.size(size).clip(CircleShape).background(color.copy(alpha = 0.3f)))
-        else Icon(com.berkeozkul.babylog.ui.LineIcons.Check, "Eşitlendi", tint = color, modifier = Modifier.size(size))
-    }
-}
 
 /** "Yazıyor": üç nokta, 150 ms faz farkıyla. */
 @Composable

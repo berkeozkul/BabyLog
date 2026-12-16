@@ -338,24 +338,3 @@ private fun CropPage(path: String, onCancel: () -> Unit, modifier: Modifier = Mo
 // Aile özeti: üst üste fotoğraflar
 // ---------------------------------------------------------------------------
 
-@Composable
-internal fun FamilySummaryCard(names: List<String>) {
-    val c = LocalBebekColors.current
-    Row(
-        Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(c.surface)
-            .border(1.dp, c.border, RoundedCornerShape(14.dp)).padding(14.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
-    ) {
-        Box(Modifier.width((44 + 32 * (min(names.size, 4) - 1)).coerceAtLeast(44).dp).height(50.dp), contentAlignment = Alignment.CenterStart) {
-            names.take(4).forEachIndexed { i, n ->
-                Box(Modifier.offset(x = (32 * i).dp).size(50.dp).clip(CircleShape).background(c.surface), contentAlignment = Alignment.Center) {
-                    MemberAvatar(n, 44)
-                }
-            }
-        }
-        Column(Modifier.weight(1f)) {
-            Text("${names.size} kişi", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong)
-            Text("Fotoğraflar yalnızca aile içinde görünür", fontSize = 13.sp, color = c.textMuted)
-        }
-    }
-}

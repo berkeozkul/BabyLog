@@ -93,9 +93,6 @@ object NiniStage {
     }
 }
 
-/** Hata / acil ekranında Nini'yi gizler. */
-@Composable
-fun NiniHidden() { DisposableEffect(Unit) { NiniStage.suppress++; onDispose { NiniStage.suppress-- } } }
 
 /** Sağlık uyarısı ekranında tüm Nini'leri Retreat'te tutar. */
 @Composable

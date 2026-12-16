@@ -293,7 +293,6 @@ internal fun AddNoteLink(text: String = "Not ekle", onClick: () -> Unit) {
 // "Ne kaydedelim?" — all record types
 // ---------------------------------------------------------------------------
 
-private data class RecordKind(val type: String, val label: String, val icon: String)
 
 /** Nini'nin "Süt · 90 ml" gibi tek dokunuşluk önerisi. */
 class QuickSuggestion(val sub: String, val title: String, val save: () -> Unit)
