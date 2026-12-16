@@ -35,20 +35,25 @@ data class ReportInput(
     val doctorItems: List<DoctorItem>,
     val today: LocalDate,
     val purpose: ReportPurpose = ReportPurpose.ROUTINE,
+    /** Önceki eşit uzunluktaki dönemin olayları (KPI farkları için). */
+    val prevEvents: List<Event> = emptyList(),
+    /** Günlük takviye işaretleri: anahtar → işaretli tarihler; ad: anahtar → görünen ad. */
+    val careDone: Map<String, Set<String>> = emptyMap(),
+    val careNames: Map<String, String> = emptyMap(),
 )
 
-private val TR_MONTHS = listOf("Oca", "Şub", "Mar", "Nis", "May", "Haz", "Tem", "Ağu", "Eyl", "Eki", "Kas", "Ara")
+internal val TR_MONTHS = listOf("Oca", "Şub", "Mar", "Nis", "May", "Haz", "Tem", "Ağu", "Eyl", "Eki", "Kas", "Ara")
 private val WD = listOf("Pzt", "Sal", "Çar", "Per", "Cum", "Cmt", "Paz")
 internal fun d(x: LocalDate) = "${x.dayOfMonth} ${TR_MONTHS[x.monthNumber - 1]} ${x.year}"
 internal fun dm(x: LocalDate) = "${x.dayOfMonth} ${TR_MONTHS[x.monthNumber - 1]}"
 internal fun fmt1(v: Double) = ((kotlin.math.round(v * 10)).toLong()).let { "${it / 10},${it % 10}" }
-private fun fmt2(v: Double) = ((kotlin.math.round(v * 100)).toLong()).let { "${it / 100},${(it % 100).toString().padStart(2, '0')}" }
+internal fun fmt2(v: Double) = ((kotlin.math.round(v * 100)).toLong()).let { "${it / 100},${(it % 100).toString().padStart(2, '0')}" }
 internal fun hm(min: Int) = if (min >= 60) "${min / 60} sa ${(min % 60).toString().padStart(2, '0')} dk" else "$min dk"
 
 private val FEED_TYPES = setOf("NURSE", "FEED", "FOOD")
-private fun isNight(at: String) = at.drop(11).take(2).toIntOrNull()?.let { it >= 19 || it < 7 } ?: false
-private fun isDirty(e: Event) = e.detail.orEmpty().let { it.contains("kirli", true) || it.contains("kaka", true) || it.contains("karışık", true) }
-private fun isWet(e: Event) = e.detail.orEmpty().let { it.contains("ıslak", true) || it.contains("çiş", true) || it.contains("karışık", true) }
+internal fun isNight(at: String) = at.drop(11).take(2).toIntOrNull()?.let { it >= 19 || it < 7 } ?: false
+internal fun isDirty(e: Event) = e.detail.orEmpty().let { it.contains("kirli", true) || it.contains("kaka", true) || it.contains("karışık", true) }
+internal fun isWet(e: Event) = e.detail.orEmpty().let { it.contains("ıslak", true) || it.contains("çiş", true) || it.contains("karışık", true) }
 
 /** Bitmemiş (süresiz) ya da 90 dakikadan uzun emzirme: ortalamaya katılmaz, kullanıcıya düzeltmesi sorulur. */
 fun suspiciousNursing(e: Event): Boolean = e.type == "NURSE" && parseMinutes(e.detail).let { it <= 0 || it > 90 }
@@ -135,7 +140,7 @@ fun ReportInput.ageText(): String {
     return "$months ay $days gün"
 }
 
-private fun sexOf(b: Baby) = when (b.gender?.uppercase()) { "F", "K", "GIRL" -> Sex.GIRL; "M", "E", "BOY" -> Sex.BOY; else -> null }
+internal fun sexOf(b: Baby) = when (b.gender?.uppercase()) { "F", "K", "GIRL" -> Sex.GIRL; "M", "E", "BOY" -> Sex.BOY; else -> null }
 
 /** "14 sa 10" (tasarımdaki kısa saat biçimi). */
 internal fun hmShort(min: Int) = "${min / 60} sa ${(min % 60).toString().padStart(2, '0')}"

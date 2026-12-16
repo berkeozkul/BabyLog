@@ -1,6 +1,7 @@
 package com.berkeozkul.babylog.ui
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -47,7 +48,7 @@ internal fun DoctorReportPage(repo: Repository, baby: Baby, backupIo: BackupIo, 
     val scope = rememberCoroutineScope()
     val today = Repository.today()
     var purpose by remember { mutableStateOf(ReportPurpose.ROUTINE) }
-    var range by remember { mutableStateOf("Son 30 gün") }
+    var range by remember { mutableStateOf("7 gün") }
     var customFrom by remember { mutableStateOf(today.minus(30, DateTimeUnit.DAY)) }
     var customTo by remember { mutableStateOf(today) }
     var picking by remember { mutableStateOf(0) } // 1 başlangıç, 2 bitiş
@@ -60,8 +61,9 @@ internal fun DoctorReportPage(repo: Repository, baby: Baby, backupIo: BackupIo, 
     var reload by remember { mutableStateOf(0) }
     var savedMsg by remember { mutableStateOf<String?>(null) }
 
-    val from = when (range) { "Son 7 gün" -> today.minus(6, DateTimeUnit.DAY); "Son 30 gün" -> today.minus(29, DateTimeUnit.DAY); else -> customFrom }
-    val to = if (range == "Özel") customTo else today
+    val span = when (range) { "14 gün" -> 14; "30 gün" -> 30; else -> 7 }
+    val from = today.minus(span - 1, DateTimeUnit.DAY)
+    val to = today
 
     val growth by repo.growth().collectAsState(initial = emptyList())
     val vaccines by repo.vaccinesDone().collectAsState(initial = emptyList())
@@ -69,11 +71,22 @@ internal fun DoctorReportPage(repo: Repository, baby: Baby, backupIo: BackupIo, 
     val events by produceState<List<com.berkeozkul.babylog.db.Event>?>(null, from, to, reload) {
         value = repo.eventsSince("${from}T00:00").filter { it.at <= "${to}T23:59:59" }
     }
+    val prevFrom = from.minus(span, DateTimeUnit.DAY)
+    val prevEvents by produceState(emptyList<com.berkeozkul.babylog.db.Event>(), from, reload) {
+        value = repo.eventsSince("${prevFrom}T00:00").filter { it.at < "${from}T00:00" }
+    }
+    val careRows by repo.careSince(from.toString()).collectAsState(initial = emptyList())
+    LoadCustomCare(repo)
+    val ageMonths = runCatching { LocalDate.parse(baby.birthDate.take(10)).let { b -> (today.year - b.year) * 12 + (today.monthNumber - b.monthNumber) } }.getOrDefault(0)
+    val careItems = CustomCare.forBaby(ageMonths)
     val anyEver by produceState<Boolean?>(null) { value = repo.eventsSince("2000-01-01T00:00").isNotEmpty() }
 
     val input = ReportInput(
         baby, from, to, events.orEmpty(), growth, vaccines.associate { it.vaccineKey to it.doneDate },
         doctor, today, purpose,
+        prevEvents = prevEvents,
+        careDone = careRows.groupBy { it.itemKey }.mapValues { (_, l) -> l.map { it.date }.toSet() },
+        careNames = careItems.associate { it.key to it.name },
     )
     val growthCount = input.growthInRange().size
     val healthCount = input.healthEvents().size
@@ -110,7 +123,7 @@ internal fun DoctorReportPage(repo: Repository, baby: Baby, backupIo: BackupIo, 
                 }
                 Text("Rapor için henüz kayıt yok", fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong, modifier = Modifier.padding(top = 16.dp))
                 Text(
-                    "En az birkaç günlük uyku, beslenme veya sağlık kaydı girdiğinizde doktorunuzla paylaşabileceğiniz tek sayfalık bir özet hazırlarız.",
+                    "En az birkaç günlük uyku, beslenme veya sağlık kaydı girdiğinizde doktorunuzla paylaşabileceğiniz 5 sayfalık grafikli bir rapor hazırlarız.",
                     fontSize = 16.sp, lineHeight = 24.sp, color = c.textMuted, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 8.dp),
                 )
                 PrimaryAction("Bugün'e git", top = 20.dp) { onBack() }
@@ -119,9 +132,9 @@ internal fun DoctorReportPage(repo: Repository, baby: Baby, backupIo: BackupIo, 
         return
     }
 
-    DetailPage("Doktor raporu", onBack, modifier, subtitle = "PDF · 1 sayfa", bottom = {
+    DetailPage("Doktor raporu", onBack, modifier, subtitle = "PDF · 5 sayfa", bottom = {
         PrimaryAction("Önizle", enabled = events != null) {
-            scope.launch { preview = buildDoctorReport(input, sections) }
+            scope.launch { preview = buildReportPdf(input).withFonts(loadPdfFonts()) }
         }
     }) {
         @Composable fun Head(t: String, meta: String = "") {
@@ -139,7 +152,7 @@ internal fun DoctorReportPage(repo: Repository, baby: Baby, backupIo: BackupIo, 
                     Modifier.weight(1f).clip(RoundedCornerShape(14.dp))
                         .background(if (sel) cs.primaryContainer else c.surface)
                         .border(if (sel) 2.dp else 1.dp, if (sel) cs.primary else c.border, RoundedCornerShape(14.dp))
-                        .clickable { purpose = p; range = if (p == ReportPurpose.ILLNESS) "Son 7 gün" else "Son 30 gün" }
+                        .clickable { purpose = p; range = if (p == ReportPurpose.ILLNESS) "7 gün" else range }
                         .semantics { selected = sel }
                         .padding(12.dp),
                 ) {
@@ -153,7 +166,7 @@ internal fun DoctorReportPage(repo: Repository, baby: Baby, backupIo: BackupIo, 
             else "${from.dayOfMonth} ${MONTHS[from.monthNumber - 1].take(3)} – ${to.dayOfMonth} ${MONTHS[to.monthNumber - 1].take(3)}"
         Head("Dönem", period)
         Row(Modifier.padding(horizontal = 20.dp).fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(c.surfaceSubtle).padding(4.dp)) {
-            listOf("Son 7 gün", "Son 30 gün", "Özel").forEach { o ->
+            listOf("7 gün", "14 gün", "30 gün").forEach { o ->
                 val sel = o == range
                 Box(
                     Modifier.weight(1f).height(40.dp).clip(RoundedCornerShape(9.dp)).background(if (sel) c.surface else Color.Transparent)
@@ -162,7 +175,8 @@ internal fun DoctorReportPage(repo: Repository, baby: Baby, backupIo: BackupIo, 
                 ) { Text(o, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = if (sel) c.textStrong else c.textMuted) }
             }
         }
-        if (range == "Özel") {
+        if (range == "30 gün") Text("30 günde grafikler haftalık toplanır.", fontSize = 13.sp, color = c.textMuted, modifier = Modifier.padding(start = 20.dp, top = 6.dp))
+        if (false) {
             Row(Modifier.padding(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf(1 to customFrom, 2 to customTo).forEach { (i, d) ->
                     Box(
@@ -268,7 +282,7 @@ private fun ReportPreviewPage(
 ) {
     val c = LocalBebekColors.current
     var sheet by remember { mutableStateOf(false) }
-    DetailPage("Önizleme", onBack, modifier, subtitle = "$fileName · 1 sayfa", scroll = false, bottom = {
+    DetailPage("Önizleme", onBack, modifier, subtitle = "$fileName · ${doc.pages.size} sayfa", scroll = false, bottom = {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Box(
                 Modifier.heightIn(min = 52.dp).clip(RoundedCornerShape(10.dp)).background(c.surface).border(1.dp, c.border, RoundedCornerShape(10.dp))
@@ -291,12 +305,14 @@ private fun ReportPreviewPage(
                     },
                 contentAlignment = Alignment.TopCenter,
             ) {
-                PdfPreview(
-                    doc,
-                    Modifier.width(300.dp).aspectRatio(PdfDoc.W / PdfDoc.H)
-                        .graphicsLayer { scaleX = zoom; scaleY = zoom; translationX = pan.x; translationY = pan.y }
-                        .shadow(5.dp).background(Color.White),
-                )
+                Column(
+                    Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState()).graphicsLayer { scaleX = zoom; scaleY = zoom; translationX = pan.x; translationY = pan.y },
+                    verticalArrangement = Arrangement.spacedBy(14.dp), horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    doc.pages.forEachIndexed { i, ops ->
+                        PdfPagePreview(ops, Modifier.width(320.dp).aspectRatio(PdfDoc.W / PdfDoc.H).shadow(5.dp).background(Color.White))
+                    }
+                }
             }
             Text("Yakınlaştırmak için iki parmakla açın", fontSize = 12.sp, color = c.textMuted, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
             savedMsg?.let { Text("Kaydedildi: $it", fontSize = 12.sp, color = c.textMuted, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = 4.dp)) }
@@ -363,34 +379,50 @@ private fun PresentPage(input: ReportInput, s: ReportSections, onBack: () -> Uni
     }
 }
 
-/** PdfDoc'u ekranda çizer (platform PDF'iyle aynı işlem listesi). */
+/** Source Sans 3 baytları (PDF'e gömülür). */
+@OptIn(org.jetbrains.compose.resources.ExperimentalResourceApi::class)
+internal suspend fun loadPdfFonts(): Map<Int, ByteArray> = buildMap {
+    listOf(400 to "regular", 500 to "medium", 600 to "semibold", 700 to "bold").forEach { (w, n) ->
+        runCatching { babylog.composeapp.generated.resources.Res.readBytes("font/source_sans_3_$n.ttf") }.getOrNull()?.let { put(w, it) }
+    }
+}
+
+/** PdfDoc'un ilk sayfasını ekranda çizer. */
 @Composable
-fun PdfPreview(doc: PdfDoc, modifier: Modifier = Modifier) {
+fun PdfPreview(doc: PdfDoc, modifier: Modifier = Modifier) = PdfPagePreview(doc.ops, modifier)
+
+/** Bir PDF sayfasını ekranda çizer (platform PDF'iyle aynı işlem listesi). */
+@Composable
+fun PdfPagePreview(ops: List<PdfOp>, modifier: Modifier = Modifier) {
     val measurer = rememberTextMeasurer()
+    val family = sourceSans()
     Canvas(modifier) {
         val k = size.width / PdfDoc.W
-        doc.ops.forEach { op ->
+        val dash = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(3f * k, 2.5f * k))
+        fun pathOf(pts: List<Pair<Float, Float>>) = Path().apply { pts.forEachIndexed { i, (x, y) -> if (i == 0) moveTo(x * k, y * k) else lineTo(x * k, y * k) } }
+        ops.forEach { op ->
             when (op) {
                 is PdfOp.Text -> {
                     val layout = measurer.measure(
                         op.text,
-                        TextStyle(fontSize = (op.size * k).toSp(), fontWeight = if (op.bold) FontWeight.Bold else FontWeight.Normal, color = Color(op.color)),
+                        TextStyle(fontSize = (op.size * k).toSp(), fontWeight = FontWeight(op.weight), color = Color(op.color), fontFamily = family, fontFeatureSettings = "tnum"),
                         softWrap = false,
                     )
-                    val x = if (op.alignRight) op.x * k - layout.size.width else op.x * k
+                    val x = when { op.center -> op.x * k - layout.size.width / 2f; op.alignRight -> op.x * k - layout.size.width; else -> op.x * k }
                     drawText(layout, topLeft = Offset(x, op.y * k - layout.firstBaseline))
                 }
-                is PdfOp.Line -> drawLine(Color(op.color), Offset(op.x1 * k, op.y1 * k), Offset(op.x2 * k, op.y2 * k), op.width * k)
-                is PdfOp.Poly -> {
-                    val p = Path()
-                    op.points.forEachIndexed { i, (x, y) -> if (i == 0) p.moveTo(x * k, y * k) else p.lineTo(x * k, y * k) }
-                    drawPath(p, Color(op.color), style = Stroke(op.width * k))
-                }
+                is PdfOp.Line -> drawLine(Color(op.color), Offset(op.x1 * k, op.y1 * k), Offset(op.x2 * k, op.y2 * k), op.width * k, pathEffect = if (op.dashed) dash else null)
+                is PdfOp.Poly -> drawPath(pathOf(op.points), Color(op.color), style = Stroke(op.width * k, pathEffect = if (op.dashed) dash else null))
+                is PdfOp.Fill -> drawPath(pathOf(op.points).apply { close() }, Color(op.color))
+                is PdfOp.Arc -> drawArc(
+                    Color(op.color), op.startDeg, op.sweepDeg, false,
+                    Offset((op.cx - op.r) * k, (op.cy - op.r) * k), androidx.compose.ui.geometry.Size(op.r * 2 * k, op.r * 2 * k), style = Stroke(op.width * k),
+                )
                 is PdfOp.Dot -> drawCircle(Color(op.color), op.r * k, Offset(op.x * k, op.y * k))
                 is PdfOp.Rect -> {
                     val tl = Offset(op.x * k, op.y * k); val sz = androidx.compose.ui.geometry.Size(op.w * k, op.h * k)
                     val cr = androidx.compose.ui.geometry.CornerRadius(op.r * k)
-                    if (op.fill) drawRoundRect(Color(op.color), tl, sz, cr) else drawRoundRect(Color(op.color), tl, sz, cr, style = Stroke(op.stroke * k))
+                    if (op.fill) drawRoundRect(Color(op.color), tl, sz, cr) else drawRoundRect(Color(op.color), tl, sz, cr, style = Stroke(op.stroke * k, pathEffect = if (op.dashed) dash else null))
                 }
             }
         }

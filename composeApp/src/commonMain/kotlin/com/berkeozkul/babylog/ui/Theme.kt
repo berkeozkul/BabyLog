@@ -124,13 +124,16 @@ private val BebekShapes = Shapes(
 )
 
 @Composable
+internal fun sourceSans(): FontFamily = FontFamily(
+    Font(Res.font.source_sans_3_regular, FontWeight.Normal),
+    Font(Res.font.source_sans_3_medium, FontWeight.Medium),
+    Font(Res.font.source_sans_3_semibold, FontWeight.SemiBold),
+    Font(Res.font.source_sans_3_bold, FontWeight.Bold),
+)
+
+@Composable
 private fun bebekTypography(): Typography {
-    val sourceSans = FontFamily(
-        Font(Res.font.source_sans_3_regular, FontWeight.Normal),
-        Font(Res.font.source_sans_3_medium, FontWeight.Medium),
-        Font(Res.font.source_sans_3_semibold, FontWeight.SemiBold),
-        Font(Res.font.source_sans_3_bold, FontWeight.Bold),
-    )
+    val sourceSans = sourceSans()
     fun style(
         weight: FontWeight,
         size: Int,

@@ -74,40 +74,69 @@ actual class BackupIo(private val activity: ComponentActivity) {
 
     private fun renderPdf(fileName: String, doc: com.berkeozkul.babylog.report.PdfDoc): File {
         val pdf = android.graphics.pdf.PdfDocument()
-        val page = pdf.startPage(android.graphics.pdf.PdfDocument.PageInfo.Builder(595, 842, 1).create())
-        val cv = page.canvas
-        val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
-        doc.ops.forEach { op ->
-            when (op) {
-                is com.berkeozkul.babylog.report.PdfOp.Text -> {
-                    paint.style = android.graphics.Paint.Style.FILL
-                    paint.color = op.color.toInt(); paint.textSize = op.size
-                    paint.typeface = if (op.bold) android.graphics.Typeface.DEFAULT_BOLD else android.graphics.Typeface.DEFAULT
-                    paint.textAlign = if (op.alignRight) android.graphics.Paint.Align.RIGHT else android.graphics.Paint.Align.LEFT
-                    cv.drawText(op.text, op.x, op.y, paint)
-                }
-                is com.berkeozkul.babylog.report.PdfOp.Line -> {
-                    paint.style = android.graphics.Paint.Style.STROKE; paint.color = op.color.toInt(); paint.strokeWidth = op.width
-                    cv.drawLine(op.x1, op.y1, op.x2, op.y2, paint)
-                }
-                is com.berkeozkul.babylog.report.PdfOp.Poly -> {
-                    paint.style = android.graphics.Paint.Style.STROKE; paint.color = op.color.toInt(); paint.strokeWidth = op.width
-                    val path = android.graphics.Path()
-                    op.points.forEachIndexed { i, (x, y) -> if (i == 0) path.moveTo(x, y) else path.lineTo(x, y) }
-                    cv.drawPath(path, paint)
-                }
-                is com.berkeozkul.babylog.report.PdfOp.Dot -> {
-                    paint.style = android.graphics.Paint.Style.FILL; paint.color = op.color.toInt()
-                    cv.drawCircle(op.x, op.y, op.r, paint)
-                }
-                is com.berkeozkul.babylog.report.PdfOp.Rect -> {
-                    paint.style = if (op.fill) android.graphics.Paint.Style.FILL else android.graphics.Paint.Style.STROKE
-                    paint.color = op.color.toInt(); paint.strokeWidth = op.stroke
-                    cv.drawRoundRect(op.x, op.y, op.x + op.w, op.y + op.h, op.r, op.r, paint)
+        // Source Sans 3: baytlar geçici dosyaya yazılıp Typeface'e yüklenir; yoksa sistem yazı tipi.
+        val faces = doc.fonts.mapValues { (w, bytes) ->
+            runCatching {
+                val f = File(activity.cacheDir, "pdf_font_$w.ttf"); if (!f.exists() || f.length() != bytes.size.toLong()) f.writeBytes(bytes)
+                android.graphics.Typeface.createFromFile(f)
+            }.getOrNull()
+        }
+        fun face(w: Int) = faces[w] ?: faces[if (w >= 600) 700 else 400]
+            ?: if (w >= 600) android.graphics.Typeface.DEFAULT_BOLD else android.graphics.Typeface.DEFAULT
+        val dash = android.graphics.DashPathEffect(floatArrayOf(3f, 2.5f), 0f)
+        doc.pages.forEachIndexed { pi, ops ->
+            val page = pdf.startPage(android.graphics.pdf.PdfDocument.PageInfo.Builder(595, 842, pi + 1).create())
+            val cv = page.canvas
+            val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+            ops.forEach { op ->
+                paint.pathEffect = null
+                when (op) {
+                    is com.berkeozkul.babylog.report.PdfOp.Text -> {
+                        paint.style = android.graphics.Paint.Style.FILL
+                        paint.color = op.color.toInt(); paint.textSize = op.size
+                        paint.typeface = face(op.weight)
+                        paint.fontFeatureSettings = "'tnum'"
+                        paint.textAlign = when { op.center -> android.graphics.Paint.Align.CENTER; op.alignRight -> android.graphics.Paint.Align.RIGHT; else -> android.graphics.Paint.Align.LEFT }
+                        cv.drawText(op.text, op.x, op.y, paint)
+                    }
+                    is com.berkeozkul.babylog.report.PdfOp.Line -> {
+                        paint.style = android.graphics.Paint.Style.STROKE; paint.color = op.color.toInt(); paint.strokeWidth = op.width
+                        if (op.dashed) paint.pathEffect = dash
+                        cv.drawLine(op.x1, op.y1, op.x2, op.y2, paint)
+                    }
+                    is com.berkeozkul.babylog.report.PdfOp.Poly -> {
+                        paint.style = android.graphics.Paint.Style.STROKE; paint.color = op.color.toInt(); paint.strokeWidth = op.width
+                        paint.strokeJoin = android.graphics.Paint.Join.ROUND
+                        if (op.dashed) paint.pathEffect = dash
+                        val path = android.graphics.Path()
+                        op.points.forEachIndexed { i, (x, y) -> if (i == 0) path.moveTo(x, y) else path.lineTo(x, y) }
+                        cv.drawPath(path, paint)
+                    }
+                    is com.berkeozkul.babylog.report.PdfOp.Fill -> {
+                        paint.style = android.graphics.Paint.Style.FILL; paint.color = op.color.toInt()
+                        val path = android.graphics.Path()
+                        op.points.forEachIndexed { i, (x, y) -> if (i == 0) path.moveTo(x, y) else path.lineTo(x, y) }
+                        path.close(); cv.drawPath(path, paint)
+                    }
+                    is com.berkeozkul.babylog.report.PdfOp.Arc -> {
+                        paint.style = android.graphics.Paint.Style.STROKE; paint.color = op.color.toInt(); paint.strokeWidth = op.width
+                        paint.strokeCap = android.graphics.Paint.Cap.BUTT
+                        cv.drawArc(op.cx - op.r, op.cy - op.r, op.cx + op.r, op.cy + op.r, op.startDeg, op.sweepDeg, false, paint)
+                    }
+                    is com.berkeozkul.babylog.report.PdfOp.Dot -> {
+                        paint.style = android.graphics.Paint.Style.FILL; paint.color = op.color.toInt()
+                        cv.drawCircle(op.x, op.y, op.r, paint)
+                    }
+                    is com.berkeozkul.babylog.report.PdfOp.Rect -> {
+                        paint.style = if (op.fill) android.graphics.Paint.Style.FILL else android.graphics.Paint.Style.STROKE
+                        paint.color = op.color.toInt(); paint.strokeWidth = op.stroke
+                        if (op.dashed) paint.pathEffect = dash
+                        cv.drawRoundRect(op.x, op.y, op.x + op.w, op.y + op.h, op.r, op.r, paint)
+                    }
                 }
             }
+            pdf.finishPage(page)
         }
-        pdf.finishPage(page)
         val dir = File(activity.cacheDir, "backups").apply { mkdirs() }
         val file = File(dir, fileName)
         file.outputStream().use { pdf.writeTo(it) }
