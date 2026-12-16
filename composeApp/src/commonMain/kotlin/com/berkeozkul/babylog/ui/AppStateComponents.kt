@@ -88,14 +88,18 @@ private fun Skeleton(modifier: Modifier) {
 }
 
 @Composable
-fun OfflineStatusBanner(onRetry: () -> Unit, modifier: Modifier = Modifier) {
+fun OfflineStatusBanner(onRetry: () -> Unit, modifier: Modifier = Modifier, detail: String? = null) {
     Row(
         modifier.fillMaxWidth().background(Color(0xFFF0EEE8)).semantics { liveRegion = LiveRegionMode.Polite }
             .clickable(onClick = onRetry).padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(LineIcons.Offline, contentDescription = null, tint = StateMuted, modifier = Modifier.size(17.dp))
-        Text("Eşitleme bekliyor · kayıtlar bu cihazda tutuluyor", fontSize = 13.sp, color = StateInk, modifier = Modifier.weight(1f).padding(horizontal = 8.dp))
+        Column(Modifier.weight(1f).padding(horizontal = 8.dp)) {
+            Text("Eşitleme bekliyor · kayıtlar bu cihazda tutuluyor", fontSize = 13.sp, color = StateInk)
+            // Hatanın nedeni (teşhis için): ör. oturum süresi doldu, ağ hatası
+            if (!detail.isNullOrBlank()) Text(detail, fontSize = 11.sp, color = StateMuted, maxLines = 3)
+        }
         Text("Tekrar dene", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = StateTeal)
     }
 }

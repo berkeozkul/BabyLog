@@ -144,6 +144,7 @@ fun App(
     com.berkeozkul.babylog.sound.NowPlaying.player = noisePlayer
     var startupRevision by remember { mutableStateOf(0) }
     var syncError by remember { mutableStateOf(false) }
+    var syncErrorText by remember { mutableStateOf<String?>(null) }
     val appScope = rememberCoroutineScope()
 
     LaunchedEffect(com.berkeozkul.babylog.ui.AccentStore.ready) {
@@ -215,7 +216,7 @@ fun App(
                         registeredTokens = com.berkeozkul.babylog.live.LivePush.tokens.toMap()
                     }
                 }
-                .onFailure { syncError = true }
+                .onFailure { syncError = true; syncErrorText = (it.message ?: it::class.simpleName ?: "").take(160) }
             com.berkeozkul.babylog.sync.SyncKick.await(4_000)
         }
     }
@@ -331,7 +332,7 @@ fun App(
             }
         ) { padding ->
             Column(Modifier.padding(padding).consumeWindowInsets(padding).fillMaxSize()) {
-            if (syncError) OfflineStatusBanner(onRetry = { syncError = false })
+            if (syncError) OfflineStatusBanner(detail = syncErrorText, onRetry = { com.berkeozkul.babylog.sync.SyncKick.remote() })
             val shiftPx = com.berkeozkul.babylog.ui.motion.maxShiftPx()
             val reduceMotion = com.berkeozkul.babylog.ui.motion.LocalReduceMotion.current
             androidx.compose.animation.AnimatedContent(
