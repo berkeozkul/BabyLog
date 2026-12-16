@@ -61,7 +61,7 @@ internal fun DetailPage(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val c = LocalBebekColors.current
-    Column(modifier.fillMaxSize().background(c.background)) {
+    Column(modifier.fillMaxSize().background(c.background).then(with(com.berkeozkul.babylog.ui.motion.PageEnterMod) { Modifier.enter() })) {
         Row(
             Modifier.fillMaxWidth().padding(start = 4.dp, end = 8.dp, top = 8.dp, bottom = 10.dp),
             verticalAlignment = Alignment.CenterVertically,

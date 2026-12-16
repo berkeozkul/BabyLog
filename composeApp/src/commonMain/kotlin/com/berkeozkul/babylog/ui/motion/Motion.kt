@@ -332,5 +332,32 @@ fun <T> PageSwitch(target: T, isRoot: (T) -> Boolean, modifier: Modifier = Modif
     androidx.compose.animation.AnimatedContent(
         target, modifier.background(androidx.compose.material3.MaterialTheme.colorScheme.background),
         transitionSpec = { Motion.detail(this, !isRoot(targetState), shift, reduce) }, label = "page",
-    ) { content(it) }
+    ) { androidx.compose.runtime.CompositionLocalProvider(LocalInPageTransition provides true) { content(it) } }
 }
+
+/** Bir AnimatedContent geçişinin içindeyken true: içerideki sayfalar ayrıca giriş animasyonu oynatmaz. */
+val LocalInPageTransition = staticCompositionLocalOf { false }
+
+/**
+ * Sayfa ilk kez çizildiğinde sağdan kısa kayma + solma ile girer (Motion.detail'in giriş yarısı).
+ * Geçiş zaten bir AnimatedContent içinde oynuyorsa ya da "Hareketi azalt" açıksa hiçbir şey yapmaz.
+ */
+fun Modifier.pageEnter(): Modifier = composed {
+    val reduce = LocalReduceMotion.current
+    if (reduce || LocalInPageTransition.current) return@composed this
+    val p = remember { Animatable(0f) }
+    LaunchedEffect(Unit) { p.animateTo(1f, androidx.compose.animation.core.tween(Motion.Long, easing = Motion.EmphasizedDecel)) }
+    val shift = with(LocalDensity.current) { 48.dp.toPx() }
+    graphicsLayer { translationX = shift * (1f - p.value); alpha = (p.value * 1.6f).coerceAtMost(1f) }
+}
+
+/** İçeriği [pageEnter] ile sarar (alt sayfa çağrıları için). */
+@Composable
+fun PageEnter(content: @Composable () -> Unit) {
+    androidx.compose.foundation.layout.Box(Modifier.pageEnter()) {
+        androidx.compose.runtime.CompositionLocalProvider(LocalInPageTransition provides true) { content() }
+    }
+}
+
+/** Dosya dışından nitelikli kullanım için. */
+object PageEnterMod { fun Modifier.enter(): Modifier = pageEnter() }

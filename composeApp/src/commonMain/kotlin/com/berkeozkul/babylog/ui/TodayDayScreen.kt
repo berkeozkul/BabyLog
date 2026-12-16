@@ -702,15 +702,15 @@ fun TodayDayScreen(
     }
     if (showFeedAlarm) FeedAlarmSheet(repo, notifier) { showFeedAlarm = false }
     if (showMilk) {
-        MilkStockPage(repo, onBack = { showMilk = false }, modifier = modifier)
+        com.berkeozkul.babylog.ui.motion.PageEnter { MilkStockPage(repo, onBack = { showMilk = false }, modifier = modifier) }
         return
     }
     if (showFamily) {
-        FamilyActivityScreen(repo, onBack = { showFamily = false }, modifier = modifier)
+        com.berkeozkul.babylog.ui.motion.PageEnter { FamilyActivityScreen(repo, onBack = { showFamily = false }, modifier = modifier) }
         return
     }
     if (showHistory) {
-        HistoryPage(repo, baby, onBack = { showHistory = false }, modifier = modifier)
+        com.berkeozkul.babylog.ui.motion.PageEnter { HistoryPage(repo, baby, onBack = { showHistory = false }, modifier = modifier) }
         return
     }
     viewDay?.let { vd ->
@@ -725,11 +725,11 @@ fun TodayDayScreen(
     ) { f, w -> viewFilter = f; viewWho = w; viewFilterOpen = false }
 
     if (showDev) {
-        DevelopmentPage(repo, baby, onBack = { showDev = false }, modifier = modifier)
+        com.berkeozkul.babylog.ui.motion.PageEnter { DevelopmentPage(repo, baby, onBack = { showDev = false }, modifier = modifier) }
         return
     }
     if (showPhases && birth != null) {
-        GrowthPhasesPage(birth, baby.name, onBack = { showPhases = false }, modifier = modifier)
+        com.berkeozkul.babylog.ui.motion.PageEnter { GrowthPhasesPage(birth, baby.name, onBack = { showPhases = false }, modifier = modifier) }
         return
     }
 

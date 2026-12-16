@@ -123,7 +123,7 @@ internal fun TeethPage(repo: Repository, baby: Baby, onBack: () -> Unit, modifie
     val streak = recentDays.takeWhile { !symLog[it.toString()].isNullOrEmpty() }.size
 
     if (teethingOpen) {
-        TeethingPage(next, symLog, today, streak, onBack = { teethingOpen = false }) { list -> scope.launch { saveSymptoms(today, list) } }
+        com.berkeozkul.babylog.ui.motion.PageEnter { TeethingPage(next, symLog, today, streak, onBack = { teethingOpen = false }) { list -> scope.launch { saveSymptoms(today, list) } } }
         return
     }
 

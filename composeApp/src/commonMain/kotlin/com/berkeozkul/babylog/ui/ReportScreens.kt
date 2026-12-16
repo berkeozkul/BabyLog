@@ -100,7 +100,7 @@ internal fun DoctorReportPage(repo: Repository, baby: Baby, backupIo: BackupIo, 
     val sections = s.copy(growth = s.growth && hasGrowth, questions = questionsOn && qCount > 0)
 
     if (present) {
-        PresentPage(input, sections, onBack = { present = false }, modifier = modifier)
+        com.berkeozkul.babylog.ui.motion.PageEnter { PresentPage(input, sections, onBack = { present = false }, modifier = modifier) }
         return
     }
     preview?.let { doc ->

@@ -116,7 +116,7 @@ private fun MoreInner(
     val colors = MoreLight
     val c = LocalBebekColors.current
     if (settings) {
-        MoreSettingsPage(repo, baby, modifier, onBack = { onSettings(false) }, onBabyProfiles, onFamilySync, onHomeSettings, onNotifications, onVoice, onDataAndBackup, onPrivacy, onHelp)
+        com.berkeozkul.babylog.ui.motion.PageEnter { MoreSettingsPage(repo, baby, modifier, onBack = { onSettings(false) }, onBabyProfiles, onFamilySync, onHomeSettings, onNotifications, onVoice, onDataAndBackup, onPrivacy, onHelp) }
         return
     }
     var routines by routinesState

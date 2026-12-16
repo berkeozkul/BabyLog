@@ -115,7 +115,7 @@ fun MemoriesScreen(
     }
     fun open(m: Milestone, list: List<Milestone>) { viewList = list; viewing = m.id }
     if (filter == "İlkler") {
-        FirstsPage(babyName, all, onBack = { filter = "Tümü" }, onAdd = { addingFirst = it ?: "" }, onOpen = { m -> open(m, all.filter { memoryKind(it) == "İlk kez" }) }, modifier = modifier)
+        com.berkeozkul.babylog.ui.motion.PageEnter { FirstsPage(babyName, all, onBack = { filter = "Tümü" }, onAdd = { addingFirst = it ?: "" }, onOpen = { m -> open(m, all.filter { memoryKind(it) == "İlk kez" }) }, modifier = modifier) }
         return
     }
     val shown = when (filter) {

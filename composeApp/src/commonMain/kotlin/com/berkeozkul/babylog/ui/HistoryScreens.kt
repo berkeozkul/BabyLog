@@ -280,7 +280,7 @@ internal fun HistoryPage(repo: Repository, baby: Baby, onBack: () -> Unit, modif
 
     var avgCat by remember { mutableStateOf<String?>(null) }
     openDay?.let { d ->
-        DayDetailPage(repo, baby, d, onBack = { openDay = null }, onDay = { openDay = it }, modifier = modifier)
+        com.berkeozkul.babylog.ui.motion.PageEnter { DayDetailPage(repo, baby, d, onBack = { openDay = null }, onDay = { openDay = it }, modifier = modifier) }
         return
     }
 
@@ -295,7 +295,7 @@ internal fun HistoryPage(repo: Repository, baby: Baby, onBack: () -> Unit, modif
     val byDay = ev.groupBy { it.at.take(10) }
     val (avgIn, avgOut) = if (mode == "Hafta") avgDays(byDay, weekStart, weekEnd, today, birth) else avgDays(byDay, month, monthEnd, today, birth)
     avgCat?.let { cat ->
-        AverageDetailPage(cat, avgIn, byDay, onBack = { avgCat = null }, onDay = { openDay = it }, modifier = modifier)
+        com.berkeozkul.babylog.ui.motion.PageEnter { AverageDetailPage(cat, avgIn, byDay, onBack = { avgCat = null }, onDay = { openDay = it }, modifier = modifier) }
         return
     }
 
