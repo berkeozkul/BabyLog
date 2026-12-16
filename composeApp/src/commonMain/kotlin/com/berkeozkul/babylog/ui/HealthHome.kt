@@ -182,8 +182,11 @@ internal fun HealthHome(repo: Repository, baby: Baby, modifier: Modifier, onNavi
             val todayS = today.toString()
             val care by repo.careSince(todayS).collectAsState(initial = emptyList())
             val ageM = runCatching { kotlinx.datetime.LocalDate.parse(baby.birthDate).let { b -> (today.year - b.year) * 12 + (today.monthNumber - b.monthNumber) - (if (today.dayOfMonth < b.dayOfMonth) 1 else 0) } }.getOrNull() ?: 0
-            val daily = com.berkeozkul.babylog.model.CARE_ITEMS.filter { !it.forMom && ageM in it.monthFrom..it.monthTo }
-            if (daily.isNotEmpty()) {
+            LoadCustomCare(repo)
+            val daily = CustomCare.forBaby(ageM)
+            var adding by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+            if (adding) AddCareSheet(repo) { adding = false }
+            run {
                 val scope = androidx.compose.runtime.rememberCoroutineScope()
                 Column(
                     Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp))
@@ -208,6 +211,8 @@ internal fun HealthHome(repo: Repository, baby: Baby, modifier: Modifier, onNavi
                             Text(if (done) "Bugün verildi" else "Ver · işaretle", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = if (done) c.action else c.textMuted)
                         }
                     }
+                    Text("+ Takviye ekle", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = c.action,
+                        modifier = Modifier.padding(top = 8.dp).clip(RoundedCornerShape(8.dp)).clickable { adding = true }.padding(vertical = 8.dp, horizontal = 4.dp))
                 }
             }
         }
@@ -221,7 +226,7 @@ internal fun HealthHome(repo: Repository, baby: Baby, modifier: Modifier, onNavi
             } ?: "Henüz kayıt yok"
             val rows = listOf(
                 Triple(BtIcons.Ilac, "İlaç ve vitaminler", medSub) to HealthTab.ILLNESS,
-                Triple(BtIcons.Ilac, "Günlük takviyeler", "D vitamini, demir · son 7 gün") to HealthTab.CARE,
+                Triple(BtIcons.Ilac, "Günlük takviyeler", "Son 7 gün · düzenle") to HealthTab.CARE,
                 Triple(BtIcons.Doktor, "Doktor", "Randevu, sorular, notlar") to HealthTab.DOCTOR,
                 Triple(BtIcons.Gelisim, "Gelişim", "$devCount / ${DEV_ITEMS.size} adım") to HealthTab.DEV,
                 Triple(BtIcons.Dis, "Dişler", if (teeth.isEmpty()) "Henüz diş yok" else "${teeth.size} diş") to HealthTab.TEETH,

@@ -465,7 +465,20 @@ private fun CareSection(repo: Repository, baby: Baby) {
     val care by repo.careSince(since.toString()).collectAsState(initial = emptyList())
     val ageMonths = runCatching { LocalDate.parse(baby.birthDate).monthsUntil(today) }.getOrNull() ?: 0
 
-    val items = CARE_ITEMS.filter { !it.forMom && ageMonths in it.monthFrom..it.monthTo }
+    LoadCustomCare(repo)
+    val items = CustomCare.forBaby(ageMonths)
+    var adding by remember { mutableStateOf(false) }
+    var removeKey by remember { mutableStateOf<String?>(null) }
+    if (adding) AddCareSheet(repo) { adding = false }
+    removeKey?.let { k ->
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { removeKey = null },
+            title = { Text("Takviye silinsin mi?") },
+            text = { Text("Listeden kalkar; geçmiş işaretler silinmez.") },
+            confirmButton = { androidx.compose.material3.TextButton({ scope.launch { CustomCare.remove(repo, k) }; removeKey = null }) { Text("Sil") } },
+            dismissButton = { androidx.compose.material3.TextButton({ removeKey = null }) { Text("Vazgeç") } },
+        )
+    }
 
     LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
 
@@ -518,6 +531,7 @@ private fun CareSection(repo: Repository, baby: Baby) {
                             }
                         }
                     }
+                    if (item.key.startsWith("c_")) androidx.compose.material3.TextButton({ removeKey = item.key }) { Text("Sil") }
                     Checkbox(
                         checked = doneToday, modifier = com.berkeozkul.babylog.ui.motion.popOn(doneToday),
                         onCheckedChange = { checked ->
@@ -526,6 +540,9 @@ private fun CareSection(repo: Repository, baby: Baby) {
                     )
                 }
             }
+        }
+        item {
+            androidx.compose.material3.OutlinedButton({ adding = true }, Modifier.padding(horizontal = 16.dp).fillMaxWidth()) { Text("+ Takviye ekle") }
         }
         item {
             Text(
