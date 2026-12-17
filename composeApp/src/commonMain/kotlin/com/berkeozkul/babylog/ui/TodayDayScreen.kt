@@ -224,13 +224,18 @@ fun TodayDayScreen(
     val sleepingEvent = lastSleepOrWake?.takeIf { it.type == "SLEEP" && it.detail == null }
     // Nini önerisi: son süt ve miktarı. Üçüncü alan: 2 saati geçtiyse + yanında balon.
     var lastFeed by remember { mutableStateOf<Event?>(null) }
-    LaunchedEffect(allEvents.size) { lastFeed = repo.lastEventOfType("FEED") }
+    var lastNurseAt by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(allEvents.size) { lastFeed = repo.lastEventOfType("FEED"); lastNurseAt = repo.lastEventOfType("NURSE")?.at }
     val feedSuggestion: Triple<String, Int, Boolean>? = lastFeed?.let { e ->
         val ml = Regex("(\\d+)\\s*ml").find(e.detail ?: "")?.groupValues?.get(1)?.toIntOrNull() ?: return@let null
         val at = runCatching { LocalDateTime.parse(e.at) }.getOrNull() ?: return@let null
-        val mins = (daySecondsBetween(at, Repository.now()) / 60).toInt().coerceAtLeast(0)
+        // Son beslenme emzirmeyse onu say: emzirdikten hemen sonra "süt zamanı" denmesin.
+        val nurseAt = lastNurseAt?.let { runCatching { LocalDateTime.parse(it) }.getOrNull() }
+        val lastAny = if (nurseAt != null && nurseAt > at) nurseAt else at
+        val mins = (daySecondsBetween(lastAny, Repository.now()) / 60).toInt().coerceAtLeast(0)
         val ago = if (mins >= 60) "${mins / 60} sa ${mins % 60} dk" else "$mins dk"
-        Triple("Nini öneriyor · son süt $ago önce", ml, mins >= 120)
+        val what = if (lastAny == nurseAt) "son beslenme" else "son süt"
+        Triple("Nini öneriyor · $what $ago önce", ml, mins >= 120 && nursing == null)
     }
     var now by remember { mutableStateOf(Repository.now()) }
     val wakeEvent = lastSleepOrWake?.takeIf { it.type == "WAKE" }
