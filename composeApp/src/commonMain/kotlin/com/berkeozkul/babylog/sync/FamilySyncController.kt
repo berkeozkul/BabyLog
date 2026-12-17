@@ -131,8 +131,21 @@ class FamilySyncController(val repo: Repository) {
 
     private suspend fun syncInner(): Boolean {
         val client = connected() ?: return false
-        val remote = authed(client) { it.fetchState() }
         val localVersion = repo.getSetting(SYNC_VERSION)?.toLongOrNull() ?: 0
+        // Önce yalnızca sürümü sor: bulut değişmediyse tüm durumu indirme (veri kotası).
+        val remoteVersion = runCatching { authed(client) { it.fetchVersion() } }.getOrNull()
+        if (remoteVersion != null && remoteVersion == localVersion) {
+            val local = cloudState()
+            if (local == repo.getSetting(SYNC_LAST_STATE)) return false
+            val pushed = runCatching { authed(client) { it.pushState(local, remoteVersion) } }.getOrNull()
+            if (pushed != null) {
+                repo.setSetting(SYNC_VERSION, pushed.toString()); FamilyRealtime.notifyChanged(); silentPush()
+                repo.setSetting(SYNC_LAST_STATE, local)
+                return true
+            }
+            // Çakışma ya da salt okunur: aşağıdaki tam yol halleder.
+        }
+        val remote = authed(client) { it.fetchState() }
 
         var localState = cloudState()
         val lastAgreed = repo.getSetting(SYNC_LAST_STATE)

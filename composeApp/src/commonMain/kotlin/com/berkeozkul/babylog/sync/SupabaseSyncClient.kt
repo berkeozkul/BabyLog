@@ -19,6 +19,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.long
 
 @Serializable
@@ -178,6 +179,11 @@ class SupabaseSyncClient(
             version = value.getValue("version").jsonPrimitive.long,
         )
     }
+
+    /** Yalnızca sürüm (birkaç bayt). Fonksiyon sunucuda yoksa (sync_version.sql çalıştırılmadı) null. */
+    suspend fun fetchVersion(): Long? = try {
+        rpc("get_family_version", JsonObject(emptyMap())).jsonPrimitive.longOrNull
+    } catch (e: FamilyException) { if (e.code.endsWith("-404")) null else throw e }
 
     suspend fun pushState(state: String, expectedVersion: Long): Long = rpc(
         "update_family_state",

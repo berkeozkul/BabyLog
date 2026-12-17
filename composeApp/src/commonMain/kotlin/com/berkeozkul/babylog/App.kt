@@ -217,7 +217,7 @@ fun App(
                     }
                 }
                 .onFailure { syncError = true; syncErrorText = ((it as? com.berkeozkul.babylog.sync.FamilyException)?.let { e -> "${e.code} ${e.detail}" } ?: "${it::class.simpleName}: ${it.message}").take(220) }
-            com.berkeozkul.babylog.sync.SyncKick.await(4_000)
+            com.berkeozkul.babylog.sync.SyncKick.await(10_000)
         }
     }
 
