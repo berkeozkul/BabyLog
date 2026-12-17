@@ -1577,7 +1577,8 @@ internal fun QuickStartRow(
             }
             val isRunning = k in running
             // Gece (22–06): başlatmak için 600 ms basılı tutulur; yanlışlıkla dokunma kayıt açmaz.
-            val hold = night && !isRunning && (k == QuickKind.SLEEP || k == QuickKind.NURSE)
+            // Dokunuş artık sayfa açtığı için gece basılı tutma gerekmez: her zaman aynı davranış.
+            val hold = false
             val hint = if (isRunning) "Sürüyor" else if (hold) "Basılı tutun" else when (k) {
                 QuickKind.SLEEP -> "Başlat"
                 QuickKind.NURSE -> if (nurseSide == "Sağ") "Sağdan başla" else "Soldan başla"
@@ -1594,7 +1595,7 @@ internal fun QuickStartRow(
                     .then(if (hold) Modifier.let { with(com.berkeozkul.babylog.ui.motion.AliveMods) { it.hold(cs.primary) { onTap(k) } } } else Modifier.combinedClickable(
                         interactionSource = src, indication = androidx.compose.material3.ripple(),
                         onClickLabel = hint,
-                        onLongClick = if (k == QuickKind.DIAPER) null else ({ onLong(k) }),
+                        onLongClick = null,
                     ) {
                         // Süren uyku/emzirme bitirilirken ✓ ve hafif titreşim; diğer durumlarda sayfa açılır.
                         if (isRunning) { success = k; haptics.timer() }

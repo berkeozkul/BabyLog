@@ -373,7 +373,13 @@ internal fun HistoryPage(repo: Repository, baby: Baby, onBack: () -> Unit, modif
         Spacer(Modifier.height(12.dp))
     }
 
-    editEvent?.let { e -> openDay = runCatching { LocalDate.parse(e.at.take(10)) }.getOrNull(); editEvent = null }
+    // Geçmişten düzenleme: ana sayfadakiyle aynı pencere.
+    editEvent?.let { e ->
+        val sc = rememberCoroutineScope()
+        EditEventSheet(e, onDismiss = { editEvent = null },
+            onSave = { at, detail -> sc.launch { repo.updateEvent(e.id, at, detail); editEvent = null } },
+            onDelete = { sc.launch { repo.deleteEvent(e.id); editEvent = null } })
+    }
 
     sheetDay?.let { d ->
         val dev = byDay[d.toString()].orEmpty()
@@ -680,6 +686,7 @@ internal fun DayDetailPage(repo: Repository, baby: Baby, day: LocalDate, onBack:
     var adding by remember { mutableStateOf(false) }
     val growth by repo.growth().collectAsState(initial = emptyList())
     var editGrowth by remember { mutableStateOf<com.berkeozkul.babylog.db.Growth?>(null) }
+    var editRec by remember { mutableStateOf<Event?>(null) }
     val me = myAuthorName(repo)
     val all = ev + growthAsEvents(growth, day)
     val shown = all.filter { it.inFilter(filter, who, me) }
@@ -711,7 +718,7 @@ internal fun DayDetailPage(repo: Repository, baby: Baby, day: LocalDate, onBack:
             DayBar(ev)
             FlowHeader("Günün akışı · ${shown.size} kayıt", filter.size != HISTORY_FILTERS.size || who != EVERYONE) { showFilter = true }
             FlowList(shown, showAuthor = all.any { it.author != null }) { e ->
-                if (e.type == "GROWTH") editGrowth = growth.firstOrNull { it.id == -e.id }
+                if (e.type == "GROWTH") editGrowth = growth.firstOrNull { it.id == -e.id } else editRec = e
             }
             Spacer(Modifier.height(12.dp))
         }
@@ -721,6 +728,12 @@ internal fun DayDetailPage(repo: Repository, baby: Baby, day: LocalDate, onBack:
         GrowthEditSheet(r, birth, onDismiss = { editGrowth = null },
             onSave = { d, h, w, hc, pl -> scope.launch { repo.updateGrowth(r.id, d, h, w, hc, pl); editGrowth = null } },
             onDelete = { scope.launch { repo.deleteGrowth(r.id); editGrowth = null } })
+    }
+    // Ana sayfadakiyle aynı düzenleme penceresi (saat seçici dahil).
+    editRec?.let { e ->
+        EditEventSheet(e, onDismiss = { editRec = null },
+            onSave = { at, detail -> scope.launch { repo.updateEvent(e.id, at, detail); editRec = null; tick++ } },
+            onDelete = { scope.launch { repo.deleteEvent(e.id); editRec = null; tick++ } })
     }
     if (showFilter) HistoryFilterSheet(filter, who, all.mapNotNull { it.author }.distinct(), me, onDismiss = { showFilter = false }) { f, w -> filter = f; who = w; showFilter = false }
     if (adding) AddToDaySheet(day, onDismiss = { adding = false }) { type, time, detail ->
