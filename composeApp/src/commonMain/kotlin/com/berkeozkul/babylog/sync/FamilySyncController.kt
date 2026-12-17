@@ -203,7 +203,7 @@ class FamilySyncController(val repo: Repository) {
 
     /** Anne bölümü bir telefonda gizlendiyse anne kayıtları buluta gitmez. */
     private suspend fun momPrivate() = !repo.getSetting(MOM_PRIVATE_DEVICE).isNullOrBlank()
-    private suspend fun cloudOf(json: String) = sanitizeForCloud(json).let { if (momPrivate()) stripMom(it) else it }
+    private suspend fun cloudOf(json: String) = shrinkPhotosForCloud(sanitizeForCloud(json)).let { if (momPrivate()) stripMom(it) else it }
     private suspend fun cloudState() = cloudOf(repo.exportJson())
 
     /** Gizleyen telefon değilsek, eşitlemeyle gelmiş eski anne kayıtlarını bu cihazdan kaldır. */

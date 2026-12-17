@@ -161,3 +161,22 @@ fun stripMom(cloudJson: String): String {
         b.copy(events = b.events.filterNot { it.type in MOM_EVENT_TYPES }, care = b.care.filterNot { it.key.startsWith("mom_") })
     )
 }
+
+private val shrinkCache = mutableMapOf<Int, String>()
+private const val CLOUD_PHOTO_EDGE = 720
+
+private fun shrunk(b64: String): String =
+    shrinkCache.getOrPut(b64.hashCode()) { com.berkeozkul.babylog.photo.shrinkPhotoBase64(b64, CLOUD_PHOTO_EDGE) ?: b64 }
+
+/** Buluta giden durumdaki gömülü fotoğrafları (bebek profili, ilkler) küçültür. */
+fun shrinkPhotosForCloud(json: String): String {
+    val data = syncJson.decodeFromString<BackupData>(json)
+    return syncJson.encodeToString(
+        data.copy(
+            settings = data.settings.map { kv ->
+                if (kv.key.startsWith("baby_photo_") && kv.value.startsWith("data:")) kv.copy(value = "data:" + shrunk(kv.value.removePrefix("data:"))) else kv
+            },
+            milestones = data.milestones.map { m -> m.photoData?.let { m.copy(photoData = shrunk(it)) } ?: m },
+        )
+    )
+}

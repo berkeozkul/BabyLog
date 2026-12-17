@@ -34,3 +34,10 @@ class ChatImage(val jpeg: ByteArray, val thumb: ByteArray)
 
 /** [path]'teki fotoğrafı [ChatImage]'e çevirir ve kaynak dosyayı siler (cihazda saklanmasın). */
 expect fun prepareChatImage(path: String): ChatImage?
+
+/**
+ * Aile eşitlemesi için fotoğrafı küçültür: en uzun kenar [edge] px, JPEG. Zaten küçükse ya da
+ * çözülemezse null döner (çağıran özgün veriyi kullanır). Tam boy fotoğraflar her eşitlemede
+ * yeniden gönderildiği için istek zaman aşımına düşüyordu.
+ */
+expect fun shrinkPhotoBase64(b64: String, edge: Int): String?

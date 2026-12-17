@@ -160,3 +160,24 @@ actual fun prepareChatImage(path: String): ChatImage? = try {
         ChatImage(jpeg(scaled(1280), 85), jpeg(scaled(32), 60))
     }
 } catch (_: Throwable) { null } finally { runCatching { java.io.File(path).delete() } }
+
+actual fun shrinkPhotoBase64(b64: String, edge: Int): String? = runCatching {
+    val bytes = android.util.Base64.decode(b64, android.util.Base64.DEFAULT)
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+    val rot = when (android.media.ExifInterface(java.io.ByteArrayInputStream(bytes)).getAttributeInt(android.media.ExifInterface.TAG_ORIENTATION, 1)) {
+        android.media.ExifInterface.ORIENTATION_ROTATE_90 -> 90f
+        android.media.ExifInterface.ORIENTATION_ROTATE_180 -> 180f
+        android.media.ExifInterface.ORIENTATION_ROTATE_270 -> 270f
+        else -> 0f
+    }
+    if (maxOf(bounds.outWidth, bounds.outHeight) <= edge && rot == 0f) return@runCatching null
+    var sample = 1
+    while (maxOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= edge) sample *= 2
+    var bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sample }) ?: return@runCatching null
+    if (rot != 0f) bmp = Bitmap.createBitmap(bmp, 0, 0, bmp.width, bmp.height, android.graphics.Matrix().apply { postRotate(rot) }, true)
+    val k = minOf(1f, edge.toFloat() / maxOf(bmp.width, bmp.height))
+    if (k < 1f) bmp = Bitmap.createScaledBitmap(bmp, (bmp.width * k).toInt().coerceAtLeast(1), (bmp.height * k).toInt().coerceAtLeast(1), true)
+    val out = java.io.ByteArrayOutputStream().also { bmp.compress(Bitmap.CompressFormat.JPEG, 75, it) }.toByteArray()
+    android.util.Base64.encodeToString(out, android.util.Base64.NO_WRAP)
+}.getOrNull()

@@ -39,9 +39,9 @@ class SupabaseSyncClient(
     private val http = HttpClient {
         install(ContentNegotiation) { json(json) }
         install(HttpTimeout) {
-            requestTimeoutMillis = 20_000
+            requestTimeoutMillis = 60_000
             connectTimeoutMillis = 10_000
-            socketTimeoutMillis = 20_000
+            socketTimeoutMillis = 60_000
         }
     }
 

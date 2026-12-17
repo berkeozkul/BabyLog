@@ -3,6 +3,7 @@
 package com.berkeozkul.babylog.photo
 
 import platform.Foundation.NSDate
+import platform.Foundation.create
 import platform.Foundation.base64EncodedStringWithOptions
 import platform.Foundation.NSDocumentDirectory
 import kotlinx.cinterop.useContents
@@ -189,3 +190,11 @@ actual fun prepareChatImage(path: String): ChatImage? = try {
 } catch (_: Throwable) { null } finally {
     runCatching { platform.Foundation.NSFileManager.defaultManager.removeItemAtPath(path, null) }
 }
+
+actual fun shrinkPhotoBase64(b64: String, edge: Int): String? = runCatching {
+    val data = platform.Foundation.NSData.create(base64EncodedString = b64, options = 0u) ?: return@runCatching null
+    val image = UIImage.imageWithData(data) ?: return@runCatching null
+    val (w, h) = image.size.useContents { width to height }
+    if (maxOf(w, h) <= edge && image.imageOrientation == platform.UIKit.UIImageOrientation.UIImageOrientationUp) return@runCatching null
+    UIImageJPEGRepresentation(render(image, edge.toDouble()), 0.75)?.base64EncodedStringWithOptions(0u)
+}.getOrNull()
