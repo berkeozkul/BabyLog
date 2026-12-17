@@ -885,7 +885,7 @@ fun TodayDayScreen(
                                 wakeHm = dayTimeFromDate(r.wakeAt), nextHm = if (wwShow) dayTimeFromDate(r.start) else null,
                                 onClick = { explainWake = true },
                                 progress = awake / total, windowFrom = lo / total,
-                                onSleep = { scope.launch { repo.addEvent("SLEEP", null); notifier.cancel(NotifyIds.SLEEP_WINDOW) } },
+                                onSleep = { dialogFor = "SLEEP" },
                             )
                         }
                         else -> {}
@@ -1033,7 +1033,7 @@ fun TodayDayScreen(
             WakeWindowSheet(
                 r, baby.name, dayAge(baby.birthDate, today), now,
                 onSettings = { explainWake = false; onOpenWakeSettings() },
-                onSleep = { explainWake = false; scope.launch { repo.addEvent("SLEEP", null); notifier.cancel(NotifyIds.SLEEP_WINDOW) } },
+                onSleep = { explainWake = false; dialogFor = "SLEEP" },
                 onDismiss = { explainWake = false },
             )
         }
@@ -1578,7 +1578,6 @@ internal fun QuickStartRow(
     val cs = androidx.compose.material3.MaterialTheme.colorScheme
     val haptics = com.berkeozkul.babylog.ui.motion.rememberHaptics()
     var success by remember { mutableStateOf<QuickKind?>(null) }
-    val night = com.berkeozkul.babylog.ui.motion.isNightHours(Repository.now().hour)
     LaunchedEffect(success) { if (success != null) { delay(com.berkeozkul.babylog.ui.motion.Alive.SUCCESS_HOLD_MS); success = null } }
     Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         QuickKind.entries.forEach { k ->
@@ -1592,9 +1591,7 @@ internal fun QuickStartRow(
             }
             val isRunning = k in running
             // Gece (22–06): başlatmak için 600 ms basılı tutulur; yanlışlıkla dokunma kayıt açmaz.
-            // Dokunuş artık sayfa açtığı için gece basılı tutma gerekmez: her zaman aynı davranış.
-            val hold = false
-            val hint = if (isRunning) "Sürüyor" else if (hold) "Basılı tutun" else when (k) {
+            val hint = if (isRunning) "Sürüyor" else when (k) {
                 QuickKind.SLEEP -> "Başlat"
                 QuickKind.NURSE -> if (nurseSide == "Sağ") "Sağdan başla" else "Soldan başla"
                 QuickKind.FORMULA -> if (stockMl > 0) "Stok ${mlText(stockMl)}" else lastMl?.let { "$it ml" } ?: "Kaydet"
@@ -1607,7 +1604,7 @@ internal fun QuickStartRow(
                     .clip(shape)
                     .background(if (isRunning) cs.primaryContainer else DaySurface)
                     .border(if (isRunning) 2.dp else 1.dp, if (isRunning) cs.primary else DayOutline, shape)
-                    .then(if (hold) Modifier.let { with(com.berkeozkul.babylog.ui.motion.AliveMods) { it.hold(cs.primary) { onTap(k) } } } else Modifier.combinedClickable(
+                    .then(Modifier.combinedClickable(
                         interactionSource = src, indication = androidx.compose.material3.ripple(),
                         onClickLabel = hint,
                         onLongClick = null,
