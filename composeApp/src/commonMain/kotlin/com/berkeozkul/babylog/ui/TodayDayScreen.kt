@@ -334,8 +334,18 @@ fun TodayDayScreen(
         scope.launch {
             repo.setSetting(DAY_NURSING_KEY, "$newStart|${cur.second}")
             val sides = com.berkeozkul.babylog.live.NursingSides.read(repo, cur.first)
-            if (sides.segStart == cur.first || (sides.sol == 0L && sides.sag == 0L))
-                repo.setSetting(com.berkeozkul.babylog.live.NURSING_SIDES_KEY, sides.copy(segStart = newStart).encode())
+            val tz = TimeZone.currentSystemDefault()
+            val deltaSec = (cur.first.toInstant(tz).toEpochMilliseconds() - newStart.toInstant(tz).toEpochMilliseconds()) / 1000
+            val updated = if (sides.segStart == cur.first || (sides.sol == 0L && sides.sag == 0L)) {
+                // Taraf değişmemiş: süren taraf yeni başlangıçtan saysın.
+                sides.copy(segStart = newStart)
+            } else {
+                // Taraf değişmiş: kayan süre ilk memeye eklenir/çıkarılır (genelde şu ankinin tersi).
+                val first = if (cur.second == "Sol") "Sağ" else "Sol"
+                val firstSec = (sides.of(first) + deltaSec).coerceAtLeast(0)
+                if (first == "Sol") sides.copy(sol = firstSec) else sides.copy(sag = firstSec)
+            }
+            repo.setSetting(com.berkeozkul.babylog.live.NURSING_SIDES_KEY, updated.encode())
             nursing = newStart to cur.second
             LiveBackground.refresh()
         }
