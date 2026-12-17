@@ -216,7 +216,7 @@ fun App(
                         registeredTokens = com.berkeozkul.babylog.live.LivePush.tokens.toMap()
                     }
                 }
-                .onFailure { syncError = true; syncErrorText = (it.message ?: it::class.simpleName ?: "").take(160) }
+                .onFailure { syncError = true; syncErrorText = ((it as? com.berkeozkul.babylog.sync.FamilyException)?.let { e -> "${e.code} ${e.detail}" } ?: "${it::class.simpleName}: ${it.message}").take(220) }
             com.berkeozkul.babylog.sync.SyncKick.await(4_000)
         }
     }
