@@ -887,8 +887,9 @@ fun TodayDayScreen(
                         stockMl = milkBags.sumOf { it.ml },
                         onTap = { k ->
                             when (k) {
-                                QuickKind.SLEEP -> if (sleepingEvent != null) endSleep() else scope.launch { repo.addEvent("SLEEP", null); notifier.cancel(NotifyIds.SLEEP_WINDOW) }
-                                QuickKind.NURSE -> if (nursing != null) endNursing() else startNursing(startSide)
+                                // Sürüyorsa dokunuş bitirir; değilse uyku/emzirme sayfası açılır (doğrudan kayıt eklemez).
+                                QuickKind.SLEEP -> if (sleepingEvent != null) endSleep() else dialogFor = "SLEEP"
+                                QuickKind.NURSE -> if (nursing != null) endNursing() else dialogFor = "NURSE"
                                 QuickKind.FORMULA -> dialogFor = "FEED"
                                 QuickKind.DIAPER -> dialogFor = "DIAPER"
                             }
@@ -1590,13 +1591,13 @@ internal fun QuickStartRow(
                     .clip(shape)
                     .background(if (isRunning) cs.primaryContainer else DaySurface)
                     .border(if (isRunning) 2.dp else 1.dp, if (isRunning) cs.primary else DayOutline, shape)
-                    .then(if (hold) Modifier.let { with(com.berkeozkul.babylog.ui.motion.AliveMods) { it.hold(cs.primary) { success = k; haptics.timer(); onTap(k) } } } else Modifier.combinedClickable(
+                    .then(if (hold) Modifier.let { with(com.berkeozkul.babylog.ui.motion.AliveMods) { it.hold(cs.primary) { onTap(k) } } } else Modifier.combinedClickable(
                         interactionSource = src, indication = androidx.compose.material3.ripple(),
                         onClickLabel = hint,
                         onLongClick = if (k == QuickKind.DIAPER) null else ({ onLong(k) }),
                     ) {
-                        // Uyku/emzirme anında kaydolur: ✓ ve hafif titreşim. Süt/bez pencere açar.
-                        if (k == QuickKind.SLEEP || k == QuickKind.NURSE) { success = k; haptics.timer() }
+                        // Süren uyku/emzirme bitirilirken ✓ ve hafif titreşim; diğer durumlarda sayfa açılır.
+                        if (isRunning) { success = k; haptics.timer() }
                         onTap(k)
                     })
                     .semantics(mergeDescendants = true) {
