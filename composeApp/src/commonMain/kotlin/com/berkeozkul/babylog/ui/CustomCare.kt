@@ -33,7 +33,10 @@ import kotlinx.coroutines.launch
 /** Kullanıcının eklediği günlük takviyeler (probiyotik vb.). Aileyle eşitlenen "custom_care" ayarında "anahtar|ad" satırları. */
 object CustomCare {
     private const val KEY = "custom_care"
+    /** Kaldırılan hazır takviyeler (ör. D vitamini); aileyle eşitlenir. */
+    private const val HIDDEN_KEY = "custom_care_hidden"
     val items = mutableStateListOf<CareItem>()
+    val hidden = mutableStateListOf<String>()
 
     suspend fun load(repo: Repository) {
         val list = repo.getSetting(KEY).orEmpty().lines().mapNotNull { l ->
@@ -41,7 +44,13 @@ object CustomCare {
             if (k.isBlank() || n.isBlank()) null else CareItem(k, "💊", n)
         }
         items.clear(); items.addAll(list)
+        hidden.clear(); hidden.addAll(repo.getSetting(HIDDEN_KEY).orEmpty().split(",").filter { it.isNotBlank() })
     }
+
+    /** Hazır listeden kaldırılmış olanlar (yeniden eklenebilir). */
+    fun hiddenBuiltIns(): List<CareItem> = CARE_ITEMS.filter { !it.forMom && it.key in hidden }
+
+    suspend fun restore(repo: Repository, key: String) { hidden.remove(key); repo.setSetting(HIDDEN_KEY, hidden.joinToString(",")) }
 
     private suspend fun save(repo: Repository) = repo.setSetting(KEY, items.joinToString("\n") { "${it.key}|${it.name.replace("\n", " ")}" })
 
@@ -49,10 +58,13 @@ object CustomCare {
         items.add(CareItem("c_${kotlinx.datetime.Clock.System.now().toEpochMilliseconds()}", "💊", name.trim())); save(repo)
     }
 
-    suspend fun remove(repo: Repository, key: String) { items.removeAll { it.key == key }; save(repo) }
+    suspend fun remove(repo: Repository, key: String) {
+        if (CARE_ITEMS.any { it.key == key }) { if (key !in hidden) hidden.add(key); repo.setSetting(HIDDEN_KEY, hidden.joinToString(",")) }
+        else { items.removeAll { it.key == key }; save(repo) }
+    }
 
     /** Bebeğin yaşına uygun hazır takviyeler + özel olanlar. */
-    fun forBaby(ageMonths: Int): List<CareItem> = CARE_ITEMS.filter { !it.forMom && ageMonths in it.monthFrom..it.monthTo } + items
+    fun forBaby(ageMonths: Int): List<CareItem> = CARE_ITEMS.filter { !it.forMom && it.key !in hidden && ageMonths in it.monthFrom..it.monthTo } + items
 }
 
 @Composable
@@ -62,6 +74,15 @@ internal fun AddCareSheet(repo: Repository, onDismiss: () -> Unit) {
     var name by remember { mutableStateOf("") }
     DesignSheet("Takviye ekle", onDismiss, subtitle = "Her gün işaretleyeceğin bir takviye") {
         DesignInput(name, { name = it }, "Örn. Probiyotik damla · 5 damla", focused = true)
+        // Daha önce kaldırılan hazır takviyeler tek dokunuşla geri eklenir.
+        CustomCare.hiddenBuiltIns().takeIf { it.isNotEmpty() }?.let { list ->
+            Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                list.forEach { it2 ->
+                    Text("+ ${it2.name}", fontSize = 14.sp, color = c.textStrong, modifier = Modifier.clip(RoundedCornerShape(16.dp)).background(c.surfaceSubtle)
+                        .clickable { scope.launch { CustomCare.restore(repo, it2.key); onDismiss() } }.padding(horizontal = 12.dp, vertical = 8.dp))
+                }
+            }
+        }
         Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf("Probiyotik", "Omega-3", "Multivitamin").forEach { s ->
                 Text(s, fontSize = 14.sp, color = c.textStrong, modifier = Modifier.clip(RoundedCornerShape(16.dp)).background(c.surfaceSubtle)

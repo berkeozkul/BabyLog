@@ -203,7 +203,7 @@ private fun CareSection(repo: Repository, baby: Baby) {
                             }
                         }
                     }
-                    if (item.key.startsWith("c_")) androidx.compose.material3.TextButton({ removeKey = item.key }) { Text("Sil") }
+                    androidx.compose.material3.TextButton({ removeKey = item.key }) { Text("Sil") }
                     Checkbox(
                         checked = doneToday, modifier = com.berkeozkul.babylog.ui.motion.popOn(doneToday),
                         onCheckedChange = { checked ->

@@ -107,7 +107,7 @@ internal fun HealthHome(repo: Repository, baby: Baby, modifier: Modifier, onNavi
     val openQuestions = doctorItems.count { it.kind == "QUESTION" && it.done == 0L }
     val hasDoctor = doctorItems.isNotEmpty()
     val activeMeds = activeMedDoses(meds, now)
-    val routines = CARE_ITEMS.filter { !it.forMom }
+    val routines = CARE_ITEMS.filter { !it.forMom && it.key !in CustomCare.hidden }
     val devCount = devDone.count { d -> DEV_ITEMS.any { it.key == d.itemKey } }
     val careDone by repo.careSince(today.minus(DatePeriod(days = 14)).toString()).collectAsState(initial = emptyList())
     val babyCare = careDone.mapNotNull { d -> CARE_ITEMS.firstOrNull { it.key == d.itemKey && !it.forMom }?.let { item ->
