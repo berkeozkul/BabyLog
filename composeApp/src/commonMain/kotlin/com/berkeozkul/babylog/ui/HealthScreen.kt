@@ -97,6 +97,9 @@ fun HealthScreen(repo: Repository, baby: Baby, backupIo: BackupIo, modifier: Mod
     androidx.compose.runtime.LaunchedEffect(HealthDeepLink.openReport) {
         if (HealthDeepLink.openReport) { tab = HealthTab.REPORT; HealthDeepLink.openReport = false }
     }
+    androidx.compose.runtime.LaunchedEffect(HealthDeepLink.openDoctor) {
+        if (HealthDeepLink.openDoctor) { tab = HealthTab.DOCTOR; HealthDeepLink.openDoctor = false }
+    }
     com.berkeozkul.babylog.ui.motion.PageSwitch(tab, { it == HealthTab.GENERAL }, modifier) { t -> when (t) {
         HealthTab.VACCINES -> VaccineCalendarPage(repo, baby, back, Modifier.fillMaxSize(), notifier)
         HealthTab.ILLNESS -> HealthRecordsPage(repo, back, Modifier.fillMaxSize(), baby)

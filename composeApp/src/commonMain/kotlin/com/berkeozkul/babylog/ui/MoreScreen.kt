@@ -82,12 +82,14 @@ fun MoreScreen(
     repo: com.berkeozkul.babylog.data.Repository? = null,
     baby: com.berkeozkul.babylog.db.Baby? = null,
     backupIo: com.berkeozkul.babylog.data.BackupIo? = null,
+    photoPicker: com.berkeozkul.babylog.photo.PhotoPicker? = null,
+    onDoctor: () -> Unit = {},
     settings: Boolean = false,
     onSettings: (Boolean) -> Unit = {},
 ) {
     val routinesState = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
     com.berkeozkul.babylog.ui.motion.PageSwitch(routinesState.value && !settings, { !it }, modifier) { shown ->
-        MoreInner(modifier = Modifier.fillMaxSize(), onMemories = onMemories, onSounds = onSounds, onAssistant = onAssistant, onFamilySync = onFamilySync, onDataAndBackup = onDataAndBackup, onPrivacy = onPrivacy, onHelp = onHelp, onNotifications = onNotifications, onHomeSettings = onHomeSettings, onBabyProfiles = onBabyProfiles, onShift = onShift, onVoice = onVoice, onExplore = onExplore, repo = repo, baby = baby, backupIo = backupIo, settings = settings, onSettings = onSettings, routinesState = routinesState, shownRoutines = shown)
+        MoreInner(modifier = Modifier.fillMaxSize(), onMemories = onMemories, onSounds = onSounds, onAssistant = onAssistant, onFamilySync = onFamilySync, onDataAndBackup = onDataAndBackup, onPrivacy = onPrivacy, onHelp = onHelp, onNotifications = onNotifications, onHomeSettings = onHomeSettings, onBabyProfiles = onBabyProfiles, onShift = onShift, onVoice = onVoice, onExplore = onExplore, repo = repo, baby = baby, backupIo = backupIo, photoPicker = photoPicker, onDoctor = onDoctor, settings = settings, onSettings = onSettings, routinesState = routinesState, shownRoutines = shown)
     }
 }
 
@@ -110,6 +112,8 @@ private fun MoreInner(
     repo: com.berkeozkul.babylog.data.Repository? = null,
     baby: com.berkeozkul.babylog.db.Baby? = null,
     backupIo: com.berkeozkul.babylog.data.BackupIo? = null,
+    photoPicker: com.berkeozkul.babylog.photo.PhotoPicker? = null,
+    onDoctor: () -> Unit = {},
     settings: Boolean = false,
     onSettings: (Boolean) -> Unit = {},
     routinesState: androidx.compose.runtime.MutableState<Boolean>,
@@ -135,6 +139,9 @@ private fun MoreInner(
         "year" -> { com.berkeozkul.babylog.ui.motion.PageEnter { YearSummaryPage(repo, baby?.name.orEmpty(), backupIo, { feature = null }, modifier) }; return }
         "caregiver" -> { com.berkeozkul.babylog.ui.motion.PageEnter { CaregiverPage(repo, baby?.name.orEmpty(), backupIo, { feature = null }, onFamilySync, modifier) }; return }
         "book" -> { com.berkeozkul.babylog.ui.motion.PageEnter { FirstYearBookPage(repo, baby?.name.orEmpty(), baby?.birthDate.orEmpty(), backupIo, { feature = null }, modifier) }; return }
+        "appts" -> { com.berkeozkul.babylog.ui.motion.PageEnter { AppointmentsPage(repo, backupIo, { feature = null }, { HealthDeepLink.openDoctor = true; onDoctor() }, { HealthDeepLink.openReport = true; onDoctor() }, modifier) }; return }
+        "monthly" -> { com.berkeozkul.babylog.ui.motion.PageEnter { MonthlyPhotoPage(repo, baby?.birthDate.orEmpty(), photoPicker, { feature = null }, modifier) }; return }
+        "travel" -> { com.berkeozkul.babylog.ui.motion.PageEnter { TravelPage(repo, { feature = null }, modifier) }; return }
         "emergency" -> { com.berkeozkul.babylog.ui.motion.PageEnter { EmergencyCardPage(repo, baby?.birthDate.orEmpty(), { feature = null }, modifier) }; return }
     }
     val memories = repo?.milestones()?.androidx_collect()
@@ -162,6 +169,9 @@ private fun MoreInner(
                 Triple(LineIcons.Image, "Yılın özeti", "Paylaşılabilir kart") to { feature = "year" },
                 Triple(LineIcons.Info, "Bakıcı", "İzinler · devir notu") to { feature = "caregiver" },
                 Triple(LineIcons.Image, "İlk yıl kitabı", "Bölümlü PDF") to { feature = "book" },
+                Triple(LineIcons.Calendar, "Randevular", "Takvime ekle") to { feature = "appts" },
+                Triple(LineIcons.Image, "Aylık fotoğraf", "Rehber · slayt") to { feature = "monthly" },
+                Triple(LineIcons.Moon, "Seyahat modu", "Saat farkı · yatma") to { feature = "travel" },
             )
             Column(Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 tiles.chunked(2).forEach { row ->

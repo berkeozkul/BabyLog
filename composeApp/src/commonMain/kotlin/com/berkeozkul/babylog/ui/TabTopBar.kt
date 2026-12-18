@@ -61,7 +61,7 @@ internal class TopBarAction(val icon: ImageVector, val label: String, val onClic
 internal val LocalTabBarActions = compositionLocalOf { TabBarActions() }
 
 /** Sağlık sekmesine "rapor aç" isteği (üst bardaki rapor düğmesi). */
-internal object HealthDeepLink { var openReport by mutableStateOf(false) }
+internal object HealthDeepLink { var openReport by mutableStateOf(false); var openDoctor by mutableStateOf(false) }
 
 internal fun babyAgeText(birthDate: String): String {
     val birth = runCatching { LocalDate.parse(birthDate) }.getOrNull() ?: return ""
