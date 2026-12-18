@@ -122,6 +122,13 @@ private fun MoreInner(
     }
     var routines by routinesState
     if (shownRoutines && repo != null) { RoutinesPage(repo, baby?.name.orEmpty(), { routines = false }, modifier); return }
+    var feature by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf<String?>(null) }
+    if (repo != null) when (feature) {
+        "tummy" -> { com.berkeozkul.babylog.ui.motion.PageEnter { TummyTimePage(repo, { feature = null }, modifier) }; return }
+        "cry" -> { com.berkeozkul.babylog.ui.motion.PageEnter { CryPage(repo, { feature = null }, onSounds, modifier) }; return }
+        "stock" -> { com.berkeozkul.babylog.ui.motion.PageEnter { StockPage(repo, { feature = null }, modifier) }; return }
+        "emergency" -> { com.berkeozkul.babylog.ui.motion.PageEnter { EmergencyCardPage(repo, baby?.birthDate.orEmpty(), { feature = null }, modifier) }; return }
+    }
     val memories = repo?.milestones()?.androidx_collect()
     androidx.compose.runtime.LaunchedEffect(repo) { if (repo != null) Members.load(repo) }
     val members = Members.all.values.map { it.name }.filter { it.isNotBlank() }
@@ -137,6 +144,10 @@ private fun MoreInner(
                 Triple(LineIcons.Sound, "Uyku sesleri", "Beyaz gürültü") to onSounds,
                 Triple(LineIcons.Mic, "Sesle kayıt", "Elleriniz doluyken") to onVoice,
                 Triple(LineIcons.Sleep, "Rutinler", "Banyo · karın üstü · uyku") to { routines = true },
+                Triple(LineIcons.Sleep, "Karın üstü", "Günlük hedef") to { feature = "tummy" },
+                Triple(LineIcons.Sound, "Ağlama", "Sayaç · örüntü") to { feature = "cry" },
+                Triple(BtIcons.Bez, "Stok", "Bez · mama · mendil") to { feature = "stock" },
+                Triple(LineIcons.Info, "Acil durum kartı", "Kan grubu · kişiler") to { feature = "emergency" },
             )
             Column(Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 tiles.chunked(2).forEach { row ->
