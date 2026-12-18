@@ -418,6 +418,7 @@ fun PdfPagePreview(ops: List<PdfOp>, modifier: Modifier = Modifier) {
                     Offset((op.cx - op.r) * k, (op.cy - op.r) * k), androidx.compose.ui.geometry.Size(op.r * 2 * k, op.r * 2 * k), style = Stroke(op.width * k),
                 )
                 is PdfOp.Dot -> drawCircle(Color(op.color), op.r * k, Offset(op.x * k, op.y * k))
+                is PdfOp.Image -> drawRect(Color(0xFFE6E6E6), Offset(op.x * k, op.y * k), androidx.compose.ui.geometry.Size(op.w * k, op.h * k))
                 is PdfOp.Rect -> {
                     val tl = Offset(op.x * k, op.y * k); val sz = androidx.compose.ui.geometry.Size(op.w * k, op.h * k)
                     val cr = androidx.compose.ui.geometry.CornerRadius(op.r * k)

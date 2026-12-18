@@ -127,6 +127,19 @@ actual class BackupIo(private val activity: ComponentActivity) {
                         paint.style = android.graphics.Paint.Style.FILL; paint.color = op.color.toInt()
                         cv.drawCircle(op.x, op.y, op.r, paint)
                     }
+                    is com.berkeozkul.babylog.report.PdfOp.Image -> runCatching {
+                        val b = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                        android.graphics.BitmapFactory.decodeFile(op.path, b)
+                        var sample = 1
+                        while (maxOf(b.outWidth, b.outHeight) / (sample * 2) >= 1200) sample *= 2
+                        val bmp = android.graphics.BitmapFactory.decodeFile(op.path, android.graphics.BitmapFactory.Options().apply { inSampleSize = sample }) ?: return@runCatching
+                        // Kutuyu dolduracak şekilde ortadan kırp.
+                        val k = maxOf(op.w / bmp.width, op.h / bmp.height)
+                        val sw = (op.w / k).toInt(); val sh = (op.h / k).toInt()
+                        val sx = (bmp.width - sw) / 2; val sy = (bmp.height - sh) / 2
+                        cv.drawBitmap(bmp, android.graphics.Rect(sx, sy, sx + sw, sy + sh), android.graphics.RectF(op.x, op.y, op.x + op.w, op.y + op.h), null)
+                        bmp.recycle()
+                    }
                     is com.berkeozkul.babylog.report.PdfOp.Rect -> {
                         paint.style = if (op.fill) android.graphics.Paint.Style.FILL else android.graphics.Paint.Style.STROKE
                         paint.color = op.color.toInt(); paint.strokeWidth = op.stroke

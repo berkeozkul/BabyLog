@@ -196,6 +196,7 @@ internal fun FirstYearBookPage(repo: Repository, babyName: String, birth: String
     var firsts by remember { mutableStateOf(true) }
     var growth by remember { mutableStateOf(true) }
     var numbers by remember { mutableStateOf(true) }
+    var photos by remember { mutableStateOf(true) }
     var busy by remember { mutableStateOf(false) }
     var counts by remember { mutableStateOf("") }
     LaunchedEffect(Unit) { counts = "${repo.milestones().first().size} ilk · ${repo.growth().first().size} ölçüm" }
@@ -209,7 +210,7 @@ internal fun FirstYearBookPage(repo: Repository, babyName: String, birth: String
         }
         Text("BÖLÜMLER", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = c.textMuted, modifier = Modifier.padding(start = 20.dp, top = 16.dp))
         Panel {
-            listOf(Triple("İlkler ve anılar", firsts) { v: Boolean -> firsts = v }, Triple("Büyüme ölçümleri", growth) { v: Boolean -> growth = v },
+            listOf(Triple("Fotoğraflar (aylık + anılar)", photos) { v: Boolean -> photos = v }, Triple("İlkler ve anılar", firsts) { v: Boolean -> firsts = v }, Triple("Büyüme ölçümleri", growth) { v: Boolean -> growth = v },
                 Triple("Yılın sayıları", numbers) { v: Boolean -> numbers = v }).forEach { (t, on, set) ->
                 Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable { set(!on) }.semantics { role = Role.Checkbox; stateDescription = if (on) "Dahil" else "Dahil değil" },
                     verticalAlignment = Alignment.CenterVertically) {
@@ -217,13 +218,12 @@ internal fun FirstYearBookPage(repo: Repository, babyName: String, birth: String
                     Text(if (on) "✓ Dahil" else "Dahil değil", fontSize = 14.sp, color = if (on) c.action else c.textMuted, fontWeight = FontWeight.SemiBold)
                 }
             }
-            Text("Not: fotoğraflar şimdilik PDF’e eklenmiyor; yalnızca metin ve tablolar.", fontSize = 12.sp, color = c.textMuted, modifier = Modifier.padding(top = 6.dp))
         }
-        if (backupIo != null) PrimaryAction(if (busy) "Hazırlanıyor…" else "PDF oluştur ve paylaş", enabled = !busy && (firsts || growth || numbers), modifier = Modifier.padding(horizontal = 20.dp)) {
+        if (backupIo != null) PrimaryAction(if (busy) "Hazırlanıyor…" else "PDF oluştur ve paylaş", enabled = !busy && (firsts || growth || numbers || photos), modifier = Modifier.padding(horizontal = 20.dp)) {
             busy = true
             scope.launch {
                 runCatching {
-                    val doc = buildFirstYearBook(repo, babyName, birth, firsts, growth, numbers).withFonts(loadPdfFonts())
+                    val doc = buildFirstYearBook(repo, babyName, birth, firsts, growth, numbers, photos).withFonts(loadPdfFonts())
                     backupIo.sharePdf("${babyName}_ilk_yil.pdf", doc)
                 }
                 busy = false
@@ -233,7 +233,7 @@ internal fun FirstYearBookPage(repo: Repository, babyName: String, birth: String
     }
 }
 
-private suspend fun buildFirstYearBook(repo: Repository, name: String, birth: String, firsts: Boolean, growth: Boolean, numbers: Boolean): PdfDoc {
+private suspend fun buildFirstYearBook(repo: Repository, name: String, birth: String, firsts: Boolean, growth: Boolean, numbers: Boolean, photos: Boolean): PdfDoc {
     val pages = mutableListOf<List<com.berkeozkul.babylog.report.PdfOp>>()
     val teal = 0xFF2E6F68; val ink = 0xFF202522; val muted = 0xFF6B716E
     fun date(s: String) = runCatching { trShortDate(LocalDate.parse(s.take(10))) }.getOrDefault(s.take(10))
@@ -261,6 +261,28 @@ private suspend fun buildFirstYearBook(repo: Repository, name: String, birth: St
                 pages += ops.toList()
             }
         }
+    }
+    // Fotoğraflı sayfalar: sayfa başına 4 fotoğraf (2×2), altında başlık ve tarih.
+    fun photoPages(title: String, items: List<Triple<String, String, String>>) {
+        items.chunked(4).forEach { chunk ->
+            PdfBuilder().apply {
+                text(48f, 70f, title, 22f, bold = true, color = teal)
+                line(48f, 84f, PdfDoc.W - 48f, 84f, 1f, 0xFFCCCCCC)
+                chunk.forEachIndexed { i, (path, cap, sub) ->
+                    val x = 48f + (i % 2) * 257f; val y = 104f + (i / 2) * 350f
+                    image(x, y, 242f, 280f, com.berkeozkul.babylog.photo.resolvePhotoPath(path))
+                    text(x, y + 300f, cap.take(40), 12f, bold = true, color = ink)
+                    text(x, y + 318f, sub, 10f, color = muted)
+                }
+                pages += ops.toList()
+            }
+        }
+    }
+    if (photos) {
+        val months = (0..12).mapNotNull { m -> repo.getSetting("monthly_photo_$m")?.takeIf { it.isNotBlank() }?.let { Triple(it, if (m == 0) "Doğum" else "$m. ay", "Aylık fotoğraf") } }
+        val withPhoto = repo.milestones().first().sortedBy { it.date }.mapNotNull { m -> m.photoPath?.takeIf { it.isNotBlank() }?.let { Triple(it, m.title, date(m.date)) } }
+        photoPages("Aylık fotoğraflar", months)
+        photoPages("Fotoğraflı anılar", withPhoto)
     }
     if (firsts) listPages("İlkler ve anılar", repo.milestones().first().sortedBy { it.date }.map { m -> m.title.take(60) to date(m.date) })
     if (growth) listPages("Büyüme", repo.growth().first().sortedBy { it.date }.map { g ->

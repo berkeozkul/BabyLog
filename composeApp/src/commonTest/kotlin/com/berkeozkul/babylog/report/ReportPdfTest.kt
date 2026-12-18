@@ -66,6 +66,7 @@ class ReportPdfTest {
         is PdfOp.Fill -> "F|${o.color}|" + o.points.joinToString(";") { "${it.first},${it.second}" }
         is PdfOp.Dot -> "D|${o.x}|${o.y}|${o.r}|${o.color}"
         is PdfOp.Arc -> "A|${o.cx}|${o.cy}|${o.r}|${o.startDeg}|${o.sweepDeg}|${o.width}|${o.color}"
+        is PdfOp.Image -> "I|${o.x}|${o.y}|${o.w}|${o.h}"
         is PdfOp.Rect -> "R|${o.x}|${o.y}|${o.w}|${o.h}|${o.color}|${o.fill}|${o.stroke}|${o.r}|${o.dashed}"
     }
 }

@@ -15,6 +15,8 @@ sealed interface PdfOp {
     /** Çember yayı (halka grafiği); açılar derece, 0 = saat 3, saat yönünde. */
     data class Arc(val cx: Float, val cy: Float, val r: Float, val startDeg: Float, val sweepDeg: Float, val width: Float, val color: Long) : PdfOp
     /** Dikdörtgen: fill = true ise dolu, değilse `stroke` kalınlığında çerçeve; r köşe yarıçapı. */
+    /** Fotoğraf: dosya yolundaki resim kutuya ortalanıp kırpılarak (aspect fill) çizilir. */
+    data class Image(val x: Float, val y: Float, val w: Float, val h: Float, val path: String) : PdfOp
     data class Rect(val x: Float, val y: Float, val w: Float, val h: Float, val color: Long, val fill: Boolean = true, val stroke: Float = 0.5f, val r: Float = 0f, val dashed: Boolean = false) : PdfOp
 }
 
@@ -40,6 +42,7 @@ class PdfBuilder {
     fun fill(pts: List<Pair<Float, Float>>, color: Long) { if (pts.size > 2) ops += PdfOp.Fill(pts, color) }
     fun dot(x: Float, y: Float, r: Float, color: Long) { ops += PdfOp.Dot(x, y, r, color) }
     fun arc(cx: Float, cy: Float, r: Float, start: Float, sweep: Float, w: Float, color: Long) { if (sweep > 0.1f) ops += PdfOp.Arc(cx, cy, r, start, sweep, w, color) }
+    fun image(x: Float, y: Float, w: Float, h: Float, path: String) { ops += PdfOp.Image(x, y, w, h, path) }
     fun build() = PdfDoc(ops.toList())
 }
 

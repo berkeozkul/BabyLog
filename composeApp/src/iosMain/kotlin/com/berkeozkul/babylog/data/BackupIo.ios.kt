@@ -162,6 +162,18 @@ actual class BackupIo {
                             )
                             col(op.color).setFill(); p.fill()
                         }
+                        is com.berkeozkul.babylog.report.PdfOp.Image -> {
+                            platform.UIKit.UIImage.imageWithContentsOfFile(op.path)?.let { img ->
+                                val (iw, ih) = img.size.useContents { width to height }
+                                val k = maxOf(op.w / iw, op.h / ih)
+                                val dw = iw * k; val dh = ih * k
+                                val ctx = platform.UIKit.UIGraphicsGetCurrentContext()
+                                platform.CoreGraphics.CGContextSaveGState(ctx)
+                                platform.UIKit.UIRectClip(platform.CoreGraphics.CGRectMake(op.x.toDouble(), op.y.toDouble(), op.w.toDouble(), op.h.toDouble()))
+                                img.drawInRect(platform.CoreGraphics.CGRectMake(op.x + (op.w - dw) / 2, op.y + (op.h - dh) / 2, dw, dh))
+                                platform.CoreGraphics.CGContextRestoreGState(ctx)
+                            }
+                        }
                         is com.berkeozkul.babylog.report.PdfOp.Rect -> {
                             val p = platform.UIKit.UIBezierPath.bezierPathWithRoundedRect(
                                 platform.CoreGraphics.CGRectMake(op.x.toDouble(), op.y.toDouble(), op.w.toDouble(), op.h.toDouble()), cornerRadius = op.r.toDouble(),
