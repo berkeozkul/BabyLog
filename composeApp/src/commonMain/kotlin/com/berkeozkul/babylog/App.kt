@@ -161,7 +161,7 @@ fun App(
     }
 
     // Seçili aksanı yükle; cinsiyet değişip aksan yeni listede yoksa Yeşil'e döner.
-    LaunchedEffect(repo) { com.berkeozkul.babylog.ui.AccentStore.restore(repo) }
+    LaunchedEffect(repo) { com.berkeozkul.babylog.ui.AccentStore.restore(repo); com.berkeozkul.babylog.ui.MyRole.load(repo) }
     LaunchedEffect(repo, baby?.id, baby?.gender) {
         // Bebek henüz yüklenmediyse denetleme: aksi hâlde kayıtlı renk yanlışlıkla Yeşil'e döner.
         val b = baby ?: return@LaunchedEffect
@@ -194,6 +194,8 @@ fun App(
         var tick = 0
         while (true) {
             // Yönetici: yeni üye katıldıysa bilgi bildirimi (her ~30 sn'de bir bakılır)
+            if (tick % 6 == 0 && sync.familyCode()?.isNotBlank() == true)
+                runCatching { com.berkeozkul.babylog.ui.MyRole.update(repo, sync.familyInfo()) }
             if (tick++ % 6 == 0 && sync.familyCode()?.isNotBlank() == true) {
                 sync.takeMemberEvents().forEachIndexed { i, text ->
                     com.berkeozkul.babylog.ui.motion.SyncStatus.welcome = text
@@ -377,7 +379,7 @@ fun App(
                         onAssistant = { overlay = Overlay.ASSISTANT },
                         onVoice = { tab = Tab.TODAY; com.berkeozkul.babylog.ui.VoiceRequest.pending = true },
                     ),
-                ) { com.berkeozkul.babylog.ui.motion.TabFade(tab, mod) { tabNow -> when (tabNow) {
+                ) { if (com.berkeozkul.babylog.ui.MyRole.viewer && baby != null) com.berkeozkul.babylog.ui.ViewerHome(repo, baby?.name.orEmpty(), { overlay = Overlay.MEMORIES }, mod) else com.berkeozkul.babylog.ui.motion.TabFade(tab, mod) { tabNow -> when (tabNow) {
                     Tab.TODAY -> TodayAdaptiveScreen(
                         repo, baby!!, notifier, mod,
                         onOpenProfile = { overlay = Overlay.PROFILE },

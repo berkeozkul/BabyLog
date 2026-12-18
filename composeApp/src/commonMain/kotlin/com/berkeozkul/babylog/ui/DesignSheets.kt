@@ -719,8 +719,9 @@ fun EditEventSheet(
             DesignInput(detail, { detail = it }, "Detay veya not")
         }
         Box(Modifier.fillMaxWidth().padding(top = 20.dp).height(1.dp).background(c.border))
-        Row(
-            Modifier.padding(top = 8.dp).height(44.dp).clickable { confirmDelete = true },
+        // Silme yalnızca tam erişimli üyelerde (bakıcı / kayıt izni olanlar silemez).
+        if (MyRole.canDelete) Row(
+            Modifier.padding(top = 8.dp).height(48.dp).clickable { confirmDelete = true },
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(LineIcons.Trash, null, tint = c.error, modifier = Modifier.size(18.dp))

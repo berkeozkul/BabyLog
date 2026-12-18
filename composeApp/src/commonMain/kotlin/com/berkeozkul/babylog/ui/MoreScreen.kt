@@ -133,6 +133,8 @@ private fun MoreInner(
         "sleepplan" -> { com.berkeozkul.babylog.ui.motion.PageEnter { SleepPlanPage(repo, { feature = null }, modifier) }; return }
         "rest" -> { com.berkeozkul.babylog.ui.motion.PageEnter { ParentRestPage(repo, baby?.name.orEmpty(), { feature = null }, modifier) }; return }
         "year" -> { com.berkeozkul.babylog.ui.motion.PageEnter { YearSummaryPage(repo, baby?.name.orEmpty(), backupIo, { feature = null }, modifier) }; return }
+        "caregiver" -> { com.berkeozkul.babylog.ui.motion.PageEnter { CaregiverPage(repo, baby?.name.orEmpty(), backupIo, { feature = null }, onFamilySync, modifier) }; return }
+        "book" -> { com.berkeozkul.babylog.ui.motion.PageEnter { FirstYearBookPage(repo, baby?.name.orEmpty(), baby?.birthDate.orEmpty(), backupIo, { feature = null }, modifier) }; return }
         "emergency" -> { com.berkeozkul.babylog.ui.motion.PageEnter { EmergencyCardPage(repo, baby?.birthDate.orEmpty(), { feature = null }, modifier) }; return }
     }
     val memories = repo?.milestones()?.androidx_collect()
@@ -158,6 +160,8 @@ private fun MoreInner(
                 Triple(LineIcons.Moon, "Uyku planı", "7 gecelik adımlar") to { feature = "sleepplan" },
                 Triple(LineIcons.Sleep, "Sen nasılsın?", "Ebeveyn uykusu · mola") to { feature = "rest" },
                 Triple(LineIcons.Image, "Yılın özeti", "Paylaşılabilir kart") to { feature = "year" },
+                Triple(LineIcons.Info, "Bakıcı", "İzinler · devir notu") to { feature = "caregiver" },
+                Triple(LineIcons.Image, "İlk yıl kitabı", "Bölümlü PDF") to { feature = "book" },
             )
             Column(Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 tiles.chunked(2).forEach { row ->
