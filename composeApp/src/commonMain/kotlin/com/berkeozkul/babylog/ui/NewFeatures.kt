@@ -311,10 +311,16 @@ internal fun StockPage(repo: Repository, onBack: () -> Unit, modifier: Modifier 
         if (key == "diaper") (n - diaperEvents.count { it.at > at.toString() }).coerceAtLeast(0) else n
     }
     val diaperDays = left("diaper")?.let { l -> if (avgDiaper > 0) (l / avgDiaper).toInt() else null }
+    // Alışveriş listesi: aileyle eşitlenir; satırlar "ad".
+    var shopping by remember { mutableStateOf<List<String>>(emptyList()) }
+    LaunchedEffect(tick) { shopping = repo.getSetting("shopping_list").orEmpty().lines().filter { it.isNotBlank() } }
+    fun setList(l: List<String>) { shopping = l; scope.launch { repo.setSetting("shopping_list", l.joinToString("\n")) } }
     Column(modifier.fillMaxWidth().background(c.background).androidx_verticalScroll()) {
         FeatureHeader("Stok", "Bez kayıtlarından otomatik düşer", NiniState.DIAPER, onBack)
-        if (diaperDays != null && diaperDays < 5)
+        if (diaperDays != null && diaperDays < 5) {
             NiniNote("Bezler ~$diaperDays gün içinde bitebilir. Günde ortalama ${trNum(avgDiaper)} bez kullanıyorsunuz.")
+            if ("Bez" !in shopping) SecondaryAction("✓ Listeye ekle", Modifier.padding(horizontal = 20.dp)) { setList(shopping + "Bez") }
+        }
         STOCK_ITEMS.forEach { s ->
             val l = left(s.key)
             Card {
@@ -333,7 +339,21 @@ internal fun StockPage(repo: Repository, onBack: () -> Unit, modifier: Modifier 
                     }
                 }
                 if (s.key == "diaper") Text("Bez ±10 adet; her bez kaydı stoktan 1 düşer.", fontSize = 12.sp, color = c.textMuted, modifier = Modifier.padding(top = 6.dp))
+                if (s.name !in shopping) Text("+ Alışveriş listesine ekle", fontSize = 14.sp, color = c.action, modifier = Modifier.padding(top = 6.dp).heightIn(min = 40.dp)
+                    .clickable { setList(shopping + s.name) }.padding(vertical = 10.dp))
             }
+        }
+        Caps("Alışveriş listesi")
+        Card {
+            if (shopping.isEmpty()) Text("Liste boş.", fontSize = 14.sp, color = c.textMuted)
+            shopping.forEach { item ->
+                Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable { setList(shopping - item) }.semantics { contentDescription = "$item, alındı olarak işaretle" },
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Text("☐  $item", fontSize = 16.sp, color = c.textStrong, modifier = Modifier.weight(1f))
+                    Text("Alındı", fontSize = 14.sp, color = c.action)
+                }
+            }
+            Text("Liste aileyle paylaşılır; alınan ürüne dokununca listeden çıkar.", fontSize = 12.sp, color = c.textMuted, modifier = Modifier.padding(top = 6.dp))
         }
         Spacer(Modifier.height(24.dp))
     }

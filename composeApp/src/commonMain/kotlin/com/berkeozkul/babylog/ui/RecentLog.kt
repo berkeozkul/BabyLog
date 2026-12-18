@@ -266,4 +266,4 @@ private fun SwipeRow(e: Event, r: RecentRow, isLast: Boolean, swipeable: Boolean
     }
     }
 }
-private fun rlTime(at: String) = at.substringAfter('T').take(5)
+private fun rlTime(at: String) = at.substringAfter('T').take(5).let { t -> TravelTime.homeOf(t)?.let { "$t ($it)" } ?: t }

@@ -211,6 +211,22 @@ internal fun MonthlyPhotoPage(repo: Repository, birth: String, picker: com.berke
 private const val HOME_TZ_KEY = "sync_home_tz"      // bu telefonun ev saat dilimi
 private const val TRAVEL_BED_KEY = "travel_bedtime" // ev saatiyle yatma saati "20:30"
 
+/** Seyahatteyken kayıt saatlerinin yanında ev saati de gösterilir. diffMin = yerel − ev (dk). */
+object TravelTime {
+    var diffMin by mutableStateOf(0)
+    suspend fun load(repo: Repository) {
+        val home = repo.getSetting(HOME_TZ_KEY)?.takeIf { it.isNotBlank() } ?: return
+        diffMin = tzOffsetMin(TimeZone.currentSystemDefault().id) - tzOffsetMin(home)
+    }
+    /** "14:20" → "ev 11:20" (fark yoksa null). */
+    fun homeOf(hm: String): String? {
+        if (diffMin == 0) return null
+        val p = hm.split(":"); val m = (p.getOrNull(0)?.toIntOrNull() ?: return null) * 60 + (p.getOrNull(1)?.toIntOrNull() ?: 0) - diffMin
+        val x = ((m % 1440) + 1440) % 1440
+        return "ev ${(x / 60).toString().padStart(2, '0')}:${(x % 60).toString().padStart(2, '0')}"
+    }
+}
+
 private fun tzOffsetMin(id: String): Int = runCatching {
     kotlinx.datetime.TimeZone.of(id).offsetAt(kotlinx.datetime.Clock.System.now()).totalSeconds / 60
 }.getOrDefault(0)
@@ -264,7 +280,7 @@ internal fun TravelPage(repo: Repository, onBack: () -> Unit, modifier: Modifier
                     .background(if (t == bed) c.action else c.surfaceSubtle).clickable { scope.launch { repo.setSetting(TRAVEL_BED_KEY, t); tick++ } }.padding(horizontal = 14.dp, vertical = 10.dp))
             }
         }
-        SecondaryAction("Burayı ev saat dilimi yap", Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) { scope.launch { repo.setSetting(HOME_TZ_KEY, here); tick++ } }
+        SecondaryAction("Burayı ev saat dilimi yap", Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) { scope.launch { repo.setSetting(HOME_TZ_KEY, here); TravelTime.load(repo); tick++ } }
         Spacer(Modifier.height(24.dp))
     }
 }

@@ -41,6 +41,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.berkeozkul.babylog.data.Repository
 import com.berkeozkul.babylog.db.Event
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.datetime.DatePeriod
 import kotlinx.datetime.LocalDate
@@ -350,48 +351,63 @@ internal fun ParentRestPage(repo: Repository, babyName: String, onBack: () -> Un
 
 // ───────────────────────────── 11. Yılın özeti
 
+private class YearCard(val kicker: String, val big: String, val label: String, val foot: String?, val nini: NiniState)
+
 @Composable
 internal fun YearSummaryPage(repo: Repository, babyName: String, backupIo: com.berkeozkul.babylog.data.BackupIo?, onBack: () -> Unit, modifier: Modifier = Modifier) {
     val c = LocalBebekColors.current
     val scope = rememberCoroutineScope()
     val year = Repository.today().year
-    var stats by remember { mutableStateOf<List<Pair<String, String>>?>(null) }
-    var longest by remember { mutableStateOf<String?>(null) }
+    var cards by remember { mutableStateOf<List<YearCard>>(emptyList()) }
     LaunchedEffect(Unit) {
         val ev = repo.eventsSince("$year-01-01")
         fun mins(d: String?) = Regex("(\\d+)\\s*(sa|dk)").findAll(d.orEmpty()).sumOf { (it.groupValues[1].toIntOrNull() ?: 0) * if (it.groupValues[2] == "sa") 60 else 1 }
         val sleeps = ev.filter { it.type == "SLEEP" && it.detail != null }
-        stats = listOf(
-            "%,d".replace("%,d", trThousands(ev.count { it.type == "DIAPER" })) to "bez değiştirdiniz",
-            "${trThousands(sleeps.sumOf { mins(it.detail) } / 60)} sa" to "uyku",
-            trThousands(ev.count { it.type == "FEED" || it.type == "NURSE" }) to "beslenme",
+        val longest = sleeps.maxByOrNull { mins(it.detail) }
+        val firsts = repo.milestones().first().filter { it.date.startsWith("$year") }
+        cards = listOf(
+            YearCard("$babyName · $year", "Bu yıl", "birlikte", "Kaydır →", NiniState.PARTY_HAT),
+            YearCard("Bez", trThousands(ev.count { it.type == "DIAPER" }), "bez değiştirdiniz", null, NiniState.DIAPER),
+            YearCard("Uyku", "${trThousands(sleeps.sumOf { mins(it.detail) } / 60)} sa", "uyku",
+                longest?.let { "En uzun: ${formatMinutes(mins(it.detail))} · ${runCatching { trShortDate(LocalDateTime.parse(it.at).date) }.getOrDefault("")}" }, NiniState.SLEEP),
+            YearCard("Beslenme", trThousands(ev.count { it.type == "FEED" || it.type == "NURSE" }), "beslenme",
+                ev.count { it.type == "FOOD" }.takeIf { it > 0 }?.let { "$it ek gıda denemesi" }, NiniState.NURSE),
+            YearCard("İlkler", "${firsts.size}", "ilk ve anı", firsts.maxByOrNull { it.date }?.let { "Son: ${it.title}" }, NiniState.CELEBRATE),
         )
-        longest = sleeps.maxByOrNull { mins(it.detail) }?.let { e ->
-            "${formatMinutes(mins(e.detail))} · ${runCatching { trShortDate(LocalDateTime.parse(e.at).date) }.getOrDefault("")}"
-        }
     }
-    val layer = rememberGraphicsLayer()
+    val pager = androidx.compose.foundation.pager.rememberPagerState { cards.size }
+    val layers = List(5) { rememberGraphicsLayer() }
     Column(modifier.fillMaxWidth().background(c.background).verticalScroll(rememberScrollState())) {
-        Header2("Yılın özeti", "Paylaşılabilir kart", NiniState.CELEBRATE, onBack)
-        Box(Modifier.padding(horizontal = 20.dp, vertical = 8.dp).fillMaxWidth()
-            .drawWithContent { layer.record { this@drawWithContent.drawContent() }; drawLayer(layer) }) {
-            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(c.action).padding(24.dp)) {
-                Text("$babyName · $year", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = c.actionContent)
-                Text("Bu yıl birlikte", fontSize = 14.sp, color = c.actionContent.copy(alpha = 0.8f))
-                stats?.forEach { (n, l) ->
-                    Text(n, fontSize = 34.sp, fontWeight = FontWeight.Bold, color = c.actionContent, style = tnum, modifier = Modifier.padding(top = 14.dp))
-                    Text(l, fontSize = 15.sp, color = c.actionContent)
-                }
-                longest?.let { Text("En uzun uyku: $it", fontSize = 15.sp, color = c.actionContent, modifier = Modifier.padding(top = 16.dp)) }
-                Row(Modifier.padding(top = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("BabyLog", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = c.actionContent.copy(alpha = 0.8f), modifier = Modifier.weight(1f))
-                    NiniMascot(NiniState.PARTY_HAT, 40.dp, priority = 3)
+        Header2("Yılın özeti", "${cards.size} kart · kaydır", NiniState.CELEBRATE, onBack)
+        androidx.compose.foundation.pager.HorizontalPager(pager, Modifier.fillMaxWidth(), contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 20.dp), pageSpacing = 12.dp) { i ->
+            val card = cards[i]
+            Box(Modifier.fillMaxWidth().drawWithContent { layers[i].record { this@drawWithContent.drawContent() }; drawLayer(layers[i]) }) {
+                Column(Modifier.fillMaxWidth().height(380.dp).clip(RoundedCornerShape(20.dp)).background(if (i % 2 == 0) c.action else c.sleep).padding(24.dp)) {
+                    Text(card.kicker, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = c.actionContent.copy(alpha = 0.85f))
+                    Spacer(Modifier.weight(1f))
+                    Text(card.big, fontSize = 52.sp, fontWeight = FontWeight.Bold, color = c.actionContent, style = tnum)
+                    Text(card.label, fontSize = 20.sp, color = c.actionContent)
+                    card.foot?.let { Text(it, fontSize = 15.sp, color = c.actionContent.copy(alpha = 0.9f), modifier = Modifier.padding(top = 10.dp)) }
+                    Spacer(Modifier.weight(1f))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("BabyLog · $babyName · $year", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = c.actionContent.copy(alpha = 0.8f), modifier = Modifier.weight(1f))
+                        NiniMascot(card.nini, 48.dp, priority = 3)
+                    }
                 }
             }
         }
-        if (backupIo != null) PrimaryAction("Paylaş", modifier = Modifier.padding(horizontal = 20.dp)) {
-            scope.launch { backupIo.shareImage("${babyName}_$year.png", layer.toImageBitmap()) }
+        Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.Center) {
+            repeat(cards.size) { i ->
+                Box(Modifier.padding(3.dp).size(if (i == pager.currentPage) 10.dp else 7.dp).clip(CircleShape)
+                    .background(if (i == pager.currentPage) c.action else c.border))
+            }
         }
+        Text("${pager.currentPage + 1} / ${cards.size}", fontSize = 12.sp, color = c.textMuted, modifier = Modifier.align(Alignment.CenterHorizontally))
+        if (backupIo != null && cards.isNotEmpty()) PrimaryAction("Bu kartı kaydet / paylaş", modifier = Modifier.padding(horizontal = 20.dp)) {
+            val i = pager.currentPage
+            scope.launch { backupIo.shareImage("${babyName}_${year}_${i + 1}.png", layers[i].toImageBitmap()) }
+        }
+        Text("Paylaşım menüsünde “Görüntüyü Kaydet” ile galeriye de kaydedebilirsin.", fontSize = 12.sp, color = c.textMuted, modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp))
         Spacer(Modifier.height(24.dp))
     }
 }

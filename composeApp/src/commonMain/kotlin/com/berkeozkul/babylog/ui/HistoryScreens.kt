@@ -212,7 +212,10 @@ internal fun FlowList(events: List<Event>, now: LocalDateTime? = null, showAutho
                     Modifier.fillMaxWidth().heightIn(min = 56.dp).let { m -> onClick?.let { m.clickable { it(e) } } ?: m }.padding(horizontal = 20.dp, vertical = 10.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    Text(hhmm(e.at), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong, modifier = Modifier.width(40.dp).padding(top = 6.dp))
+                    Column(Modifier.width(44.dp).padding(top = 6.dp)) {
+                        Text(hhmm(e.at), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong)
+                        TravelTime.homeOf(hhmm(e.at))?.let { Text(it, fontSize = 10.sp, color = c.textMuted) }
+                    }
                     Box(Modifier.size(32.dp).clip(CircleShape).background(c.background).border(1.dp, c.border, CircleShape), contentAlignment = Alignment.Center) {
                         Icon(if (e.type == "GROWTH") BebekIcons.line(BebekIcons.Growth) else st.icon, null, tint = c.textStrong, modifier = Modifier.size(16.dp))
                     }

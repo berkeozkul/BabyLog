@@ -161,7 +161,7 @@ fun App(
     }
 
     // Seçili aksanı yükle; cinsiyet değişip aksan yeni listede yoksa Yeşil'e döner.
-    LaunchedEffect(repo) { com.berkeozkul.babylog.ui.AccentStore.restore(repo); com.berkeozkul.babylog.ui.MyRole.load(repo) }
+    LaunchedEffect(repo) { com.berkeozkul.babylog.ui.AccentStore.restore(repo); com.berkeozkul.babylog.ui.MyRole.load(repo); com.berkeozkul.babylog.ui.TravelTime.load(repo) }
     LaunchedEffect(repo, baby?.id, baby?.gender) {
         // Bebek henüz yüklenmediyse denetleme: aksi hâlde kayıtlı renk yanlışlıkla Yeşil'e döner.
         val b = baby ?: return@LaunchedEffect
