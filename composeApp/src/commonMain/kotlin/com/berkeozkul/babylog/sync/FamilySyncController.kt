@@ -172,7 +172,16 @@ class FamilySyncController(val repo: Repository) {
         if (localState != repo.getSetting(SYNC_LAST_STATE)) {
             val version = try { authed(client) { it.pushState(localState, remote.version) } } catch (e: FamilyException) {
                 // Salt okunur üye: yerel değişiklikler aileye gitmez, aile verisi geri yüklenir.
-                if (e.error != FamilyError.READ_ONLY) throw e
+                if (e.error != FamilyError.READ_ONLY && e.error != FamilyError.DELETE_DENIED) throw e
+                // Salt okunur ya da silme izni yok: bulut durumu geri yüklenir (silinen kayıt geri gelir).
+                if (e.error == FamilyError.DELETE_DENIED) {
+                    // Silinenleri geri getir, yerelde eklenenleri koru: boş tabana göre birleşim (hiçbir şey silinmez).
+                    val union = mergeStates("{}", localState, cloudOf(remote.state))
+                    repo.importJson(keepPrivate(restoreLocalSyncSettings(union, syncSettings())), replace = true).getOrThrow()
+                    repo.setSetting(SYNC_VERSION, remote.version.toString())
+                    repo.setSetting(SYNC_LAST_STATE, cloudOf(remote.state))
+                    return true
+                }
                 repo.wipeRecords(); importRemote(remote); return true
             }
             repo.setSetting(SYNC_VERSION, version.toString()); FamilyRealtime.notifyChanged(); silentPush()
@@ -181,6 +190,9 @@ class FamilySyncController(val repo: Repository) {
         }
         return false
     }
+
+    suspend fun reactions(): List<Reaction> = connected()?.let { c -> authed(c) { it.reactions() } }.orEmpty()
+    suspend fun addReaction(milestone: Long, kind: String, body: String? = null) { connected()?.let { c -> authed(c) { it.addReaction(milestone, kind, body) } } }
 
     suspend fun familyCode(): String? = repo.getSetting(SYNC_FAMILY_CODE)
 

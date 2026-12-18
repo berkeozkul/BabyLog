@@ -20,6 +20,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.long
 
 @Serializable
@@ -185,6 +186,21 @@ class SupabaseSyncClient(
         rpc("get_family_version", JsonObject(emptyMap())).jsonPrimitive.longOrNull
     } catch (e: FamilyException) { if (e.code.endsWith("-404")) null else throw e }
 
+    /** Anı tepkileri (kalp/yorum). Fonksiyon sunucuda yoksa boş liste. */
+    suspend fun reactions(): List<Reaction> = try {
+        (rpc("get_reactions", JsonObject(emptyMap())) as? kotlinx.serialization.json.JsonArray).orEmpty().map { el ->
+            val o = el.jsonObject
+            Reaction(o["milestone"]?.jsonPrimitive?.longOrNull ?: 0, o["kind"]?.jsonPrimitive?.content.orEmpty(),
+                o["body"]?.jsonPrimitive?.contentOrNull, o["name"]?.jsonPrimitive?.content.orEmpty(), o["me"]?.jsonPrimitive?.content == "true")
+        }
+    } catch (e: FamilyException) { if (e.code.endsWith("-404")) emptyList() else throw e }
+
+    suspend fun addReaction(milestone: Long, kind: String, body: String?) {
+        rpc("add_reaction", buildJsonObject {
+            put("milestone", JsonPrimitive(milestone)); put("kind", JsonPrimitive(kind)); put("body", body?.let { JsonPrimitive(it) } ?: kotlinx.serialization.json.JsonNull)
+        })
+    }
+
     suspend fun pushState(state: String, expectedVersion: Long): Long = rpc(
         "update_family_state",
         buildJsonObject {
@@ -213,6 +229,7 @@ data class FamilyMember(
     val name: String, val role: String, val joinedAt: String, val online: Boolean, val me: Boolean,
     val id: String = "", val relation: String = "", val perms: String = "full",
 )
+data class Reaction(val milestone: Long, val kind: String, val body: String?, val name: String, val me: Boolean)
 data class FamilyInfo(val code: String, val expiresAt: String, val members: List<FamilyMember>, val admin: Boolean = false)
 
 /** Bebeğe yakınlık seçenekleri ve varsayılan izinleri (sunucudaki _perms_for ile aynı). */
@@ -234,6 +251,7 @@ enum class FamilyError(val title: String, val message: String) {
     OFFLINE("Bağlantı yok", "İnternete bağlanınca tekrar deneyin. Kod kaybolmaz."),
     RATE_LIMITED("Çok fazla deneme", "5 kez hatalı kod girildi. 15 dakika sonra tekrar deneyin."),
     READ_ONLY("Salt okunur", "Bu ailede yalnızca görüntüleme izniniz var."),
+    DELETE_DENIED("Silme izni yok", "Kayıt silmek için tam erişim gerekir; silinen kayıt geri getirildi."),
     SERVER("Bir sorun oluştu", "Bir sorun oluştu, kayıtlarınız etkilenmedi. Birazdan tekrar deneyin.");
 
     companion object {
@@ -241,6 +259,7 @@ enum class FamilyError(val title: String, val message: String) {
             "already_member" in msg -> ALREADY
             "rate_limited" in msg -> RATE_LIMITED
             "read_only" in msg -> READ_ONLY
+            "delete_not_allowed" in msg -> DELETE_DENIED
             "expired" in msg -> EXPIRED
             msg.trim() == "used" -> USED
             "invalid" in msg -> INVALID

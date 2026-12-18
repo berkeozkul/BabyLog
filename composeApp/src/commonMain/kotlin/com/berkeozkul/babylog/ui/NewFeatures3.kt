@@ -164,22 +164,61 @@ internal fun CaregiverPage(repo: Repository, babyName: String, backupIo: com.ber
 @Composable
 internal fun ViewerHome(repo: Repository, babyName: String, onOpenMemories: () -> Unit, modifier: Modifier = Modifier) {
     val c = LocalBebekColors.current
+    val scope = rememberCoroutineScope()
     val firsts by repo.milestones().collectAsStateCompat()
+    val sync = remember { com.berkeozkul.babylog.sync.FamilySyncController(repo) }
+    var reactions by remember { mutableStateOf<List<com.berkeozkul.babylog.sync.Reaction>>(emptyList()) }
+    var tick by remember { mutableStateOf(0) }
+    var commentFor by remember { mutableStateOf<Long?>(null) }
+    LaunchedEffect(tick) { reactions = runCatching { sync.reactions() }.getOrDefault(emptyList()) }
     Column(modifier.fillMaxSize().background(c.background).verticalScroll(rememberScrollState())) {
         Head3(babyName, "Paylaşılan anılar ve ilkler", NiniState.HAPPY, onBack = {})
         Row(Modifier.padding(horizontal = 20.dp, vertical = 6.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(c.actionContainer).padding(14.dp)) {
-            Text("Bu ailede görüntüleme izniniz var: yalnızca paylaşılan fotoğraf ve “ilk”leri görürsünüz.", fontSize = 15.sp, color = c.textStrong)
+            Text("Bu ailede görüntüleme izniniz var: yalnızca paylaşılan fotoğraf ve “ilk”leri görürsünüz. Kalp ve yorum bırakabilirsiniz.", fontSize = 15.sp, color = c.textStrong)
         }
-        firsts.sortedByDescending { it.date }.forEach { m ->
-            Panel {
-                Text(m.title, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong)
-                Text(runCatching { trShortDate(LocalDate.parse(m.date.take(10))) }.getOrDefault(m.date), fontSize = 13.sp, color = c.textMuted)
-                m.note?.takeIf { it.isNotBlank() }?.let { Text(it, fontSize = 15.sp, color = c.textStrong, modifier = Modifier.padding(top = 6.dp)) }
-            }
-        }
+        firsts.sortedByDescending { it.date }.forEach { m -> MemoryReactions(m, reactions, onHeart = {
+            scope.launch { runCatching { sync.addReaction(m.id, "heart") }; tick++ }
+        }, onComment = { commentFor = m.id }) }
         if (firsts.isEmpty()) Text("Henüz paylaşılan bir anı yok.", fontSize = 15.sp, color = c.textMuted, modifier = Modifier.padding(20.dp))
         PrimaryAction("Fotoğrafları aç", modifier = Modifier.padding(horizontal = 20.dp)) { onOpenMemories() }
         Spacer(Modifier.height(24.dp))
+    }
+    commentFor?.let { id ->
+        var text by remember(id) { mutableStateOf("") }
+        DesignSheet("Yorum yaz", { commentFor = null }) {
+            DesignInput(text, { text = it.take(500) }, "Ne güzel!", focused = true)
+            PrimaryAction("Gönder", enabled = text.isNotBlank()) {
+                scope.launch { runCatching { sync.addReaction(id, "comment", text.trim()) }; commentFor = null; tick++ }
+            }
+        }
+    }
+}
+
+/** Anı kartı + kalp sayısı + yorumlar (görüntüleyici ve aile için ortak). */
+@Composable
+internal fun MemoryReactions(m: com.berkeozkul.babylog.db.Milestone, all: List<com.berkeozkul.babylog.sync.Reaction>, onHeart: () -> Unit, onComment: () -> Unit) {
+    val c = LocalBebekColors.current
+    val mine = all.filter { it.milestone == m.id }
+    val hearts = mine.count { it.kind == "heart" }
+    val liked = mine.any { it.kind == "heart" && it.me }
+    Panel {
+        m.photoPath?.takeIf { it.isNotBlank() }?.let {
+            coil3.compose.AsyncImage(com.berkeozkul.babylog.photo.photoUri(it), null, contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                modifier = Modifier.fillMaxWidth().height(220.dp).clip(RoundedCornerShape(10.dp)))
+        }
+        Text(m.title, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong, modifier = Modifier.padding(top = 8.dp))
+        Text(runCatching { trShortDate(LocalDate.parse(m.date.take(10))) }.getOrDefault(m.date), fontSize = 13.sp, color = c.textMuted)
+        m.note?.takeIf { it.isNotBlank() && !it.startsWith("[") }?.let { Text(it, fontSize = 15.sp, color = c.textStrong, modifier = Modifier.padding(top = 6.dp)) }
+        mine.filter { it.kind == "comment" }.forEach { r ->
+            Text("${r.name.ifBlank { "Aile" }}: ${r.body.orEmpty()}", fontSize = 14.sp, color = c.textStrong, modifier = Modifier.padding(top = 6.dp))
+        }
+        Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("${if (liked) "♥" else "♡"} $hearts", fontSize = 15.sp, color = if (liked) c.error else c.textStrong,
+                modifier = Modifier.heightIn(min = 44.dp).clip(RoundedCornerShape(22.dp)).background(c.surfaceSubtle).clickable(onClick = onHeart)
+                    .semantics { contentDescription = if (liked) "Kalbi geri al, $hearts kalp" else "Kalp bırak, $hearts kalp" }.padding(horizontal = 16.dp, vertical = 12.dp))
+            Text("Yorum yaz", fontSize = 15.sp, color = c.textStrong, modifier = Modifier.heightIn(min = 44.dp).clip(RoundedCornerShape(22.dp))
+                .background(c.surfaceSubtle).clickable(onClick = onComment).padding(horizontal = 16.dp, vertical = 12.dp))
+        }
     }
 }
 
