@@ -395,7 +395,7 @@ fun App(
                     Tab.GROWTH -> GrowthRedesignScreen(repo, baby!!, mod)
                     Tab.MORE -> MoreScreen(
                         modifier = mod,
-                        repo = repo, baby = baby,
+                        repo = repo, baby = baby, backupIo = backupIo,
                         settings = moreSettings, onSettings = { moreSettings = it },
                         onMemories = { overlay = Overlay.MEMORIES },
                         onSounds = { overlay = Overlay.SOUNDS },

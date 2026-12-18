@@ -81,12 +81,13 @@ fun MoreScreen(
     onExplore: () -> Unit = {},
     repo: com.berkeozkul.babylog.data.Repository? = null,
     baby: com.berkeozkul.babylog.db.Baby? = null,
+    backupIo: com.berkeozkul.babylog.data.BackupIo? = null,
     settings: Boolean = false,
     onSettings: (Boolean) -> Unit = {},
 ) {
     val routinesState = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
     com.berkeozkul.babylog.ui.motion.PageSwitch(routinesState.value && !settings, { !it }, modifier) { shown ->
-        MoreInner(modifier = Modifier.fillMaxSize(), onMemories = onMemories, onSounds = onSounds, onAssistant = onAssistant, onFamilySync = onFamilySync, onDataAndBackup = onDataAndBackup, onPrivacy = onPrivacy, onHelp = onHelp, onNotifications = onNotifications, onHomeSettings = onHomeSettings, onBabyProfiles = onBabyProfiles, onShift = onShift, onVoice = onVoice, onExplore = onExplore, repo = repo, baby = baby, settings = settings, onSettings = onSettings, routinesState = routinesState, shownRoutines = shown)
+        MoreInner(modifier = Modifier.fillMaxSize(), onMemories = onMemories, onSounds = onSounds, onAssistant = onAssistant, onFamilySync = onFamilySync, onDataAndBackup = onDataAndBackup, onPrivacy = onPrivacy, onHelp = onHelp, onNotifications = onNotifications, onHomeSettings = onHomeSettings, onBabyProfiles = onBabyProfiles, onShift = onShift, onVoice = onVoice, onExplore = onExplore, repo = repo, baby = baby, backupIo = backupIo, settings = settings, onSettings = onSettings, routinesState = routinesState, shownRoutines = shown)
     }
 }
 
@@ -108,6 +109,7 @@ private fun MoreInner(
     onExplore: () -> Unit = {},
     repo: com.berkeozkul.babylog.data.Repository? = null,
     baby: com.berkeozkul.babylog.db.Baby? = null,
+    backupIo: com.berkeozkul.babylog.data.BackupIo? = null,
     settings: Boolean = false,
     onSettings: (Boolean) -> Unit = {},
     routinesState: androidx.compose.runtime.MutableState<Boolean>,
@@ -127,6 +129,10 @@ private fun MoreInner(
         "tummy" -> { com.berkeozkul.babylog.ui.motion.PageEnter { TummyTimePage(repo, { feature = null }, modifier) }; return }
         "cry" -> { com.berkeozkul.babylog.ui.motion.PageEnter { CryPage(repo, { feature = null }, onSounds, modifier) }; return }
         "stock" -> { com.berkeozkul.babylog.ui.motion.PageEnter { StockPage(repo, { feature = null }, modifier) }; return }
+        "solids" -> { com.berkeozkul.babylog.ui.motion.PageEnter { SolidsPage(repo, { feature = null }, modifier) }; return }
+        "sleepplan" -> { com.berkeozkul.babylog.ui.motion.PageEnter { SleepPlanPage(repo, { feature = null }, modifier) }; return }
+        "rest" -> { com.berkeozkul.babylog.ui.motion.PageEnter { ParentRestPage(repo, baby?.name.orEmpty(), { feature = null }, modifier) }; return }
+        "year" -> { com.berkeozkul.babylog.ui.motion.PageEnter { YearSummaryPage(repo, baby?.name.orEmpty(), backupIo, { feature = null }, modifier) }; return }
         "emergency" -> { com.berkeozkul.babylog.ui.motion.PageEnter { EmergencyCardPage(repo, baby?.birthDate.orEmpty(), { feature = null }, modifier) }; return }
     }
     val memories = repo?.milestones()?.androidx_collect()
@@ -148,6 +154,10 @@ private fun MoreInner(
                 Triple(LineIcons.Sound, "Ağlama", "Sayaç · örüntü") to { feature = "cry" },
                 Triple(BtIcons.Bez, "Stok", "Bez · mama · mendil") to { feature = "stock" },
                 Triple(LineIcons.Info, "Acil durum kartı", "Kan grubu · kişiler") to { feature = "emergency" },
+                Triple(BtIcons.Biberon, "Ek gıda", "Yiyecekler · alerjenler") to { feature = "solids" },
+                Triple(LineIcons.Moon, "Uyku planı", "7 gecelik adımlar") to { feature = "sleepplan" },
+                Triple(LineIcons.Sleep, "Sen nasılsın?", "Ebeveyn uykusu · mola") to { feature = "rest" },
+                Triple(LineIcons.Image, "Yılın özeti", "Paylaşılabilir kart") to { feature = "year" },
             )
             Column(Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 tiles.chunked(2).forEach { row ->
