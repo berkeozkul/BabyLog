@@ -368,9 +368,11 @@ private val EMERGENCY_FIELDS = listOf(
     "emergency_allergy" to "Alerjiler ve dikkat",
     "emergency_doctor" to "Doktor adı",
     "emergency_doctor_phone" to "Doktor telefonu",
-    "emergency_parent" to "Ebeveyn adı",
-    "emergency_parent_phone" to "Ebeveyn telefonu",
 )
+private const val CONTACTS_KEY = "emergency_contacts"   // satır başına "ad|telefon"
+
+private fun parseContacts(raw: String): List<Pair<String, String>> =
+    raw.lines().mapNotNull { l -> l.split("|").takeIf { it.size >= 2 }?.let { it[0] to it[1] } }
 
 @Composable
 internal fun EmergencyCardPage(repo: Repository, babyBirth: String, backupIo: com.berkeozkul.babylog.data.BackupIo?, babyName: String, onBack: () -> Unit, modifier: Modifier = Modifier) {
@@ -381,10 +383,17 @@ internal fun EmergencyCardPage(repo: Repository, babyBirth: String, backupIo: co
     var weight by remember { mutableStateOf<Double?>(null) }
     var editing by remember { mutableStateOf(false) }
     var tick by remember { mutableIntStateOf(0) }
+    var contacts by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
     LaunchedEffect(tick) {
         values = EMERGENCY_FIELDS.associate { (k, _) -> k to repo.getSetting(k).orEmpty() }
-        // Kilit ekranı / ana ekran widget'ı güncel kalsın.
-        backupIo?.publishEmergencyCard(values + ("emergency_name" to babyName))
+        // Eski tek ebeveyn alanı varsa listeye taşı.
+        contacts = parseContacts(repo.getSetting(CONTACTS_KEY).orEmpty()).ifEmpty {
+            val n = repo.getSetting("emergency_parent").orEmpty(); val p = repo.getSetting("emergency_parent_phone").orEmpty()
+            if (p.isNotBlank()) listOf(n to p) else emptyList()
+        }
+        // Kilit ekranı / ana ekran widget'ı güncel kalsın (widget ilk kişiyi gösterir).
+        backupIo?.publishEmergencyCard(values + mapOf("emergency_name" to babyName,
+            "emergency_parent" to contacts.firstOrNull()?.first.orEmpty(), "emergency_parent_phone" to contacts.firstOrNull()?.second.orEmpty()))
         weight = repo.latestGrowth()?.weightKg
     }
     fun v(k: String) = values[k].orEmpty()
@@ -410,20 +419,39 @@ internal fun EmergencyCardPage(repo: Repository, babyBirth: String, backupIo: co
         Column(Modifier.padding(horizontal = 20.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             CallRow("Acil · 112", null, danger = true) { call("112") }
             if (v("emergency_doctor_phone").isNotBlank()) CallRow(v("emergency_doctor").ifBlank { "Doktor" }, v("emergency_doctor_phone")) { call(v("emergency_doctor_phone")) }
-            if (v("emergency_parent_phone").isNotBlank()) CallRow(v("emergency_parent").ifBlank { "Ebeveyn" }, v("emergency_parent_phone")) { call(v("emergency_parent_phone")) }
+            contacts.forEach { (n, p) -> CallRow(n.ifBlank { "Yakın" }, p) { call(p) } }
         }
         SecondaryAction("Bilgileri düzenle", Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) { editing = true }
         Spacer(Modifier.height(24.dp))
     }
     if (editing) {
         var draft by remember { mutableStateOf(values) }
+        var people by remember { mutableStateOf(contacts.ifEmpty { listOf("" to "") }) }
         DesignSheet("Acil durum bilgileri", { editing = false }) {
             EMERGENCY_FIELDS.forEach { (k, label) ->
                 FieldLabel(label, top = 12)
                 DesignInput(draft[k].orEmpty(), { draft = draft + (k to it) }, "")
             }
+            FieldLabel("Aranacak kişiler (ebeveynler, yakınlar)", top = 16)
+            people.forEachIndexed { i, (n, p) ->
+                Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Box(Modifier.weight(1f)) { DesignInput(n, { v -> people = people.toMutableList().also { it[i] = v.replace("|", " ") to p } }, "Ad (ör. Anne)") }
+                    Box(Modifier.weight(1f)) { DesignInput(p, { v -> people = people.toMutableList().also { it[i] = n to v.filter { ch -> ch.isDigit() || ch in "+ " } } }, "Telefon") }
+                    Text("✕", fontSize = 18.sp, color = c.textMuted, textAlign = TextAlign.Center,
+                        modifier = Modifier.size(48.dp).clip(RoundedCornerShape(24.dp)).clickable { people = people.filterIndexed { j, _ -> j != i } }
+                            .semantics { contentDescription = "Kişiyi kaldır" }.padding(top = 12.dp))
+                }
+            }
+            SecondaryAction("+ Kişi ekle", Modifier.padding(top = 8.dp)) { people = people + ("" to "") }
             PrimaryAction("Kaydet", top = 16.dp) {
-                scope.launch { draft.forEach { (k, x) -> repo.setSetting(k, x.trim()) }; editing = false; tick++ }
+                scope.launch {
+                    draft.forEach { (k, x) -> if (EMERGENCY_FIELDS.any { it.first == k }) repo.setSetting(k, x.trim()) }
+                    val clean = people.map { it.first.trim() to it.second.trim() }.filter { it.second.isNotBlank() }
+                    repo.setSetting(CONTACTS_KEY, clean.joinToString("\n") { "${it.first}|${it.second}" })
+                    repo.setSetting("emergency_parent", clean.firstOrNull()?.first.orEmpty())
+                    repo.setSetting("emergency_parent_phone", clean.firstOrNull()?.second.orEmpty())
+                    editing = false; tick++
+                }
             }
         }
     }
