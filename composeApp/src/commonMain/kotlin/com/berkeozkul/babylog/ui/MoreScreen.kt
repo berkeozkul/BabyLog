@@ -122,14 +122,18 @@ private fun MoreInner(
 ) {
     val colors = MoreLight
     val c = LocalBebekColors.current
-    val backMod = com.berkeozkul.babylog.ui.motion.rememberBackEnter(settings)
+    var feature by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf<String?>(null) }
+    var category by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf<String?>(null) }
+    // Geri dönüşte kayarak girsin: hub için ayarlar/kategori/özellik, kategori sayfası için özellik kapanınca.
+    val backMod = com.berkeozkul.babylog.ui.motion.rememberBackEnter(settings || feature != null || category != null)
+    val catBackMod = com.berkeozkul.babylog.ui.motion.rememberBackEnter(feature != null)
+    var cameFromFeature by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
     if (settings) {
         com.berkeozkul.babylog.ui.motion.PageEnter { MoreSettingsPage(repo, baby, modifier, onBack = { onSettings(false) }, onBabyProfiles, onFamilySync, onHomeSettings, onNotifications, onVoice, onDataAndBackup, onPrivacy, onHelp) }
         return
     }
     var routines by routinesState
     if (shownRoutines && repo != null) { RoutinesPage(repo, baby?.name.orEmpty(), { routines = false }, modifier); return }
-    var feature by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf<String?>(null) }
     if (repo != null) when (feature) {
         "tummy" -> { com.berkeozkul.babylog.ui.motion.PageEnter { TummyTimePage(repo, { feature = null }, modifier) }; return }
         "cry" -> { com.berkeozkul.babylog.ui.motion.PageEnter { CryPage(repo, { feature = null }, onSounds, modifier) }; return }
@@ -147,7 +151,6 @@ private fun MoreInner(
         "teeth" -> { if (baby != null) { com.berkeozkul.babylog.ui.motion.PageEnter { TeethPage(repo, baby, { feature = null }, modifier) }; return } }
         "emergency" -> { com.berkeozkul.babylog.ui.motion.PageEnter { EmergencyCardPage(repo, baby?.birthDate.orEmpty(), backupIo, baby?.name.orEmpty(), { feature = null }, modifier) }; return }
     }
-    var category by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf<String?>(null) }
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     if (repo == null || baby == null) return
     val open: (String) -> Unit = { id ->
@@ -162,15 +165,17 @@ private fun MoreInner(
             id == "routines" -> routines = true
             id == "family" -> onFamilySync()
             id == "shift" -> onShift()
-            else -> feature = id
+            else -> { feature = id; cameFromFeature = true }
         }
     }
     val cat = category?.let { n -> MoreCategory.entries.firstOrNull { it.name == n } }
     if (cat != null) {
-        com.berkeozkul.babylog.ui.motion.PageEnter { MoreCategoryPage(repo, baby, cat, open, { category = null }, modifier) }
+        // Özellikten geri dönüşte kategori geri-kayma ile girer; hub'dan ilk açılışta ileri giriş.
+        if (cameFromFeature) MoreCategoryPage(repo, baby, cat, open, { category = null }, modifier.then(catBackMod))
+        else com.berkeozkul.babylog.ui.motion.PageEnter { MoreCategoryPage(repo, baby, cat, open, { category = null }, modifier) }
         return
     }
-    MoreHub(repo, baby, open, { category = it.name }, { onSettings(true) }, onAssistant, modifier.then(backMod))
+    MoreHub(repo, baby, open, { category = it.name; cameFromFeature = false }, { onSettings(true) }, onAssistant, modifier.then(backMod))
 }
 
 @Composable
