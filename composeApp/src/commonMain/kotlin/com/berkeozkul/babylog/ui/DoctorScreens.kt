@@ -299,9 +299,28 @@ private fun DoctorInner(
                         }
                     }
                 }
-            } else {
+            }
+            // Diğer yaklaşan randevular (birden fazla randevu eklenebilir)
+            upcoming.drop(1).forEach { a ->
                 Row(
-                    Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp).fillMaxWidth().heightIn(min = 52.dp).clip(RoundedCornerShape(14.dp))
+                    Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp).fillMaxWidth().heightIn(min = 56.dp).clip(RoundedCornerShape(14.dp))
+                        .background(c.surface).border(1.dp, c.border, RoundedCornerShape(14.dp))
+                        .combinedClickable(onClick = { pageId = a.id; page = "exam" }, onLongClick = { confirmDelete = a }).padding(horizontal = 16.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(LineIcons.Calendar, null, tint = c.textMuted, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(10.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(apptLine(a), fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong)
+                        listOfNotNull(a.day()?.let(::trShortDate), a.m().doctor, a.m().place).joinToString(" · ").takeIf { it.isNotBlank() }?.let {
+                            Text(it, fontSize = 13.sp, color = c.textMuted)
+                        }
+                    }
+                }
+            }
+            run {
+                Row(
+                    Modifier.padding(start = 20.dp, end = 20.dp, top = if (next != null) 8.dp else 16.dp).fillMaxWidth().heightIn(min = 52.dp).clip(RoundedCornerShape(14.dp))
                         .background(c.surface).border(1.dp, c.border, RoundedCornerShape(14.dp)).clickable { addAppt = true }.padding(horizontal = 16.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {

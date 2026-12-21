@@ -87,6 +87,7 @@ internal enum class HealthTab(val title: String) {
     CARE("Rutinler"),
     EMERGENCY("Acil durum kartı"),
     REPORT("Rapor"),
+    ALL("Tüm sağlık kayıtları"),
 }
 
 
@@ -116,6 +117,7 @@ fun HealthScreen(repo: Repository, baby: Baby, backupIo: BackupIo, modifier: Mod
         HealthTab.VACCINES -> VaccineCalendarPage(repo, baby, back, Modifier.fillMaxSize(), notifier)
         HealthTab.ILLNESS -> HealthRecordsPage(repo, back, Modifier.fillMaxSize(), baby)
         HealthTab.DOCTOR -> DoctorPage(repo, baby, backupIo, back, Modifier.fillMaxSize(), notifier, photoPicker = photoPicker, onReport = { tab = HealthTab.REPORT }, onVaccines = { tab = HealthTab.VACCINES }, onMeds = { tab = HealthTab.ILLNESS })
+        HealthTab.ALL -> HealthAllRecordsPage(repo, back, Modifier.fillMaxSize())
         HealthTab.APPTS -> AppointmentsPage(repo, backupIo, back, { tab = HealthTab.DOCTOR }, { tab = HealthTab.REPORT }, Modifier.fillMaxSize())
         HealthTab.EMERGENCY -> EmergencyCardPage(repo, baby.birthDate, backupIo, baby.name, back, Modifier.fillMaxSize())
         HealthTab.REPORT -> DoctorReportPage(repo, baby, backupIo, back, Modifier.fillMaxSize())

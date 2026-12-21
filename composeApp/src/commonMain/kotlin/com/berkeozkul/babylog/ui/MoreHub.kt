@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -23,6 +24,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.Icon
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -257,7 +259,7 @@ internal fun MoreHub(
                     .background(c.surface).border(1.dp, c.border, RoundedCornerShape(14.dp)).padding(horizontal = 14.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Icon(LineIcons.Search, null, tint = c.textMuted, modifier = Modifier.size(20.dp))
+                Icon(androidx.compose.material.icons.Icons.Filled.Search, null, tint = c.textMuted, modifier = Modifier.size(20.dp))
                 Box(Modifier.weight(1f)) {
                     if (query.isEmpty()) Text("Özellik ara (ör. mama, aşı)", fontSize = 16.sp, color = c.textMuted)
                     BasicTextField(query, { query = it.take(40) }, singleLine = true, cursorBrush = SolidColor(c.action),
@@ -330,12 +332,12 @@ internal fun MoreHub(
             SectionTitle("Tümü", null)
             Column(Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 MoreCategory.entries.chunked(2).forEach { row ->
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(Modifier.height(androidx.compose.foundation.layout.IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         row.forEach { cat ->
                             val items = FeatureRegistry.inCategory(cat).filter { ageDays >= it.minAgeDays }
                             val newCount = items.count { it.isNew && (opens[it.id] ?: 0) == 0 }
                             Column(
-                                Modifier.weight(1f).height(96.dp).clip(RoundedCornerShape(14.dp)).background(c.surface)
+                                Modifier.weight(1f).fillMaxHeight().heightIn(min = 96.dp).clip(RoundedCornerShape(14.dp)).background(c.surface)
                                     .border(1.dp, c.border, RoundedCornerShape(14.dp)).clickable(role = Role.Button) { onCategory(cat) }.padding(14.dp),
                                 verticalArrangement = Arrangement.spacedBy(6.dp),
                             ) {
@@ -345,7 +347,7 @@ internal fun MoreHub(
                                     if (newCount > 0) NewBadge()
                                 }
                                 Text(cat.title, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong)
-                                Text("${items.size} özellik", fontSize = 13.sp, color = c.textMuted, maxLines = 1)
+                                Text("${items.size} özellik", fontSize = 13.sp, color = c.textMuted)
                             }
                         }
                         if (row.size == 1) Spacer(Modifier.weight(1f))
@@ -381,12 +383,12 @@ private fun PinnedRow(pins: List<String>, sub: (Feature) -> String, onOpen: (Str
     var dragging by remember { mutableStateOf<String?>(null) }
     var dragX by remember { mutableFloatStateOf(0f) }
     var slot by remember { mutableIntStateOf(1) }
-    Row(Modifier.padding(horizontal = 20.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Row(Modifier.padding(horizontal = 20.dp).fillMaxWidth().height(androidx.compose.foundation.layout.IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         order.forEach { id ->
             val f = FeatureRegistry.byId(id) ?: return@forEach
             val isDrag = dragging == id
             Column(
-                Modifier.weight(1f).height(104.dp)
+                Modifier.weight(1f).fillMaxHeight().heightIn(min = 104.dp)
                     .onSizeChanged { slot = it.width + 8 }
                     .graphicsLayer { if (isDrag) { translationX = dragX; scaleX = 1.05f; scaleY = 1.05f; shadowElevation = 12f } }
                     .clip(RoundedCornerShape(14.dp)).background(if (isDrag) c.actionContainer else c.surface)
@@ -408,8 +410,8 @@ private fun PinnedRow(pins: List<String>, sub: (Feature) -> String, onOpen: (Str
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 Icon(f.icon, null, tint = c.textStrong, modifier = Modifier.size(22.dp))
-                Text(f.name, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong, maxLines = 2)
-                Text(sub(f), fontSize = 11.sp, color = c.textMuted, maxLines = 1)
+                Text(f.name, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong)
+                Text(sub(f), fontSize = 11.sp, color = c.textMuted, maxLines = 2)
             }
         }
         repeat(4 - order.size) { Spacer(Modifier.weight(1f)) }

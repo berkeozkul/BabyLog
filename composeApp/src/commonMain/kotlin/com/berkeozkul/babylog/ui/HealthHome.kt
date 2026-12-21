@@ -114,7 +114,7 @@ internal fun HealthHome(repo: Repository, baby: Baby, modifier: Modifier, onNavi
     val routines = CARE_ITEMS.filter { !it.forMom && it.key !in CustomCare.hidden }
     val devCount = devDone.count { d -> DEV_ITEMS.any { it.key == d.itemKey } }
     val careDone by repo.careSince(today.minus(DatePeriod(days = 14)).toString()).collectAsState(initial = emptyList())
-    val babyCare = careDone.mapNotNull { d -> CARE_ITEMS.firstOrNull { it.key == d.itemKey && !it.forMom }?.let { item ->
+    val babyCare = careDone.mapNotNull { d -> (CARE_ITEMS + CustomCare.items).firstOrNull { it.key == d.itemKey && !it.forMom }?.let { item ->
         val t = item.time.takeIf { it.matches(Regex("\\d{2}:\\d{2}")) } ?: "00:00"
         "${d.date}T$t" to (item to d.date)
     } }
@@ -302,7 +302,7 @@ internal fun HealthHome(repo: Repository, baby: Baby, modifier: Modifier, onNavi
             item {
                 Row(Modifier.padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 6.dp).fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
                     Text("Son sağlık kayıtları", fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong, modifier = Modifier.weight(1f))
-                    Text("Tümü", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = c.action, modifier = Modifier.clickable { onNavigate(HealthTab.ILLNESS) })
+                    Text("Tümü", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = c.action, modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { onNavigate(HealthTab.ALL) }.padding(horizontal = 8.dp, vertical = 12.dp))
                 }
             }
             if (recent.isEmpty()) item {
@@ -534,5 +534,38 @@ private fun CareRecentRow(title: String, sub: String) {
             Text(title, fontSize = 15.sp, fontWeight = FontWeight.Medium, color = c.textStrong, maxLines = 1)
             Text(sub, fontSize = 13.sp, color = c.textMuted)
         }
+    }
+}
+
+/** "Son sağlık kayıtları › Tümü": ateş, ilaç, belirti, aşı ve takviyeler tarih sırasıyla. */
+@Composable
+internal fun HealthAllRecordsPage(repo: Repository, onBack: () -> Unit, modifier: Modifier = Modifier) {
+    val c = LocalBebekColors.current
+    val today = Repository.today()
+    val temps by repo.eventsOfType("TEMP", 200).collectAsState(initial = emptyList())
+    val meds by repo.eventsOfType("MED", 300).collectAsState(initial = emptyList())
+    val symptoms by repo.eventsOfType("SYMPTOM", 200).collectAsState(initial = emptyList())
+    val vaccines by repo.vaccinesDone().collectAsState(initial = emptyList())
+    val care by repo.careSince(today.minus(DatePeriod(days = 90)).toString()).collectAsState(initial = emptyList())
+    val careRows = care.mapNotNull { d -> (CARE_ITEMS + CustomCare.items).firstOrNull { it.key == d.itemKey && !it.forMom }?.let { item ->
+        val t = item.time.takeIf { it.matches(Regex("\\d{2}:\\d{2}")) } ?: "00:00"
+        "${d.date}T$t" to (item to d.date)
+    } }
+    val all: List<Pair<String, Any>> = ((temps + meds + symptoms).map { it.at to (it as Any) } +
+        vaccines.map { it.doneDate to (it as Any) } + careRows).sortedByDescending { it.first }
+    DetailPage("Tüm sağlık kayıtları", onBack, modifier, subtitle = "${all.size} kayıt") {
+        if (all.isEmpty()) Text("Henüz sağlık kaydı yok.", fontSize = 15.sp, color = c.textMuted, modifier = Modifier.padding(20.dp))
+        all.forEach { (_, x) ->
+            when (x) {
+                is Pair<*, *> -> {
+                    val item = x.first as com.berkeozkul.babylog.model.CareItem
+                    val d = runCatching { LocalDate.parse(x.second as String) }.getOrNull()
+                    CareRecentRow(item.name.substringBefore(" ·"), listOfNotNull(d?.let { if (it == today) "Bugün" else trShortDate(it) }, item.time.takeIf { it.isNotBlank() }).joinToString(" "))
+                }
+                is Event -> RecentRow(x, today)
+                is com.berkeozkul.babylog.db.VaccineDone -> VaccineRow(x, today)
+            }
+        }
+        Spacer(Modifier.height(24.dp))
     }
 }
