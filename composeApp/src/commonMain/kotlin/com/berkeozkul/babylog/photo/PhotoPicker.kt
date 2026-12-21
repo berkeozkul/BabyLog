@@ -8,6 +8,8 @@ enum class PhotoSource { GALLERY, CAMERA }
  */
 expect class PhotoPicker {
     fun pick(source: PhotoSource, onResult: (String?) -> Unit)
+    /** Kamerayı açar; [guidePath] verilirse vizörün üstünde yarı saydam gösterir (iOS). */
+    fun pickCameraWithGuide(guidePath: String?, onResult: (String?) -> Unit)
 }
 
 /**

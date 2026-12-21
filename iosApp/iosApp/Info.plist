@@ -26,6 +26,12 @@
 	<string>$(CURRENT_PROJECT_VERSION)</string>
 	<key>CADisableMinimumFrameDurationOnPhone</key>
 	<true/>
+	<key>NSCalendarsFullAccessUsageDescription</key>
+	<string>Doktor randevularını takviminize eklemek için.</string>
+	<key>NSCalendarsUsageDescription</key>
+	<string>Doktor randevularını takviminize eklemek için.</string>
+	<key>NSCalendarsWriteOnlyAccessUsageDescription</key>
+	<string>Doktor randevularını takviminize eklemek için.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>Bebeğinizin anılarına fotoğraf eklemek için kamera kullanılır.</string>
 	<key>NSMicrophoneUsageDescription</key>

@@ -154,6 +154,7 @@ struct BabyLogWidgetBundle: WidgetBundle {
     var body: some Widget {
         BabyLogWidget(); BabyLockWidget(); BabyLiveActivity()
         BabyTodayWidget(); BabyQuickWidget(); BabyMemoryWidget(); BabyMilkWidget(); BabyFamilyWidget()
+        BabyEmergencyWidget()
         if #available(iOSApplicationExtension 18.0, *) { SleepControl() }
     }
 }
@@ -1192,4 +1193,42 @@ struct SleepToggleIntent: SetValueIntent, LiveActivityIntent {
     @Parameter(title: "Uyuyor") var value: Bool
     init() {}
     func perform() async throws -> some IntentResult { .result() }
+}
+
+// MARK: - Kilit ekranı: acil durum kartı (uygulamadaki "Acil durum kartı" bilgisinden)
+struct EmergencyEntry: TimelineEntry { let date: Date }
+
+struct EmergencyProvider: TimelineProvider {
+    func placeholder(in context: Context) -> EmergencyEntry { .init(date: Date()) }
+    func getSnapshot(in context: Context, completion: @escaping (EmergencyEntry) -> Void) { completion(.init(date: Date())) }
+    func getTimeline(in context: Context, completion: @escaping (Timeline<EmergencyEntry>) -> Void) {
+        completion(Timeline(entries: [.init(date: Date())], policy: .after(Date().addingTimeInterval(30 * 60))))
+    }
+}
+
+struct BabyEmergencyWidgetView: View {
+    let entry: EmergencyEntry
+    private func v(_ k: String) -> String { groupDefaults.string(forKey: k) ?? "" }
+    var body: some View {
+        let name = v("emergency_name"), blood = v("emergency_blood"), allergy = v("emergency_allergy")
+        let parent = v("emergency_parent"), phone = v("emergency_parent_phone")
+        VStack(alignment: .leading, spacing: 1) {
+            Text("ACİL · " + (name.isEmpty ? "Bebek" : name) + (blood.isEmpty ? "" : " · \(blood)"))
+                .font(.system(size: 12, weight: .bold)).lineLimit(1).widgetAccentable()
+            Text("Alerji: " + (allergy.isEmpty ? "girilmedi" : allergy)).font(.system(size: 12)).lineLimit(1)
+            if !phone.isEmpty { Text((parent.isEmpty ? "Ebeveyn" : parent) + ": " + phone).font(.system(size: 12, weight: .semibold)).lineLimit(1).monospacedDigit() }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .widgetURL(URL(string: "babylog://open"))
+        .containerBackground(.clear, for: .widget)
+    }
+}
+
+struct BabyEmergencyWidget: Widget {
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: "BabyEmergencyWidget", provider: EmergencyProvider()) { BabyEmergencyWidgetView(entry: $0) }
+            .configurationDisplayName("Acil durum kartı")
+            .description("Kan grubu, alerji ve ebeveyn telefonu kilit ekranında.")
+            .supportedFamilies([.accessoryRectangular])
+    }
 }

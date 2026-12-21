@@ -140,9 +140,9 @@ private fun MoreInner(
         "caregiver" -> { com.berkeozkul.babylog.ui.motion.PageEnter { CaregiverPage(repo, baby?.name.orEmpty(), backupIo, { feature = null }, onFamilySync, modifier) }; return }
         "book" -> { com.berkeozkul.babylog.ui.motion.PageEnter { FirstYearBookPage(repo, baby?.name.orEmpty(), baby?.birthDate.orEmpty(), backupIo, { feature = null }, modifier) }; return }
         "appts" -> { com.berkeozkul.babylog.ui.motion.PageEnter { AppointmentsPage(repo, backupIo, { feature = null }, { HealthDeepLink.openDoctor = true; onDoctor() }, { HealthDeepLink.openReport = true; onDoctor() }, modifier) }; return }
-        "monthly" -> { com.berkeozkul.babylog.ui.motion.PageEnter { MonthlyPhotoPage(repo, baby?.birthDate.orEmpty(), photoPicker, { feature = null }, modifier) }; return }
+        "monthly" -> { com.berkeozkul.babylog.ui.motion.PageEnter { MonthlyPhotoPage(repo, baby?.birthDate.orEmpty(), photoPicker, backupIo, { feature = null }, modifier) }; return }
         "travel" -> { com.berkeozkul.babylog.ui.motion.PageEnter { TravelPage(repo, { feature = null }, modifier) }; return }
-        "emergency" -> { com.berkeozkul.babylog.ui.motion.PageEnter { EmergencyCardPage(repo, baby?.birthDate.orEmpty(), { feature = null }, modifier) }; return }
+        "emergency" -> { com.berkeozkul.babylog.ui.motion.PageEnter { EmergencyCardPage(repo, baby?.birthDate.orEmpty(), backupIo, baby?.name.orEmpty(), { feature = null }, modifier) }; return }
     }
     val memories = repo?.milestones()?.androidx_collect()
     androidx.compose.runtime.LaunchedEffect(repo) { if (repo != null) Members.load(repo) }

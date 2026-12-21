@@ -373,7 +373,7 @@ private val EMERGENCY_FIELDS = listOf(
 )
 
 @Composable
-internal fun EmergencyCardPage(repo: Repository, babyBirth: String, onBack: () -> Unit, modifier: Modifier = Modifier) {
+internal fun EmergencyCardPage(repo: Repository, babyBirth: String, backupIo: com.berkeozkul.babylog.data.BackupIo?, babyName: String, onBack: () -> Unit, modifier: Modifier = Modifier) {
     val c = LocalBebekColors.current
     val scope = rememberCoroutineScope()
     val uri = LocalUriHandler.current
@@ -383,6 +383,8 @@ internal fun EmergencyCardPage(repo: Repository, babyBirth: String, onBack: () -
     var tick by remember { mutableIntStateOf(0) }
     LaunchedEffect(tick) {
         values = EMERGENCY_FIELDS.associate { (k, _) -> k to repo.getSetting(k).orEmpty() }
+        // Kilit ekranı / ana ekran widget'ı güncel kalsın.
+        backupIo?.publishEmergencyCard(values + ("emergency_name" to babyName))
         weight = repo.latestGrowth()?.weightKg
     }
     fun v(k: String) = values[k].orEmpty()

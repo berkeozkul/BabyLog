@@ -45,6 +45,7 @@ import kotlinx.coroutines.launch
 import kotlinx.datetime.DatePeriod
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
+import kotlinx.datetime.toInstant
 import kotlinx.datetime.plus
 import kotlinx.datetime.monthsUntil
 import kotlinx.datetime.offsetAt
@@ -142,7 +143,13 @@ internal fun AppointmentsPage(repo: Repository, backupIo: com.berkeozkul.babylog
                     Text(if (d == today) "Bugün" else trShortDate(d), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong)
                 }
                 if (backupIo != null) SecondaryAction("Takvime ekle", Modifier.padding(top = 8.dp)) {
-                    backupIo.shareText("randevu_${d}.ics", appointmentIcs(a.text, d, a.m().time, a.m().place), "text/calendar")
+                    val hm = a.m().time?.split(":")?.mapNotNull { it.trim().toIntOrNull() }?.takeIf { it.size == 2 }
+                    val start = kotlinx.datetime.LocalDateTime(d.year, d.monthNumber, d.dayOfMonth, hm?.get(0) ?: 9, hm?.get(1) ?: 0)
+                        .toInstant(TimeZone.currentSystemDefault()).toEpochMilliseconds()
+                    backupIo.addCalendarEvent(a.text, start, if (hm == null) 1440 else 45, a.m().place, allDay = hm == null) { ok ->
+                        // İzin verilmezse eski yol: .ics dosyası paylaş.
+                        if (!ok) backupIo.shareText("randevu_${d}.ics", appointmentIcs(a.text, d, a.m().time, a.m().place), "text/calendar")
+                    }
                 }
             }
         }
@@ -154,7 +161,7 @@ internal fun AppointmentsPage(repo: Repository, backupIo: com.berkeozkul.babylog
 // ───────────────────────────── 9. Aylık fotoğraf
 
 @Composable
-internal fun MonthlyPhotoPage(repo: Repository, birth: String, picker: com.berkeozkul.babylog.photo.PhotoPicker?, onBack: () -> Unit, modifier: Modifier = Modifier) {
+internal fun MonthlyPhotoPage(repo: Repository, birth: String, picker: com.berkeozkul.babylog.photo.PhotoPicker?, backupIo: com.berkeozkul.babylog.data.BackupIo?, onBack: () -> Unit, modifier: Modifier = Modifier) {
     val c = LocalBebekColors.current
     val scope = rememberCoroutineScope()
     val months = runCatching { LocalDate.parse(birth.take(10)).monthsUntil(Repository.today()) }.getOrDefault(0)
@@ -168,8 +175,11 @@ internal fun MonthlyPhotoPage(repo: Repository, birth: String, picker: com.berke
     LaunchedEffect(playing) { frame = 0; while (playing && ordered.isNotEmpty()) { delay(900); frame = (frame + 1) % ordered.size } }
     fun take(source: PhotoSource) {
         guide = false
-        picker?.pick(source) { p -> if (p != null) scope.launch { repo.setSetting("monthly_photo_$months", p); tick++ } }
+        val done: (String?) -> Unit = { p -> if (p != null) scope.launch { repo.setSetting("monthly_photo_$months", p); tick++ } }
+        if (source == PhotoSource.CAMERA) picker?.pickCameraWithGuide(photos[months - 1], done) else picker?.pick(source, done)
     }
+    var making by remember { mutableStateOf(false) }
+    var videoMsg by remember { mutableStateOf<String?>(null) }
     Column(modifier.fillMaxWidth().background(c.background).verticalScroll(rememberScrollState())) {
         Head4("Aylık fotoğraf", "Her ay aynı açı, aynı yer", NiniState.HAPPY, onBack)
         val shown = if (playing) ordered.getOrNull(frame) else photos[months] ?: photos[months - 1]
@@ -195,6 +205,14 @@ internal fun MonthlyPhotoPage(repo: Repository, birth: String, picker: com.berke
             PrimaryAction("Çek", modifier = Modifier.weight(1f), top = 0.dp) { if (photos[months - 1] != null) guide = true else take(PhotoSource.CAMERA) }
         }
         SecondaryAction("Galeriden seç", Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) { take(PhotoSource.GALLERY) }
+        if (backupIo != null && ordered.size >= 2) {
+            SecondaryAction(if (making) "Video hazırlanıyor…" else "Video yap (${ordered.size} ay)", Modifier.padding(horizontal = 20.dp)) {
+                if (!making) { making = true; videoMsg = null
+                    backupIo.makeSlideshowVideo(ordered, 1.5) { path -> making = false
+                        if (path != null) backupIo.shareVideo(path) else videoMsg = "Video oluşturulamadı." } }
+            }
+            videoMsg?.let { Text(it, fontSize = 14.sp, color = c.error, modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp)) }
+        }
         Spacer(Modifier.height(24.dp))
     }
     // Rehber: geçen ayın fotoğrafı yarı saydam; aynı açıyı yakalamak için kameradan önce bakılır.

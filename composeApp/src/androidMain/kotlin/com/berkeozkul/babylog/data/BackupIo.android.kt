@@ -6,6 +6,8 @@ import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.FileProvider
 import java.io.File
+import kotlinx.coroutines.launch
+import androidx.glance.appwidget.updateAll
 
 actual class BackupIo(private val activity: ComponentActivity) {
 
@@ -244,6 +246,65 @@ actual class BackupIo(private val activity: ComponentActivity) {
         }.onFailure {
             callback = null
             onContent(null)
+        }
+    }
+
+    actual fun addCalendarEvent(title: String, startEpochMs: Long, durationMin: Int, location: String?, allDay: Boolean, onDone: (Boolean) -> Unit) {
+        // Takvim uygulaması dolu formla açılır; kullanıcı "Kaydet"e basar (izin gerekmez).
+        val ok = runCatching {
+            val i = Intent(Intent.ACTION_INSERT).apply {
+                data = android.provider.CalendarContract.Events.CONTENT_URI
+                putExtra(android.provider.CalendarContract.Events.TITLE, title)
+                putExtra(android.provider.CalendarContract.EXTRA_EVENT_BEGIN_TIME, startEpochMs)
+                putExtra(android.provider.CalendarContract.EXTRA_EVENT_END_TIME, startEpochMs + durationMin * 60_000L)
+                putExtra(android.provider.CalendarContract.EXTRA_EVENT_ALL_DAY, allDay)
+                putExtra(android.provider.CalendarContract.Events.HAS_ALARM, 1)
+                location?.let { putExtra(android.provider.CalendarContract.Events.EVENT_LOCATION, it) }
+            }
+            activity.startActivity(i)
+        }.isSuccess
+        onDone(ok)
+    }
+
+    @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+    actual fun makeSlideshowVideo(paths: List<String>, secondsEach: Double, onDone: (String?) -> Unit) {
+        val files = paths.map { File(com.berkeozkul.babylog.photo.resolvePhotoPath(it)) }.filter { it.exists() }
+        if (files.isEmpty()) { onDone(null); return }
+        val out = File(File(activity.cacheDir, "videos").apply { mkdirs() }, "aylik_${System.currentTimeMillis()}.mp4")
+        runCatching {
+            val size = androidx.media3.effect.Presentation.createForWidthAndHeight(1080, 1440, androidx.media3.effect.Presentation.LAYOUT_SCALE_TO_FIT)
+            val items = files.map { f ->
+                androidx.media3.transformer.EditedMediaItem.Builder(
+                    androidx.media3.common.MediaItem.Builder().setUri(android.net.Uri.fromFile(f))
+                        .setImageDurationMs((secondsEach * 1000).toLong()).build()
+                ).setFrameRate(30).setEffects(androidx.media3.transformer.Effects(emptyList(), listOf(size))).build()
+            }
+            val composition = androidx.media3.transformer.Composition.Builder(androidx.media3.transformer.EditedMediaItemSequence(items)).build()
+            androidx.media3.transformer.Transformer.Builder(activity)
+                .setVideoMimeType(androidx.media3.common.MimeTypes.VIDEO_H264)
+                .addListener(object : androidx.media3.transformer.Transformer.Listener {
+                    override fun onCompleted(composition: androidx.media3.transformer.Composition, exportResult: androidx.media3.transformer.ExportResult) { onDone(out.absolutePath) }
+                    override fun onError(composition: androidx.media3.transformer.Composition, exportResult: androidx.media3.transformer.ExportResult, exportException: androidx.media3.transformer.ExportException) { onDone(null) }
+                }).build()
+                .start(composition, out.absolutePath)
+        }.onFailure { onDone(null) }
+    }
+
+    actual fun shareVideo(path: String) {
+        runCatching {
+            val uri = FileProvider.getUriForFile(activity, "${activity.packageName}.fileprovider", File(path))
+            val intent = Intent(Intent.ACTION_SEND).apply {
+                type = "video/mp4"; putExtra(Intent.EXTRA_STREAM, uri); addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            activity.startActivity(Intent.createChooser(intent, "Paylaş"))
+        }
+    }
+
+    /** Android widget'ı bilgiyi doğrudan veritabanından okur; burada yalnızca yenilenir. */
+    actual fun publishEmergencyCard(values: Map<String, String>) {
+        val ctx = activity.applicationContext
+        kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Default).launch {
+            runCatching { com.berkeozkul.babylog.widget.EmergencyGlance().updateAll(ctx) }
         }
     }
 }

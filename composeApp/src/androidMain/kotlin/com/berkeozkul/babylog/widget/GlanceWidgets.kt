@@ -85,6 +85,7 @@ suspend fun refreshGlance(context: Context) {
     runCatching { TodayGlance().updateAll(context) }
     runCatching { QuickGlance().updateAll(context) }
     runCatching { MilkGlance().updateAll(context) }
+    runCatching { EmergencyGlance().updateAll(context) }
 }
 
 // ---------- Bugün ----------
@@ -227,3 +228,29 @@ class MilkGlance : GlanceAppWidget() {
 }
 
 class MilkGlanceReceiver : GlanceAppWidgetReceiver() { override val glanceAppWidget = MilkGlance() }
+
+// ---------- Acil durum kartı ----------
+// Android telefonlarda kilit ekranına widget konamaz; ana ekran widget'ı olarak sunulur.
+class EmergencyGlance : GlanceAppWidget() {
+    override suspend fun provideGlance(context: Context, id: GlanceId) {
+        val repo = AppGraph.repository(context)
+        val accent = accentOf(repo)
+        val name = repo.babies().first().firstOrNull()?.name.orEmpty()
+        val blood = repo.getSetting("emergency_blood").orEmpty()
+        val allergy = repo.getSetting("emergency_allergy").orEmpty()
+        val parent = repo.getSetting("emergency_parent").orEmpty()
+        val phone = repo.getSetting("emergency_parent_phone").orEmpty()
+        provideContent {
+            Themed(accent) {
+                Column(GlanceModifier.fillMaxSize().background(GlanceTheme.colors.surface).cornerRadius(20.dp).padding(14.dp).clickable(openApp)) {
+                    Text("ACİL DURUM", style = TextStyle(color = GlanceTheme.colors.primary, fontSize = 12.sp, fontWeight = FontWeight.Bold))
+                    Text(name.ifBlank { "Bebek" } + if (blood.isNotBlank()) " · $blood" else "", style = TextStyle(color = GlanceTheme.colors.onSurface, fontSize = 17.sp, fontWeight = FontWeight.Bold))
+                    Text("Alerji: " + allergy.ifBlank { "girilmedi" }, style = TextStyle(color = GlanceTheme.colors.onSurface, fontSize = 13.sp), maxLines = 2)
+                    if (phone.isNotBlank()) Text("${parent.ifBlank { "Ebeveyn" }}: $phone", style = TextStyle(color = GlanceTheme.colors.onSurface, fontSize = 13.sp, fontWeight = FontWeight.Medium))
+                }
+            }
+        }
+    }
+}
+
+class EmergencyGlanceReceiver : GlanceAppWidgetReceiver() { override val glanceAppWidget = EmergencyGlance() }

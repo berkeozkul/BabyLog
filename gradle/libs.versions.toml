@@ -15,6 +15,9 @@ android-minSdk = "24"
 android-targetSdk = "36"
 
 [libraries]
+media3-transformer = { module = "androidx.media3:media3-transformer", version = "1.5.1" }
+media3-effect = { module = "androidx.media3:media3-effect", version = "1.5.1" }
+media3-common = { module = "androidx.media3:media3-common", version = "1.5.1" }
 glance-appwidget = { module = "androidx.glance:glance-appwidget", version = "1.1.1" }
 glance-material3 = { module = "androidx.glance:glance-material3", version = "1.1.1" }
 androidx-work-runtime = { module = "androidx.work:work-runtime-ktx", version = "2.10.1" }

@@ -6,7 +6,12 @@ import kotlinx.cinterop.allocArray
 import kotlinx.cinterop.set
 import kotlinx.cinterop.usePinned
 import kotlinx.cinterop.addressOf
+import kotlinx.cinterop.alloc
+import kotlinx.cinterop.ptr
+import kotlinx.cinterop.value
 import platform.Foundation.create
+import platform.Foundation.timeIntervalSince1970
+import platform.Foundation.dateWithTimeIntervalSince1970
 import androidx.compose.ui.graphics.asSkiaBitmap
 import platform.UIKit.drawAtPoint
 import platform.UIKit.sizeWithAttributes
@@ -218,6 +223,47 @@ actual class BackupIo {
         rootController()?.presentViewController(activityVc, animated = true, completion = null)
     }
 
+    actual fun addCalendarEvent(title: String, startEpochMs: Long, durationMin: Int, location: String?, allDay: Boolean, onDone: (Boolean) -> Unit) {
+        val store = platform.EventKit.EKEventStore()
+        val save: () -> Boolean = {
+            runCatching {
+                val ev = platform.EventKit.EKEvent.eventWithEventStore(store)
+                ev.title = title
+                ev.startDate = platform.Foundation.NSDate.dateWithTimeIntervalSince1970(startEpochMs / 1000.0)
+                ev.endDate = platform.Foundation.NSDate.dateWithTimeIntervalSince1970(startEpochMs / 1000.0 + durationMin * 60.0)
+                ev.allDay = allDay
+                location?.let { ev.location = it }
+                ev.calendar = store.defaultCalendarForNewEvents
+                ev.addAlarm(platform.EventKit.EKAlarm.alarmWithRelativeOffset(-86_400.0))
+                store.saveEvent(ev, platform.EventKit.EKSpan.EKSpanThisEvent, null)
+            }.getOrDefault(false)
+        }
+        store.requestAccessToEntityType(platform.EventKit.EKEntityType.EKEntityTypeEvent) { granted, _ ->
+            val ok = granted && save()
+            dispatch_async(dispatch_get_main_queue()) { onDone(ok) }
+        }
+    }
+
+    actual fun makeSlideshowVideo(paths: List<String>, secondsEach: Double, onDone: (String?) -> Unit) {
+        val images = paths.mapNotNull { platform.UIKit.UIImage.imageWithContentsOfFile(com.berkeozkul.babylog.photo.resolvePhotoPath(it)) }
+        if (images.isEmpty()) { onDone(null); return }
+        platform.darwin.dispatch_async(platform.darwin.dispatch_get_global_queue(0, 0u)) {
+            val out = runCatching { writeSlideshow(images, secondsEach) }.getOrNull()
+            dispatch_async(dispatch_get_main_queue()) { onDone(out) }
+        }
+    }
+
+    actual fun shareVideo(path: String) {
+        val activityVc = UIActivityViewController(activityItems = listOf(NSURL.fileURLWithPath(path)), applicationActivities = null)
+        rootController()?.presentViewController(activityVc, animated = true, completion = null)
+    }
+
+    /** Kilit ekranı widget'ı App Group'tan okur. */
+    actual fun publishEmergencyCard(values: Map<String, String>) {
+        val g = platform.Foundation.NSUserDefaults(suiteName = "group.com.berkeozkul.babylog")
+        values.forEach { (k, v) -> g.setObject(v, forKey = k) }
+    }
+
     actual fun shareMessage(text: String) {
         val activityVc = UIActivityViewController(activityItems = listOf(text), applicationActivities = null)
         rootController()?.presentViewController(activityVc, animated = true, completion = null)
@@ -261,4 +307,63 @@ private class DocPickerDelegate(
     override fun documentPickerWasCancelled(controller: UIDocumentPickerViewController) {
         onResult(null)
     }
+}
+
+private const val VW = 1080
+private const val VH = 1440
+private const val FPS = 30
+
+@OptIn(kotlinx.cinterop.ExperimentalForeignApi::class)
+private fun writeSlideshow(images: List<platform.UIKit.UIImage>, secondsEach: Double): String? = kotlinx.cinterop.memScoped {
+    val path = NSTemporaryDirectory() + "aylik_${platform.Foundation.NSDate().timeIntervalSince1970.toLong()}.mp4"
+    platform.Foundation.NSFileManager.defaultManager.removeItemAtPath(path, null)
+    val writer = platform.AVFoundation.AVAssetWriter.assetWriterWithURL(NSURL.fileURLWithPath(path), platform.AVFoundation.AVFileTypeMPEG4!!, null) ?: return null
+    val settings = mapOf<Any?, Any?>(
+        platform.AVFoundation.AVVideoCodecKey to platform.AVFoundation.AVVideoCodecTypeH264,
+        platform.AVFoundation.AVVideoWidthKey to VW,
+        platform.AVFoundation.AVVideoHeightKey to VH,
+    )
+    val input = platform.AVFoundation.AVAssetWriterInput.assetWriterInputWithMediaType(platform.AVFoundation.AVMediaTypeVideo!!, outputSettings = settings)
+    val adaptor = platform.AVFoundation.AVAssetWriterInputPixelBufferAdaptor.assetWriterInputPixelBufferAdaptorWithAssetWriterInput(input, sourcePixelBufferAttributes = null)
+    writer.addInput(input)
+    if (!writer.startWriting()) return null
+    writer.startSessionAtSourceTime(platform.CoreMedia.CMTimeMake(0, FPS))
+    val per = (secondsEach * FPS).toLong().coerceAtLeast(1)
+    fun append(img: platform.UIKit.UIImage, frame: Long): Boolean {
+        val pbVar = alloc<platform.CoreVideo.CVPixelBufferRefVar>()
+        platform.CoreVideo.CVPixelBufferCreate(null, VW.toULong(), VH.toULong(), platform.CoreVideo.kCVPixelFormatType_32ARGB, null, pbVar.ptr)
+        val pb = pbVar.value ?: return false
+        platform.CoreVideo.CVPixelBufferLockBaseAddress(pb, 0u)
+        val ctx = platform.CoreGraphics.CGBitmapContextCreate(
+            platform.CoreVideo.CVPixelBufferGetBaseAddress(pb), VW.toULong(), VH.toULong(), 8u,
+            platform.CoreVideo.CVPixelBufferGetBytesPerRow(pb), platform.CoreGraphics.CGColorSpaceCreateDeviceRGB(),
+            platform.CoreGraphics.CGImageAlphaInfo.kCGImageAlphaNoneSkipFirst.value,
+        )
+        platform.CoreGraphics.CGContextSetRGBFillColor(ctx, 0.0, 0.0, 0.0, 1.0)
+        platform.CoreGraphics.CGContextFillRect(ctx, platform.CoreGraphics.CGRectMake(0.0, 0.0, VW.toDouble(), VH.toDouble()))
+        // UIKit çizimi (fotoğrafın yönünü korur): CG koordinatını ters çevir.
+        platform.CoreGraphics.CGContextTranslateCTM(ctx, 0.0, VH.toDouble())
+        platform.CoreGraphics.CGContextScaleCTM(ctx, 1.0, -1.0)
+        platform.UIKit.UIGraphicsPushContext(ctx)
+        val (iw, ih) = img.size.useContents { width to height }
+        val scale = minOf(VW / iw, VH / ih)
+        val w = iw * scale; val h = ih * scale
+        img.drawInRect(platform.CoreGraphics.CGRectMake((VW - w) / 2, (VH - h) / 2, w, h))
+        platform.UIKit.UIGraphicsPopContext()
+        platform.CoreGraphics.CGContextRelease(ctx)
+        platform.CoreVideo.CVPixelBufferUnlockBaseAddress(pb, 0u)
+        var wait = 0
+        while (!input.readyForMoreMediaData && wait++ < 500) platform.posix.usleep(10_000u)
+        val ok = adaptor.appendPixelBuffer(pb, withPresentationTime = platform.CoreMedia.CMTimeMake(frame, FPS))
+        platform.CoreVideo.CVPixelBufferRelease(pb)
+        return ok
+    }
+    images.forEachIndexed { i, img -> if (!append(img, i * per)) { writer.cancelWriting(); return null } }
+    append(images.last(), images.size * per - 1)
+    input.markAsFinished()
+    writer.endSessionAtSourceTime(platform.CoreMedia.CMTimeMake(images.size * per, FPS))
+    val sem = platform.darwin.dispatch_semaphore_create(0)
+    writer.finishWritingWithCompletionHandler { platform.darwin.dispatch_semaphore_signal(sem) }
+    platform.darwin.dispatch_semaphore_wait(sem, platform.darwin.DISPATCH_TIME_FOREVER)
+    if (writer.status == platform.AVFoundation.AVAssetWriterStatusCompleted) path else null
 }

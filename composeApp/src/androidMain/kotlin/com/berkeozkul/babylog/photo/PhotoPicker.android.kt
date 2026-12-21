@@ -35,6 +35,9 @@ actual class PhotoPicker(private val activity: ComponentActivity) {
         cb?.invoke(if (success && file != null) file.absolutePath else null)
     }
 
+    /** Sistem kamera uygulaması üstüne katman koymaya izin vermez; rehber, kameradan önceki ekranda gösterilir. */
+    actual fun pickCameraWithGuide(guidePath: String?, onResult: (String?) -> Unit) = pick(PhotoSource.CAMERA, onResult)
+
     actual fun pick(source: PhotoSource, onResult: (String?) -> Unit) {
         callback = onResult
         when (source) {

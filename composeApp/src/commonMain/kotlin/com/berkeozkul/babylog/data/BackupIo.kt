@@ -18,4 +18,11 @@ expect class BackupIo {
     /** Sistem yazdırma ekranını açar. */
     fun printPdf(fileName: String, doc: com.berkeozkul.babylog.report.PdfDoc)
     fun pickBackup(onContent: (String?) -> Unit)
+    /** Telefonun takvimine etkinlik ekler (bir gün önce hatırlatmalı). onDone: eklendi/açıldı mı. */
+    fun addCalendarEvent(title: String, startEpochMs: Long, durationMin: Int, location: String?, allDay: Boolean, onDone: (Boolean) -> Unit)
+    /** Fotoğraflardan kare başına [secondsEach] sn'lik MP4 yapar; onDone dosya yolu (başarısızsa null). */
+    fun makeSlideshowVideo(paths: List<String>, secondsEach: Double, onDone: (String?) -> Unit)
+    fun shareVideo(path: String)
+    /** Acil kart bilgisini widget'ların okuyacağı yere yazar ve widget'ları yeniler. */
+    fun publishEmergencyCard(values: Map<String, String>)
 }

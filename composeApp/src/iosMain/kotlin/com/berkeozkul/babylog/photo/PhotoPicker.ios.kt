@@ -20,6 +20,10 @@ import platform.PhotosUI.PHPickerViewController
 import platform.PhotosUI.PHPickerViewControllerDelegateProtocol
 import platform.UIKit.UIApplication
 import platform.UIKit.UIImage
+import platform.UIKit.UIImageView
+import platform.UIKit.UIScreen
+import platform.UIKit.UIViewContentMode
+import platform.CoreGraphics.CGRectMake
 import platform.UIKit.UIImageJPEGRepresentation
 import platform.UIKit.UIImagePickerController
 import platform.UIKit.UIImagePickerControllerDelegateProtocol
@@ -64,7 +68,9 @@ actual class PhotoPicker {
         rootController()?.presentViewController(picker, animated = true, completion = null)
     }
 
-    private fun pickCamera(onResult: (String?) -> Unit) {
+    actual fun pickCameraWithGuide(guidePath: String?, onResult: (String?) -> Unit) = pickCamera(onResult, guidePath)
+
+    private fun pickCamera(onResult: (String?) -> Unit, guidePath: String? = null) {
         if (!UIImagePickerController.isSourceTypeAvailable(
                 UIImagePickerControllerSourceType.UIImagePickerControllerSourceTypeCamera
             )
@@ -80,6 +86,20 @@ actual class PhotoPicker {
             onResult(path)
         }
         picker.delegate = cameraDelegate
+        // Geçen ayın fotoğrafı vizörün üstünde yarı saydam: aynı açıyı yakalamak için.
+        guidePath?.let { UIImage.imageWithContentsOfFile(resolvePhotoPath(it)) }?.let { img ->
+            val bounds = UIScreen.mainScreen.bounds
+            val w = bounds.useContents { size.width }
+            val h = w * 4.0 / 3.0                      // kameranın 3:4 önizleme alanı
+            val top = bounds.useContents { (size.height - h) / 2.0 }.coerceAtLeast(0.0)
+            val view = UIImageView(image = img)
+            view.setFrame(CGRectMake(0.0, top, w, h))
+            view.contentMode = UIViewContentMode.UIViewContentModeScaleAspectFill
+            view.clipsToBounds = true
+            view.alpha = 0.35
+            view.userInteractionEnabled = false
+            picker.cameraOverlayView = view
+        }
         rootController()?.presentViewController(picker, animated = true, completion = null)
     }
 }

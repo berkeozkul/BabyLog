@@ -132,7 +132,7 @@ final class BabyLogStore: ObservableObject {
         let family = value.events.filter { ($0.author ?? "").isEmpty == false && $0.author != me }.prefix(3)
         defaults.set(family.map { "\($0.author ?? "")|\(widgetTitle($0.type))|\($0.at.timeOnly)" }.joined(separator: "\n"), forKey: "widget_family")
         WidgetCenter.shared.reloadTimelines(ofKind: "BabyLogWidget")
-        for k in ["BabyTodayWidget", "BabyQuickWidget", "BabyMemoryWidget", "BabyMilkWidget", "BabyFamilyWidget"] { WidgetCenter.shared.reloadTimelines(ofKind: k) }
+        for k in ["BabyTodayWidget", "BabyQuickWidget", "BabyMemoryWidget", "BabyMilkWidget", "BabyFamilyWidget", "BabyEmergencyWidget"] { WidgetCenter.shared.reloadTimelines(ofKind: k) }
         WidgetCenter.shared.reloadTimelines(ofKind: "BabyLockWidget")
     }
     /// "1 sa 30 dk" / "45 dk" → dakika
