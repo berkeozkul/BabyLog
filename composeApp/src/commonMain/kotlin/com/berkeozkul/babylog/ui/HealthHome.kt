@@ -81,6 +81,10 @@ internal fun HealthHome(repo: Repository, baby: Baby, modifier: Modifier, onNavi
     val teeth by repo.teeth().collectAsState(initial = emptyList())
     val devDone by repo.devDone().collectAsState(initial = emptyList())
     var record by remember { mutableStateOf<String?>(null) }
+    androidx.compose.runtime.LaunchedEffect(HealthDeepLink.openFeature) {
+        when (HealthDeepLink.openFeature) { "fever" -> record = "Ateş"; "symptom" -> record = "Belirti"; else -> return@LaunchedEffect }
+        HealthDeepLink.openFeature = null
+    }
 
     val birth = runCatching { LocalDate.parse(baby.birthDate) }.getOrNull()
     val doneMap = doneVaccines.associate { it.vaccineKey to it.doneDate }
@@ -227,10 +231,9 @@ internal fun HealthHome(repo: Repository, baby: Baby, modifier: Modifier, onNavi
             val rows = listOf(
                 Triple(BtIcons.Ilac, "İlaç ve vitaminler", medSub) to HealthTab.ILLNESS,
                 Triple(BtIcons.Ilac, "Günlük takviyeler", "Son 7 gün · düzenle") to HealthTab.CARE,
-                Triple(BtIcons.Doktor, "Doktor", "Randevu, sorular, notlar") to HealthTab.DOCTOR,
-                Triple(BtIcons.Gelisim, "Gelişim", "$devCount / ${DEV_ITEMS.size} adım") to HealthTab.DEV,
-                Triple(BtIcons.Dis, "Dişler", if (teeth.isEmpty()) "Henüz diş yok" else "${teeth.size} diş") to HealthTab.TEETH,
+                Triple(BtIcons.Doktor, "Doktor ve randevular", "Randevu, sorular, takvim") to HealthTab.APPTS,
                 Triple(BtIcons.Rapor, "Doktor raporu", "PDF oluştur") to HealthTab.REPORT,
+                Triple(LineIcons.Warning, "Acil durum kartı", "Kan grubu · alerji · kişiler") to HealthTab.EMERGENCY,
             )
             Column(
                 Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp))

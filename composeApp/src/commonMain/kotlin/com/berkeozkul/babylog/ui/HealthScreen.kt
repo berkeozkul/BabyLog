@@ -83,9 +83,9 @@ internal enum class HealthTab(val title: String) {
     VACCINES("Aşılar"),
     ILLNESS("Kayıtlar"),
     DOCTOR("Doktor"),
-    DEV("Gelişim"),
+    APPTS("Doktor ve randevular"),
     CARE("Rutinler"),
-    TEETH("Dişler"),
+    EMERGENCY("Acil durum kartı"),
     REPORT("Rapor"),
 }
 
@@ -97,6 +97,18 @@ fun HealthScreen(repo: Repository, baby: Baby, backupIo: BackupIo, modifier: Mod
     androidx.compose.runtime.LaunchedEffect(HealthDeepLink.openReport) {
         if (HealthDeepLink.openReport) { tab = HealthTab.REPORT; HealthDeepLink.openReport = false }
     }
+    androidx.compose.runtime.LaunchedEffect(HealthDeepLink.openFeature) {
+        when (HealthDeepLink.openFeature) {
+            "meds" -> tab = HealthTab.ILLNESS
+            "vaccines" -> tab = HealthTab.VACCINES
+            "appts" -> tab = HealthTab.APPTS
+            "report" -> tab = HealthTab.REPORT
+            "emergency" -> tab = HealthTab.EMERGENCY
+            "fever", "symptom" -> { tab = HealthTab.GENERAL; return@LaunchedEffect }   // HealthHome kendisi açar
+            else -> return@LaunchedEffect
+        }
+        HealthDeepLink.openFeature = null
+    }
     androidx.compose.runtime.LaunchedEffect(HealthDeepLink.openDoctor) {
         if (HealthDeepLink.openDoctor) { tab = HealthTab.DOCTOR; HealthDeepLink.openDoctor = false }
     }
@@ -104,8 +116,8 @@ fun HealthScreen(repo: Repository, baby: Baby, backupIo: BackupIo, modifier: Mod
         HealthTab.VACCINES -> VaccineCalendarPage(repo, baby, back, Modifier.fillMaxSize(), notifier)
         HealthTab.ILLNESS -> HealthRecordsPage(repo, back, Modifier.fillMaxSize(), baby)
         HealthTab.DOCTOR -> DoctorPage(repo, baby, backupIo, back, Modifier.fillMaxSize(), notifier, photoPicker = photoPicker, onReport = { tab = HealthTab.REPORT }, onVaccines = { tab = HealthTab.VACCINES }, onMeds = { tab = HealthTab.ILLNESS })
-        HealthTab.TEETH -> TeethPage(repo, baby, back, Modifier.fillMaxSize())
-        HealthTab.DEV -> DevelopmentPage(repo, baby, back, Modifier.fillMaxSize(), photoPicker)
+        HealthTab.APPTS -> AppointmentsPage(repo, backupIo, back, { tab = HealthTab.DOCTOR }, { tab = HealthTab.REPORT }, Modifier.fillMaxSize())
+        HealthTab.EMERGENCY -> EmergencyCardPage(repo, baby.birthDate, backupIo, baby.name, back, Modifier.fillMaxSize())
         HealthTab.REPORT -> DoctorReportPage(repo, baby, backupIo, back, Modifier.fillMaxSize())
         HealthTab.CARE -> Column(Modifier.fillMaxSize()) {
             DetailPage("Günlük takviyeler", back, Modifier.weight(1f), scroll = false) { CareSection(repo, baby) }

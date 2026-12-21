@@ -73,7 +73,7 @@ private fun minsIn(detail: String?) = Regex("(\\d+)\\s*(dk|sa)").findAll(detail.
 
 /** Başlık satırı: sol başlık/alt yazı, sağ üstte bağlama uygun Nini. */
 @Composable
-private fun FeatureHeader(title: String, sub: String, nini: NiniState, onBack: () -> Unit) {
+internal fun FeatureHeader(title: String, sub: String, nini: NiniState, onBack: () -> Unit) {
     val c = LocalBebekColors.current
     Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 16.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(48.dp).clip(CircleShape).clickable(onClick = onBack), contentAlignment = Alignment.Center) {

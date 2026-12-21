@@ -52,6 +52,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.launch
 
 private data class MorePalette(
     val background: Color, val surface: Color, val border: Color, val text: Color,
@@ -142,80 +143,34 @@ private fun MoreInner(
         "appts" -> { com.berkeozkul.babylog.ui.motion.PageEnter { AppointmentsPage(repo, backupIo, { feature = null }, { HealthDeepLink.openDoctor = true; onDoctor() }, { HealthDeepLink.openReport = true; onDoctor() }, modifier) }; return }
         "monthly" -> { com.berkeozkul.babylog.ui.motion.PageEnter { MonthlyPhotoPage(repo, baby?.birthDate.orEmpty(), photoPicker, backupIo, { feature = null }, modifier) }; return }
         "travel" -> { com.berkeozkul.babylog.ui.motion.PageEnter { TravelPage(repo, { feature = null }, modifier) }; return }
+        "dev" -> { if (baby != null) { com.berkeozkul.babylog.ui.motion.PageEnter { DevelopmentPage(repo, baby, { feature = null }, modifier, photoPicker) }; return } }
+        "teeth" -> { if (baby != null) { com.berkeozkul.babylog.ui.motion.PageEnter { TeethPage(repo, baby, { feature = null }, modifier) }; return } }
         "emergency" -> { com.berkeozkul.babylog.ui.motion.PageEnter { EmergencyCardPage(repo, baby?.birthDate.orEmpty(), backupIo, baby?.name.orEmpty(), { feature = null }, modifier) }; return }
     }
-    val memories = repo?.milestones()?.androidx_collect()
-    androidx.compose.runtime.LaunchedEffect(repo) { if (repo != null) Members.load(repo) }
-    val members = Members.all.values.map { it.name }.filter { it.isNotBlank() }
-    LazyColumn(modifier.then(backMod).fillMaxSize().background(colors.background), contentPadding = PaddingValues(bottom = 12.dp)) {
-        item {
-            if (repo != null && baby != null) TabTopBar(repo, baby, null, extra = listOf(TopBarAction(GearIcon, "Ayarlar") { onSettings(true) }))
-        }
-        item {
-            MoreHeader("Araçlar")
-            val tiles = listOf(
-                Triple(BtIcons.Kesfet, "Keşfet", "Haftanın rehberi") to onExplore,
-                Triple(LineIcons.Image, "Anılar", memories?.let { if (it == 0) "Henüz yok" else "$it anı" } ?: "Fotoğraflar") to onMemories,
-                Triple(LineIcons.Sound, "Uyku sesleri", "Beyaz gürültü") to onSounds,
-                Triple(LineIcons.Mic, "Sesle kayıt", "Elleriniz doluyken") to onVoice,
-                Triple(LineIcons.Sleep, "Rutinler", "Banyo · karın üstü · uyku") to { routines = true },
-                Triple(LineIcons.Sleep, "Karın üstü", "Günlük hedef") to { feature = "tummy" },
-                Triple(LineIcons.Sound, "Ağlama", "Sayaç · örüntü") to { feature = "cry" },
-                Triple(BtIcons.Bez, "Stok", "Bez · mama · mendil") to { feature = "stock" },
-                Triple(LineIcons.Info, "Acil durum kartı", "Kan grubu · kişiler") to { feature = "emergency" },
-                Triple(BtIcons.Biberon, "Ek gıda", "Yiyecekler · alerjenler") to { feature = "solids" },
-                Triple(LineIcons.Moon, "Uyku planı", "7 gecelik adımlar") to { feature = "sleepplan" },
-                Triple(LineIcons.Sleep, "Sen nasılsın?", "Ebeveyn uykusu · mola") to { feature = "rest" },
-                Triple(LineIcons.Image, "Yılın özeti", "Paylaşılabilir kart") to { feature = "year" },
-                Triple(LineIcons.Info, "Bakıcı", "İzinler · devir notu") to { feature = "caregiver" },
-                Triple(LineIcons.Image, "İlk yıl kitabı", "Bölümlü PDF") to { feature = "book" },
-                Triple(LineIcons.Calendar, "Randevular", "Takvime ekle") to { feature = "appts" },
-                Triple(LineIcons.Image, "Aylık fotoğraf", "Rehber · slayt") to { feature = "monthly" },
-                Triple(LineIcons.Moon, "Seyahat modu", "Saat farkı · yatma") to { feature = "travel" },
-            )
-            Column(Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                tiles.chunked(2).forEach { row ->
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        row.forEach { (t, action) ->
-                            Column(
-                                Modifier.weight(1f).height(92.dp).clip(RoundedCornerShape(14.dp)).background(c.surface)
-                                    .border(1.dp, c.border, RoundedCornerShape(14.dp)).clickable(onClick = action).padding(14.dp),
-                                verticalArrangement = Arrangement.spacedBy(6.dp),
-                            ) {
-                                Icon(t.first, null, tint = c.textStrong, modifier = Modifier.size(22.dp))
-                                Text(t.second, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong)
-                                Text(t.third, fontSize = 12.sp, color = c.textMuted, maxLines = 1)
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        item {
-            MoreHeader("Aile")
-            MoreCard {
-                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    if (members.isNotEmpty()) Row {
-                        members.take(4).forEachIndexed { i, n ->
-                            MemberAvatar(n, 40, photo = Members.of(n)?.photo?.takeIf { it.isNotBlank() },
-                                modifier = Modifier.offset(x = (-10 * i).dp))
-                        }
-                    }
-                    Text(if (members.isEmpty()) "Kayıtları eşinizle ve bakıcınızla paylaşın" else members.joinToString(", "),
-                        fontSize = 14.sp, color = c.textMuted, modifier = Modifier.weight(1f), maxLines = 2)
-                    Box(
-                        Modifier.height(36.dp).clip(RoundedCornerShape(18.dp)).border(1.dp, c.action, RoundedCornerShape(18.dp))
-                            .clickable(onClick = onFamilySync).padding(horizontal = 12.dp),
-                        contentAlignment = Alignment.Center,
-                    ) { Text("Davet et", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = c.action) }
-                }
-                MoreDivider()
-                MoreLinkRow(LineIcons.Family, "Aile ve bakıcılar", if (members.isEmpty()) "" else "${members.size} kişi", onFamilySync)
-                MoreDivider()
-                MoreLinkRow(LineIcons.Moon, "Nöbet planı", "", onShift)
-            }
+    var category by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf<String?>(null) }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    if (repo == null || baby == null) return
+    val open: (String) -> Unit = { id ->
+        scope.launch { FeatureUsage.recordOpen(repo, id) }
+        val f = FeatureRegistry.byId(id)
+        when {
+            f?.home == FeatureHome.Health -> { HealthDeepLink.openFeature = id; onDoctor() }
+            id == "memories" -> onMemories()
+            id == "sounds" -> onSounds()
+            id == "voice" -> onVoice()
+            id == "explore" -> onExplore()
+            id == "routines" -> routines = true
+            id == "family" -> onFamilySync()
+            id == "shift" -> onShift()
+            else -> feature = id
         }
     }
+    val cat = category?.let { n -> MoreCategory.entries.firstOrNull { it.name == n } }
+    if (cat != null) {
+        com.berkeozkul.babylog.ui.motion.PageEnter { MoreCategoryPage(repo, baby, cat, open, { category = null }, modifier) }
+        return
+    }
+    MoreHub(repo, baby, open, { category = it.name }, { onSettings(true) }, onAssistant, modifier.then(backMod))
 }
 
 @Composable
@@ -224,7 +179,7 @@ private fun kotlinx.coroutines.flow.Flow<List<com.berkeozkul.babylog.db.Mileston
     return v?.size
 }
 
-private val GearIcon: ImageVector get() = BebekIcons.line(
+internal val GearIcon: ImageVector get() = BebekIcons.line(
     "M12 15a3 3 0 100-6 3 3 0 000 6zM19.4 15a1.7 1.7 0 00.3 1.8l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.7 1.7 0 00-1.8-.3 1.7 1.7 0 00-1 1.5V21a2 2 0 11-4 0v-.1a1.7 1.7 0 00-1.1-1.5 1.7 1.7 0 00-1.8.3l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.7 1.7 0 00.3-1.8 1.7 1.7 0 00-1.5-1H3a2 2 0 110-4h.1a1.7 1.7 0 001.5-1.1 1.7 1.7 0 00-.3-1.8l-.1-.1a2 2 0 112.8-2.8l.1.1a1.7 1.7 0 001.8.3H9a1.7 1.7 0 001-1.5V3a2 2 0 114 0v.1a1.7 1.7 0 001 1.5 1.7 1.7 0 001.8-.3l.1-.1a2 2 0 112.8 2.8l-.1.1a1.7 1.7 0 00-.3 1.8V9a1.7 1.7 0 001.5 1H21a2 2 0 110 4h-.1a1.7 1.7 0 00-1.5 1z"
 )
 
