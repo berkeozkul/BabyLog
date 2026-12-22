@@ -89,6 +89,7 @@ import com.berkeozkul.babylog.ui.ExploreScreen
 import com.berkeozkul.babylog.ui.StartupErrorState
 import com.berkeozkul.babylog.ui.TodayAdaptiveScreen
 import com.berkeozkul.babylog.sync.FamilySyncController
+import com.berkeozkul.babylog.sync.toFamilyError
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.first
@@ -218,8 +219,16 @@ fun App(
                         registeredTokens = com.berkeozkul.babylog.live.LivePush.tokens.toMap()
                     }
                 }
-                .onFailure { syncError = true; syncErrorText = ((it as? com.berkeozkul.babylog.sync.FamilyException)?.let { e -> "${e.code} ${e.detail}" } ?: "${it::class.simpleName}: ${it.message}").take(220) }
-            com.berkeozkul.babylog.sync.SyncKick.await(10_000)
+                .onFailure { syncError = true; syncErrorText = if (it.toFamilyError() == com.berkeozkul.babylog.sync.FamilyError.QUOTA) com.berkeozkul.babylog.sync.FamilyError.QUOTA.message
+                    else ((it as? com.berkeozkul.babylog.sync.FamilyException)?.let { e -> "${e.code} ${e.detail}" } ?: "${it::class.simpleName}: ${it.message}").take(220) }
+            // Veri kotası: anlık kanal bağlıyken değişiklikler zaten sinyalle gelir, yoklama seyrek yapılır.
+            // Sunucu kotası dolduysa 15 dk'da bir dene (yeni kayıt ya da "Tekrar dene" yine hemen tetikler).
+            val quota = syncError && syncErrorText == com.berkeozkul.babylog.sync.FamilyError.QUOTA.message
+            com.berkeozkul.babylog.sync.SyncKick.await(when {
+                quota -> 15 * 60_000L
+                com.berkeozkul.babylog.sync.FamilyRealtime.connected -> 60_000L
+                else -> 20_000L
+            })
         }
     }
 

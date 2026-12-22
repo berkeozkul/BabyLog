@@ -57,7 +57,7 @@ fun mergeStates(base: String?, local: String, remote: String): String {
     return syncJson.encodeToString(JsonObject.serializer(), JsonObject(out))
 }
 
-private fun identity(e: JsonElement): String? {
+internal fun identity(e: JsonElement): String? {
     val o = e as? JsonObject ?: return null
     o["id"]?.jsonPrimitive?.contentOrNull?.let { return "id:$it" }
     val key = o["key"]?.jsonPrimitive?.contentOrNull ?: return null
@@ -165,7 +165,7 @@ fun stripMom(cloudJson: String): String {
 private val shrinkCache = mutableMapOf<Int, String>()
 private const val CLOUD_PHOTO_EDGE = 720
 
-private fun shrunk(b64: String): String =
+internal fun shrunk(b64: String): String =
     shrinkCache.getOrPut(b64.hashCode()) { com.berkeozkul.babylog.photo.shrinkPhotoBase64(b64, CLOUD_PHOTO_EDGE) ?: b64 }
 
 /** Buluta giden durumdaki gömülü fotoğrafları (bebek profili, ilkler) küçültür. */

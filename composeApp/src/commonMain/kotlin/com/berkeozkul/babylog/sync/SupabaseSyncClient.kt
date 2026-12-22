@@ -209,6 +209,33 @@ class SupabaseSyncClient(
         }
     ).jsonPrimitive.long
 
+    /** v5: tam durum + yama. Sunucuda egress_v5.sql yoksa eski yola düşer. */
+    suspend fun pushStateWithPatch(state: String, expectedVersion: Long, patch: String?): Long = try {
+        rpc("update_family_state_v5", buildJsonObject {
+            put("new_state", JsonPrimitive(state))
+            put("expected_version", JsonPrimitive(expectedVersion))
+            put("patch", patch?.let { JsonPrimitive(it) } ?: kotlinx.serialization.json.JsonNull)
+        }).jsonPrimitive.long
+    } catch (e: FamilyException) { if (e.code.endsWith("-404")) pushState(state, expectedVersion) else throw e }
+
+    /** [since]'ten sonraki yamalar; kesintiliyse ya da fonksiyon yoksa null. */
+    suspend fun fetchPatches(since: Long): Pair<Long, List<JsonObject>>? = try {
+        val o = rpc("get_family_patches", buildJsonObject { put("since", JsonPrimitive(since)) }) as? JsonObject
+        o?.let { val v = it["version"]?.jsonPrimitive?.longOrNull ?: return@let null
+            v to (it["patches"] as? kotlinx.serialization.json.JsonArray).orEmpty().map { p -> p.jsonObject } }
+    } catch (e: FamilyException) { if (e.code.endsWith("-404")) null else throw e }
+
+    /** Fotoğraf deposu var mı (egress_v5.sql çalıştırıldı mı). */
+    suspend fun blobsSupported(): Boolean = try { getBlobs(emptyList()); true } catch (e: FamilyException) { if (e.code.endsWith("-404")) false else throw e }
+
+    suspend fun putBlob(hash: String, data: String) {
+        rpc("put_blob", buildJsonObject { put("hash", JsonPrimitive(hash)); put("data", JsonPrimitive(data)) })
+    }
+
+    suspend fun getBlobs(hashes: List<String>): Map<String, String> =
+        (rpc("get_blobs", buildJsonObject { put("hashes", kotlinx.serialization.json.JsonArray(hashes.map { JsonPrimitive(it) })) }) as? JsonObject)
+            .orEmpty().mapValues { it.value.jsonPrimitive.content }
+
     private suspend fun rpc(name: String, body: JsonObject) = http.post("$baseUrl/rest/v1/rpc/$name") {
         header("apikey", anonKey)
         header("Authorization", "Bearer ${requireNotNull(accessToken) { "Oturum açılmadı." }}")
@@ -218,6 +245,7 @@ class SupabaseSyncClient(
         if (!resp.status.isSuccess()) {
             val raw = runCatching { resp.body<String>() }.getOrDefault("")
             val msg = runCatching { json.parseToJsonElement(raw).jsonObject["message"]?.jsonPrimitive?.content }.getOrNull().orEmpty()
+                .let { if ("exceed_" in raw) "$it exceed_" else it }
             throw FamilyException(FamilyError.from(msg, resp.status.value), "FAM-$name-${resp.status.value}", raw.take(300))
         }
         resp.body<kotlinx.serialization.json.JsonElement>()
@@ -252,10 +280,12 @@ enum class FamilyError(val title: String, val message: String) {
     RATE_LIMITED("Çok fazla deneme", "5 kez hatalı kod girildi. 15 dakika sonra tekrar deneyin."),
     READ_ONLY("Salt okunur", "Bu ailede yalnızca görüntüleme izniniz var."),
     DELETE_DENIED("Silme izni yok", "Kayıt silmek için tam erişim gerekir; silinen kayıt geri getirildi."),
-    SERVER("Bir sorun oluştu", "Bir sorun oluştu, kayıtlarınız etkilenmedi. Birazdan tekrar deneyin.");
+    SERVER("Bir sorun oluştu", "Bir sorun oluştu, kayıtlarınız etkilenmedi. Birazdan tekrar deneyin."),
+    QUOTA("Sunucu kotası doldu", "Eşitleme sunucusunun aylık kotası doldu. Kayıtlarınız telefonda güvende; kota yenilenince kendiliğinden eşitlenir.");
 
     companion object {
         fun from(msg: String, status: Int) = when {
+            status == 402 || "exceed_" in msg -> QUOTA
             "already_member" in msg -> ALREADY
             "rate_limited" in msg -> RATE_LIMITED
             "read_only" in msg -> READ_ONLY

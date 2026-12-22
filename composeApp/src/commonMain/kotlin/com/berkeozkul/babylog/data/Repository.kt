@@ -149,6 +149,28 @@ class Repository(private val driverFactory: DriverFactory) {
         if (!key.startsWith("sync_")) com.berkeozkul.babylog.sync.SyncKick.kick()
     }
 
+    private val blobKnown = mutableSetOf<String>()
+    private val blobAbsent = mutableSetOf<String>()
+
+    /** Eşitleme fotoğraf deposu (bulut özetine göre, yalnızca bu cihazda). */
+    suspend fun blobGet(hash: String): String? = withContext(Dispatchers.Default) {
+        if (hash in blobAbsent) return@withContext null
+        val dir = q.getSetting(BLOB_DIR).executeAsOneOrNull()
+        dir?.let { driverFactory.readPhotoBase64("$it/blob-$hash.jpg") }
+            ?.also { blobKnown += hash } ?: null.also { blobAbsent += hash }
+    }
+
+    suspend fun blobHas(hash: String): Boolean = hash in blobKnown || blobGet(hash) != null
+
+    suspend fun blobPut(hash: String, b64: String) = withContext(Dispatchers.Default) {
+        if (hash in blobKnown) return@withContext
+        driverFactory.writePhotoBase64("blob-$hash.jpg", b64)?.let { path ->
+            val dir = path.substringBeforeLast('/')
+            if (q.getSetting(BLOB_DIR).executeAsOneOrNull() != dir) q.setSetting(BLOB_DIR, dir)
+            blobKnown += hash; blobAbsent -= hash
+        }
+    }
+
     /** Anahtarı [prefix] ile başlayan ayarlar (ör. aile üyesi profilleri). */
     suspend fun settingsWithPrefix(prefix: String): Map<String, String> = withContext(Dispatchers.Default) {
         q.allSettingsRaw().executeAsList().filter { it.key.startsWith(prefix) }.associate { it.key to it.value_ }
@@ -401,3 +423,4 @@ class Repository(private val driverFactory: DriverFactory) {
 
 private const val BABY_PHOTO_KEY = "baby_photo_"
 private const val PHOTO_DATA = "data:"
+private const val BLOB_DIR = "sync_blob_dir"

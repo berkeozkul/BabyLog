@@ -14,9 +14,12 @@ const val SYNC_ROLE = "sync_family_role"
 private const val SYNC_VERSION = "sync_remote_version"
 private const val SYNC_LAST_STATE = "sync_last_state"
 private const val JOIN_FAILS = "sync_join_fails"
+private const val SYNC_BLOB_MODE = "sync_blob_mode"
+private const val SYNC_BLOBS_UP = "sync_blobs_up"
 private const val LOCK_MS = 15 * 60_000L
 
 private var lastSilentPush = 0L
+private val refCache = mutableMapOf<String, String>()
 
 class FamilySyncController(val repo: Repository) {
     suspend fun createFamily(url: String, anonKey: String, displayName: String = "", babyNames: String = ""): String {
@@ -25,8 +28,9 @@ class FamilySyncController(val repo: Repository) {
         val code = client.createFamily(displayName, babyNames)
         saveConnection(url, anonKey, token, code)
         repo.setSetting(SYNC_REFRESH, client.refreshToken)
+        ensureBlobMode(client)
         val state = cloudState()
-        val version = client.pushState(state, 0)
+        val version = push(client, state, 0, null)
         repo.setSetting(SYNC_VERSION, version.toString()); FamilyRealtime.notifyChanged(); silentPush()
         repo.setSetting(SYNC_LAST_STATE, state)
         return code
@@ -77,14 +81,15 @@ class FamilySyncController(val repo: Repository) {
         saveConnection(url, anonKey, token, code)
         repo.setSetting(SYNC_REFRESH, client.refreshToken)
         repo.setSetting(SYNC_ROLE, relation)
-        val remote = client.fetchState()
+        ensureBlobMode(client)
+        val remote = resolved(client, client.fetchState())
         val keep = syncSettings()
         val state = if (mode == LocalMode.MERGE) mergeLocalIntoFamily(remote.state, local) else remote.state
         repo.wipeRecords()
         repo.importJson(restoreLocalSyncSettings(state, keep)).getOrThrow()
         if (mode == LocalMode.MERGE && localRecordCount(local) > 0 && relation.let(::defaultPerms) != "read") {
             val merged = cloudState()
-            val v = runCatching { client.pushState(merged, remote.version) }.getOrNull()
+            val v = runCatching { push(client, merged, remote.version, null) }.getOrNull()
             repo.setSetting(SYNC_VERSION, (v ?: remote.version).toString())
             repo.setSetting(SYNC_LAST_STATE, if (v != null) merged else cloudOf(remote.state))
         } else {
@@ -109,7 +114,8 @@ class FamilySyncController(val repo: Repository) {
         val code = client.joinFamily(inviteCode, displayName)
         saveConnection(url, anonKey, token, code)
         repo.setSetting(SYNC_REFRESH, client.refreshToken)
-        val remote = client.fetchState()
+        ensureBlobMode(client)
+        val remote = resolved(client, client.fetchState())
         importRemote(remote)
         return code
     }
@@ -131,13 +137,15 @@ class FamilySyncController(val repo: Repository) {
 
     private suspend fun syncInner(): Boolean {
         val client = connected() ?: return false
+        runCatching { authed(client) { ensureBlobMode(it) } }
         val localVersion = repo.getSetting(SYNC_VERSION)?.toLongOrNull() ?: 0
         // Önce yalnızca sürümü sor: bulut değişmediyse tüm durumu indirme (veri kotası).
         val remoteVersion = runCatching { authed(client) { it.fetchVersion() } }.getOrNull()
         if (remoteVersion != null && remoteVersion == localVersion) {
             val local = cloudState()
             if (local == repo.getSetting(SYNC_LAST_STATE)) return false
-            val pushed = runCatching { authed(client) { it.pushState(local, remoteVersion) } }.getOrNull()
+            val base = repo.getSetting(SYNC_LAST_STATE)
+            val pushed = runCatching { authed(client) { push(it, local, remoteVersion, base) } }.getOrElse { if (it.toFamilyError() == FamilyError.QUOTA) throw it; null }
             if (pushed != null) {
                 repo.setSetting(SYNC_VERSION, pushed.toString()); FamilyRealtime.notifyChanged(); silentPush()
                 repo.setSetting(SYNC_LAST_STATE, local)
@@ -145,7 +153,7 @@ class FamilySyncController(val repo: Repository) {
             }
             // Çakışma ya da salt okunur: aşağıdaki tam yol halleder.
         }
-        val remote = authed(client) { it.fetchState() }
+        val remote = authed(client) { fetchRemote(it, localVersion, remoteVersion) }
 
         var localState = cloudState()
         val lastAgreed = repo.getSetting(SYNC_LAST_STATE)
@@ -158,7 +166,8 @@ class FamilySyncController(val repo: Repository) {
             val merged = mergeStates(lastAgreed, localState, cloudOf(remote.state))
             repo.importJson(keepPrivate(restoreLocalSyncSettings(merged, syncSettings())), replace = true).getOrThrow()
             localState = cloudState()
-            val version = runCatching { authed(client) { it.pushState(localState, remote.version) } }.getOrElse {
+            val remoteCloud = cloudOf(remote.state)
+            val version = runCatching { authed(client) { push(it, localState, remote.version, remoteCloud) } }.getOrElse {
                 // Bu arada başka bir cihaz gönderdi; bir sonraki turda yeniden birleşir.
                 repo.setSetting(SYNC_VERSION, remote.version.toString())
                 repo.setSetting(SYNC_LAST_STATE, cloudOf(remote.state))
@@ -170,7 +179,7 @@ class FamilySyncController(val repo: Repository) {
         }
 
         if (localState != repo.getSetting(SYNC_LAST_STATE)) {
-            val version = try { authed(client) { it.pushState(localState, remote.version) } } catch (e: FamilyException) {
+            val version = try { authed(client) { push(it, localState, remote.version, lastAgreed) } } catch (e: FamilyException) {
                 // Salt okunur üye: yerel değişiklikler aileye gitmez, aile verisi geri yüklenir.
                 if (e.error != FamilyError.READ_ONLY && e.error != FamilyError.DELETE_DENIED) throw e
                 // Salt okunur ya da silme izni yok: bulut durumu geri yüklenir (silinen kayıt geri gelir).
@@ -228,7 +237,79 @@ class FamilySyncController(val repo: Repository) {
 
     /** Anne bölümü bir telefonda gizlendiyse anne kayıtları buluta gitmez. */
     private suspend fun momPrivate() = !repo.getSetting(MOM_PRIVATE_DEVICE).isNullOrBlank()
-    private suspend fun cloudOf(json: String) = shrinkPhotosForCloud(sanitizeForCloud(json)).let { if (momPrivate()) stripMom(it) else it }
+    private suspend fun cloudOf(json: String) = sanitizeForCloud(json)
+        .let { if (blobMode()) blobify(it, ::toBlobRef) else shrinkPhotosForCloud(it) }
+        .let { if (momPrivate()) stripMom(it) else it }
+
+    // ---- Veri kotası: fotoğraflar ayrı depoda, değişiklikler yama olarak ----
+
+    private suspend fun blobMode() = repo.getSetting(SYNC_BLOB_MODE)?.startsWith("1") == true
+
+    /** Sunucuda egress_v5.sql var mı; yoksa saatte bir yeniden bakılır. */
+    private suspend fun ensureBlobMode(client: SupabaseSyncClient) {
+        val cur = repo.getSetting(SYNC_BLOB_MODE).orEmpty()
+        if (cur.startsWith("1")) return
+        val now = kotlinx.datetime.Clock.System.now().toEpochMilliseconds()
+        if (cur.startsWith("0|") && now - (cur.removePrefix("0|").toLongOrNull() ?: 0) < 3_600_000) return
+        repo.setSetting(SYNC_BLOB_MODE, if (client.blobsSupported()) "1" else "0|$now")
+    }
+
+    /** Fotoğrafın bulut özeti: zaten buluttan gelmişse olduğu gibi, değilse küçültülüp yerel depoya yazılır. */
+    private suspend fun toBlobRef(b64: String): String {
+        val key = "${b64.length}:${b64.hashCode()}"
+        refCache[key]?.let { return it }
+        return toBlobRefSlow(b64).also { refCache[key] = it }
+    }
+
+    private suspend fun toBlobRefSlow(b64: String): String {
+        val direct = blobHash(b64)
+        if (repo.blobHas(direct)) return direct
+        val small = shrunk(b64)
+        val h = blobHash(small)
+        repo.blobPut(h, small)
+        return h
+    }
+
+    private suspend fun uploadBlobs(client: SupabaseSyncClient, state: String) {
+        val done = repo.getSetting(SYNC_BLOBS_UP).orEmpty().split(',').filter { it.isNotBlank() }.toMutableSet()
+        val todo = blobRefs(state) - done
+        if (todo.isEmpty()) return
+        for (h in todo) {
+            val data = repo.blobGet(h) ?: continue
+            client.putBlob(h, data)
+            done += h
+            repo.setSetting(SYNC_BLOBS_UP, done.joinToString(","))
+        }
+    }
+
+    /** Fotoğrafları yükler, sonra tam durumu ve [base]'e göre yamayı gönderir. */
+    private suspend fun push(client: SupabaseSyncClient, state: String, expected: Long, base: String?): Long {
+        uploadBlobs(client, state)
+        val patch = base?.let { runCatching { diffStates(it, state) }.getOrNull() }
+        return client.pushStateWithPatch(state, expected, patch)
+    }
+
+    /** Uzak durum: mümkünse son anlaşılan duruma yamalar uygulanır, değilse tamamı indirilir. */
+    private suspend fun fetchRemote(client: SupabaseSyncClient, localVersion: Long, remoteVersion: Long?): RemoteFamilyState {
+        val base = repo.getSetting(SYNC_LAST_STATE)
+        if (base != null && remoteVersion != null && remoteVersion > localVersion && localVersion > 0) {
+            val p = client.fetchPatches(localVersion)
+            if (p != null) applyPatches(base, p.second)?.let { return resolved(client, RemoteFamilyState(it, p.first)) }
+        }
+        return resolved(client, client.fetchState())
+    }
+
+    /** Durumdaki fotoğraf başvurularını yerel depodan (eksikse buluttan bir kez) çözer. */
+    private suspend fun resolved(client: SupabaseSyncClient, remote: RemoteFamilyState): RemoteFamilyState {
+        val refs = blobRefs(remote.state)
+        if (refs.isEmpty()) return remote
+        val missing = refs.filterNot { repo.blobHas(it) }
+        if (missing.isNotEmpty()) missing.chunked(20).forEach { part ->
+            client.getBlobs(part).forEach { (h, d) -> repo.blobPut(h, d) }
+        }
+        val state = resolveBlobs(remote.state) { h -> repo.blobGet(h) ?: throw FamilyException(FamilyError.SERVER, "FAM-BLOB", "Fotoğraf bulunamadı: $h") }
+        return remote.copy(state = state)
+    }
     private suspend fun cloudState() = cloudOf(repo.exportJson())
 
     /** Gizleyen telefon değilsek, eşitlemeyle gelmiş eski anne kayıtlarını bu cihazdan kaldır. */
@@ -272,7 +353,7 @@ class FamilySyncController(val repo: Repository) {
     suspend fun leave() { runCatching { connected()?.leaveFamily() }; disconnect() }
 
     suspend fun disconnect() {
-        syncSettings().forEach { repo.setSetting(it.key, "") }
+        connectionKeys.forEach { if (repo.getSetting(it) != null) repo.setSetting(it, "") }
     }
 
     private suspend fun saveConnection(url: String, key: String, token: String, code: String) {
@@ -302,8 +383,13 @@ class FamilySyncController(val repo: Repository) {
         ))
     }
 
-    private suspend fun syncSettings(): List<KeyValueDto> = listOf(
+    /** Bu cihaza ait tüm "sync_" ayarları: buluttan gelen durum yazılırken korunur. */
+    private suspend fun syncSettings(): List<KeyValueDto> =
+        repo.settingsWithPrefix(SYNC_PREFIX).map { (k, v) -> KeyValueDto(k, v) }
+
+    /** Aileden ayrılınca silinen bağlantı ayarları (sabitlenenler gibi kişisel tercihler kalır). */
+    private val connectionKeys = listOf(
         SYNC_URL, SYNC_KEY, SYNC_TOKEN, SYNC_REFRESH, SYNC_FAMILY_CODE, SYNC_VERSION, SYNC_LAST_STATE,
-        SYNC_DISPLAY_NAME, SYNC_ROLE, "sync_device_id", "sync_mom_sleep_start", JOIN_FAILS,
-    ).mapNotNull { key -> repo.getSetting(key)?.let { KeyValueDto(key, it) } }
+        SYNC_DISPLAY_NAME, SYNC_ROLE, "sync_mom_sleep_start", JOIN_FAILS, SYNC_BLOB_MODE, SYNC_BLOBS_UP,
+    )
 }
