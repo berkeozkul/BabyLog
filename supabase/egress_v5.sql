@@ -29,7 +29,7 @@ begin
   if p = 'read' then raise exception 'read_only'; end if;
   if length(data) > 2000000 then raise exception 'too_large'; end if;
   insert into family_blobs(family_id, hash, data) values (fam, put_blob.hash, put_blob.data)
-  on conflict (family_id, hash) do nothing;
+  on conflict do nothing; -- sütun adı yazılmaz: 'hash' parametreyle çakışıp hata verir
 end; $$;
 
 -- İstenen fotoğraflar: { "hash": "base64", ... }
