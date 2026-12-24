@@ -16,6 +16,7 @@ private const val SYNC_LAST_STATE = "sync_last_state"
 private const val JOIN_FAILS = "sync_join_fails"
 private const val SYNC_BLOB_MODE = "sync_blob_mode"
 private const val SYNC_BLOBS_UP = "sync_blobs_up"
+private const val PHOTO_BATCH = 20
 private const val LOCK_MS = 15 * 60_000L
 
 private var lastSilentPush = 0L
@@ -270,15 +271,40 @@ class FamilySyncController(val repo: Repository) {
         return h
     }
 
+    private suspend fun uploadedBlobs() = repo.getSetting(SYNC_BLOBS_UP).orEmpty().split(',').filter { it.isNotBlank() }.toSet()
+
+    /** Bulutta olduğu bilinen fotoğraflar; bir daha yüklenmez. */
+    private suspend fun markUploaded(hashes: Collection<String>) {
+        val done = uploadedBlobs()
+        if (!done.containsAll(hashes)) repo.setSetting(SYNC_BLOBS_UP, (done + hashes).joinToString(","))
+    }
+
+    /** Yeni fotoğrafları R2'ye (kurulu değilse veritabanına) bir kez yükler. */
+    @OptIn(kotlin.io.encoding.ExperimentalEncodingApi::class)
     private suspend fun uploadBlobs(client: SupabaseSyncClient, state: String) {
-        val done = repo.getSetting(SYNC_BLOBS_UP).orEmpty().split(',').filter { it.isNotBlank() }.toMutableSet()
-        val todo = blobRefs(state) - done
-        if (todo.isEmpty()) return
-        for (h in todo) {
-            val data = repo.blobGet(h) ?: continue
-            client.putBlob(h, data)
-            done += h
-            repo.setSetting(SYNC_BLOBS_UP, done.joinToString(","))
+        val todo = blobRefs(state) - uploadedBlobs()
+        todo.chunked(PHOTO_BATCH).forEach { part ->
+            val data = part.mapNotNull { h -> repo.blobGet(h)?.let { h to it } }.toMap()
+            if (data.isEmpty()) return@forEach
+            val bytes = data.mapValues { kotlin.io.encoding.Base64.decode(it.value) }
+            val urls = client.photoUrls("put", bytes.mapValues { it.value.size })
+            data.forEach { (h, b64) ->
+                if (urls == null) client.putBlob(h, b64)
+                else client.uploadPhoto(urls.getValue(h), bytes.getValue(h))
+                markUploaded(listOf(h))
+            }
+        }
+    }
+
+    /** Eksik fotoğrafları indirir: önce R2, orada olmayanlar için veritabanı (R2'den önce yüklenenler). */
+    @OptIn(kotlin.io.encoding.ExperimentalEncodingApi::class)
+    private suspend fun downloadBlobs(client: SupabaseSyncClient, hashes: List<String>) {
+        hashes.chunked(PHOTO_BATCH).forEach { part ->
+            val left = part.toMutableList()
+            client.photoUrls("get", part.associateWith { 0 })?.forEach { (h, url) ->
+                client.downloadPhoto(url)?.let { repo.blobPut(h, kotlin.io.encoding.Base64.encode(it)); left -= h }
+            }
+            if (left.isNotEmpty()) client.getBlobs(left).forEach { (h, d) -> repo.blobPut(h, d) }
         }
     }
 
@@ -304,10 +330,9 @@ class FamilySyncController(val repo: Repository) {
         val refs = blobRefs(remote.state)
         if (refs.isEmpty()) return remote
         val missing = refs.filterNot { repo.blobHas(it) }
-        if (missing.isNotEmpty()) missing.chunked(20).forEach { part ->
-            client.getBlobs(part).forEach { (h, d) -> repo.blobPut(h, d) }
-        }
+        if (missing.isNotEmpty()) downloadBlobs(client, missing)
         val state = resolveBlobs(remote.state) { h -> repo.blobGet(h) ?: throw FamilyException(FamilyError.SERVER, "FAM-BLOB", "Fotoğraf bulunamadı: $h") }
+        markUploaded(refs) // aile durumunda geçiyorsa zaten buluttadır; bu telefon yeniden yüklemesin
         return remote.copy(state = state)
     }
     private suspend fun cloudState() = cloudOf(repo.exportJson())
@@ -362,6 +387,7 @@ class FamilySyncController(val repo: Repository) {
         repo.setSetting(SYNC_TOKEN, token)
         repo.setSetting(SYNC_FAMILY_CODE, code)
         repo.setSetting(SYNC_VERSION, "0")
+        repo.setSetting(SYNC_BLOBS_UP, "") // yeni ailede fotoğraflar yeniden yüklenmeli
     }
 
     private suspend fun importRemote(remote: RemoteFamilyState) {

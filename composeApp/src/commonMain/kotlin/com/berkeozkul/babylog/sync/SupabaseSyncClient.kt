@@ -4,8 +4,10 @@ import io.ktor.client.HttpClient
 import io.ktor.client.call.body
 import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
+import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.client.request.post
+import io.ktor.client.request.put
 import io.ktor.client.request.setBody
 import io.ktor.http.ContentType
 import io.ktor.http.contentType
@@ -235,6 +237,44 @@ class SupabaseSyncClient(
     suspend fun getBlobs(hashes: List<String>): Map<String, String> =
         (rpc("get_blobs", buildJsonObject { put("hashes", kotlinx.serialization.json.JsonArray(hashes.map { JsonPrimitive(it) })) }) as? JsonObject)
             .orEmpty().mapValues { it.value.jsonPrimitive.content }
+
+    /**
+     * Cloudflare R2 için imzalı adresler ([items]: özet → bayt sayısı). "photos" fonksiyonu kurulu ya da
+     * ayarlı değilse null: çağıran veritabanı yoluna döner. Diğer hatalar fırlatılır.
+     */
+    suspend fun photoUrls(op: String, items: Map<String, Int>): Map<String, String>? {
+        val resp = http.post("$baseUrl/functions/v1/photos") {
+            header("apikey", anonKey)
+            header("Authorization", "Bearer ${requireNotNull(accessToken) { "Oturum açılmadı." }}")
+            contentType(ContentType.Application.Json)
+            setBody(buildJsonObject {
+                put("op", JsonPrimitive(op))
+                put("items", kotlinx.serialization.json.JsonArray(items.map { (h, n) ->
+                    buildJsonObject { put("hash", JsonPrimitive(h)); put("size", JsonPrimitive(n)) }
+                }))
+            })
+        }
+        if (!resp.status.isSuccess()) {
+            val raw = runCatching { resp.body<String>() }.getOrDefault("")
+            if (resp.status.value == 404 || "r2_not_configured" in raw) return null
+            throw FamilyException(FamilyError.from(raw, resp.status.value), "FAM-photos-${resp.status.value}", raw.take(300))
+        }
+        return resp.body<JsonObject>()["urls"]?.jsonObject.orEmpty().mapValues { it.value.jsonPrimitive.content }
+    }
+
+    /** Fotoğrafı imzalı adrese doğrudan yükler (oturum bilgisi gönderilmez). */
+    suspend fun uploadPhoto(url: String, bytes: ByteArray) {
+        val resp = http.put(url) { setBody(io.ktor.http.content.ByteArrayContent(bytes, ContentType.Image.JPEG)) }
+        if (!resp.status.isSuccess()) throw FamilyException(FamilyError.SERVER, "FAM-R2-PUT", "${resp.status.value} " + runCatching { resp.body<String>() }.getOrDefault("").take(250))
+    }
+
+    /** İmzalı adresten indirir; fotoğraf R2'de yoksa null. */
+    suspend fun downloadPhoto(url: String): ByteArray? {
+        val resp = http.get(url)
+        if (resp.status.value == 404) return null
+        if (!resp.status.isSuccess()) throw FamilyException(FamilyError.SERVER, "FAM-R2-GET", "${resp.status.value} " + runCatching { resp.body<String>() }.getOrDefault("").take(250))
+        return resp.body<ByteArray>()
+    }
 
     private suspend fun rpc(name: String, body: JsonObject) = http.post("$baseUrl/rest/v1/rpc/$name") {
         header("apikey", anonKey)
