@@ -122,7 +122,7 @@ fun HealthScreen(repo: Repository, baby: Baby, backupIo: BackupIo, modifier: Mod
         HealthTab.EMERGENCY -> EmergencyCardPage(repo, baby.birthDate, backupIo, baby.name, back, Modifier.fillMaxSize())
         HealthTab.REPORT -> DoctorReportPage(repo, baby, backupIo, back, Modifier.fillMaxSize())
         HealthTab.CARE -> Column(Modifier.fillMaxSize()) {
-            DetailPage("Günlük takviyeler", back, Modifier.weight(1f), scroll = false) { CareSection(repo, baby) }
+            DetailPage("Günlük ilaç ve takviyeler", back, Modifier.weight(1f), scroll = false) { CareSection(repo, baby) }
         }
         else -> HealthHome(repo, baby, Modifier.fillMaxSize(), onNavigate = { tab = it })
     } }
@@ -148,29 +148,14 @@ private fun Modifier.border(top: androidx.compose.ui.unit.Dp = 0.dp, color: Colo
 
 @Composable
 private fun CareSection(repo: Repository, baby: Baby) {
-    val scope = rememberCoroutineScope()
-    val today = Repository.today()
-    val since = today.minus(6, DateTimeUnit.DAY)
-    val care by repo.careSince(since.toString()).collectAsState(initial = emptyList())
-    val ageMonths = runCatching { LocalDate.parse(baby.birthDate).monthsUntil(today) }.getOrNull() ?: 0
-
+    val ageMonths = runCatching { LocalDate.parse(baby.birthDate).monthsUntil(Repository.today()) }.getOrNull() ?: 0
     LoadCustomCare(repo)
-    val items = CustomCare.forBaby(ageMonths)
     var adding by remember { mutableStateOf(false) }
-    var removeKey by remember { mutableStateOf<String?>(null) }
+    var editing by remember { mutableStateOf<com.berkeozkul.babylog.model.CareItem?>(null) }
     if (adding) AddCareSheet(repo) { adding = false }
-    removeKey?.let { k ->
-        androidx.compose.material3.AlertDialog(
-            onDismissRequest = { removeKey = null },
-            title = { Text("Takviye silinsin mi?") },
-            text = { Text("Listeden kalkar; geçmiş işaretler silinmez.") },
-            confirmButton = { androidx.compose.material3.TextButton({ scope.launch { CustomCare.remove(repo, k) }; removeKey = null }) { Text("Sil") } },
-            dismissButton = { androidx.compose.material3.TextButton({ removeKey = null }) { Text("Vazgeç") } },
-        )
-    }
+    editing?.let { EditCareSheet(repo, it) { editing = null } }
 
     LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-
         item {
             MedicalSafetyBanner(
                 title = "Acil belirtilerde bekleme",
@@ -179,63 +164,13 @@ private fun CareSection(repo: Repository, baby: Baby) {
                 modifier = Modifier.padding(horizontal = 16.dp),
             )
         }
-        items(items, key = { it.key }) { item ->
-            val doneToday = care.any { it.itemKey == item.key && it.date == today.toString() }
-            Card(
-                Modifier
-                    .padding(horizontal = 16.dp)
-                    .fillMaxWidth()
-                    .clickable {
-                        scope.launch { repo.setCare(item.key, today.toString(), !doneToday) }
-                    },
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
-            ) {
-                Row(
-                    Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(LineIcons.Pill, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp))
-                    Spacer(Modifier.size(12.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(
-                            item.name,
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                        // Son 7 gün noktaları
-                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                            (0..6).forEach { i ->
-                                val d = since.plus(DatePeriod(days = i))
-                                val done = care.any { it.itemKey == item.key && it.date == d.toString() }
-                                Box(
-                                    Modifier
-                                        .size(10.dp)
-                                        .clip(CircleShape)
-                                        .background(
-                                            if (done) BebekColors.Success
-                                            else MaterialTheme.colorScheme.surfaceVariant
-                                        )
-                                )
-                            }
-                        }
-                    }
-                    androidx.compose.material3.TextButton({ removeKey = item.key }) { Text("Sil") }
-                    Checkbox(
-                        checked = doneToday, modifier = com.berkeozkul.babylog.ui.motion.popOn(doneToday),
-                        onCheckedChange = { checked ->
-                            scope.launch { repo.setCare(item.key, today.toString(), checked) }
-                        }
-                    )
-                }
-            }
-        }
+        item { Column(Modifier.padding(horizontal = 16.dp)) { DailyCareList(repo, CustomCare.forBaby(ageMonths), history = true) { editing = it } } }
         item {
-            androidx.compose.material3.OutlinedButton({ adding = true }, Modifier.padding(horizontal = 16.dp).fillMaxWidth()) { Text("+ Takviye ekle") }
+            androidx.compose.material3.OutlinedButton({ adding = true }, Modifier.padding(horizontal = 16.dp).fillMaxWidth()) { Text("+ İlaç veya takviye ekle") }
         }
         item {
             Text(
-                "Her gün verildiğinde işaretle; noktalar son 7 günü gösterir.",
+                "Unuttuğun gün için yukarıdan günü seçip işaretle. Oklarla daha eski haftalara gidebilirsin.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 20.dp)

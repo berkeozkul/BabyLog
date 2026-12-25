@@ -639,7 +639,7 @@ private fun pageHealth(b: PdfBuilder, y0: Float, m: ReportModel) {
     val meds = inp.events.filter { it.type == "MED" }.groupBy { it.detail.orEmpty().substringBefore(" · ").trim().ifEmpty { "İlaç" } }
     val careRows = inp.careNames.map { (k, name) ->
         val n = inp.careDone[k].orEmpty().count { d -> runCatching { LocalDate.parse(d) }.getOrNull()?.let { it in inp.from..inp.to } == true }
-        Triple(name, if (n == 0) "Bu dönemde işaret yok" else "$n/${m.nDays} gün", if (n == 0) MUTED else PRIMARY)
+        Triple(name, if (n == 0) "Bu dönemde işaret yok" else (inp.careTimes[k] ?: 1).let { t -> if (t > 1) "${inp.careDoses[k] ?: 0}/${m.nDays * t} doz" else "$n/${m.nDays} gün" }, if (n == 0) MUTED else PRIMARY)
     }
     val medRows = meds.map { (n, l) ->
         val last = l.maxOf { it.at }.let { runCatching { dm(LocalDate.parse(it.take(10))) }.getOrDefault("") }

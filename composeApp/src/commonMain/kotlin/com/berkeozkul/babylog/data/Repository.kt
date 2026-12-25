@@ -182,6 +182,7 @@ class Repository(private val driverFactory: DriverFactory) {
     suspend fun setCare(itemKey: String, date: String, done: Boolean) =
         withContext(Dispatchers.Default) {
             if (done) q.setCare(itemKey, date, activeBabyId.value) else q.unsetCare(itemKey, date, activeBabyId.value)
+            com.berkeozkul.babylog.sync.SyncKick.kick()
         }
 
     fun teeth(): Flow<List<ToothDone>> =

@@ -116,17 +116,19 @@ internal fun HealthRecordSheet(initial: String = "Ateş", lastDoses: List<com.be
                 Stepper("${doseTenths / 10},${doseTenths % 10}", "ml", { doseTenths = (doseTenths - 5).coerceAtLeast(0) }, { doseTenths = (doseTenths + 5).coerceAtMost(200) })
                 FieldLabel("Saat")
                 NowTimeField()
-                FieldLabel("Doz aralığı")
-                ChoiceRow(listOf("4 sa", "6 sa", "8 sa", "12 sa"), "$remindHours sa", height = 44) { remindHours = it.removeSuffix(" sa").toInt() }
-                Text("Doktorunuzun ya da prospektüsün belirttiği aralığı seçin.", fontSize = 14.sp, color = c.textMuted, modifier = Modifier.padding(top = 6.dp))
+                FieldLabel("Ne sıklıkla?")
+                val freq = listOf(24 to "Günde 1 defa", 12 to "Günde 2 defa", 8 to "Günde 3 defa", 6 to "Günde 4 defa", 4 to "4 saatte bir")
+                ChoiceGrid(freq.map { it.second }, freq.firstOrNull { it.first == remindHours }?.second) { l -> remindHours = freq.first { it.second == l }.first }
+                Text("İki doz arası $remindHours saat sayılır. Doktorunuzun ya da prospektüsün belirttiği sıklığı seçin.", fontSize = 14.sp, color = c.textMuted, modifier = Modifier.padding(top = 6.dp))
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 12.dp)) {
                     Text("Sonraki dozu hatırlat", fontSize = 16.sp, color = c.textStrong, modifier = Modifier.weight(1f))
                     DesignSwitch(remind) { remind = it }
                 }
                 val detail = listOfNotNull(med.trim(), "${doseTenths / 10},${doseTenths % 10} ml", "her $remindHours sa", if (remind) null else "sessiz").joinToString(" · ")
+                val givenAt = EventClock.pending ?: now
                 val early = lastDoses.mapNotNull { com.berkeozkul.babylog.model.parseMedDose(it) }
-                    .filter { it.name.equals(med.trim(), ignoreCase = true) }.maxByOrNull { it.at }
-                    ?.let { com.berkeozkul.babylog.model.minutesBetween(it.at, now) }
+                    .filter { it.name.equals(med.trim(), ignoreCase = true) && it.at <= givenAt }.maxByOrNull { it.at }   // geçmişe girilen dozda o andan önceki son doz
+                    ?.let { com.berkeozkul.babylog.model.minutesBetween(it.at, givenAt) }
                     ?.takeIf { it in 0 until remindHours * 60 }
                 PrimaryAction("Kaydet", enabled = med.isNotBlank()) {
                     if (early != null) earlyWarn = early else onSave("MED", detail)

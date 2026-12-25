@@ -33,6 +33,9 @@ object EventClock {
     }
 }
 
+private fun pastDay(t: LocalDateTime, now: LocalDateTime) =
+    if (t.date == now.date.minus(1, DateTimeUnit.DAY)) "Dün" else trShortDate(t.date)
+
 /** "Şimdi · 14:05" alanı; Değiştir'e basınca saat seçilir (ileri bir saat seçilirse dün sayılır). */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -44,7 +47,7 @@ internal fun NowTimeField() {
     val text = when {
         picked == null -> "Şimdi · ${sheetTime(now)}"
         picked.date == now.date -> "Bugün · ${sheetTime(picked)}"
-        else -> "Dün · ${sheetTime(picked)}"
+        else -> "${pastDay(picked, now)} · ${sheetTime(picked)}"
     }
     TimeField(text) { open = true }
     if (open) TimePickerSheet("Saat", picked ?: now, { open = false }, { EventClock.set(it); open = false })
@@ -63,7 +66,7 @@ internal fun TimeChips() {
         horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
     ) {
         SheetChip("Şimdi", picked == null) { EventClock.set(null) }
-        SheetChip(picked?.let { (if (it.date == now.date) "Bugün " else "Dün ") + sheetTime(it) } ?: "Saat seç", picked != null) { open = true }
+        SheetChip(picked?.let { (if (it.date == now.date) "Bugün" else pastDay(it, now)) + " " + sheetTime(it) } ?: "Saat seç", picked != null) { open = true }
     }
     if (open) TimePickerSheet("Saat", picked ?: now, { open = false }, { EventClock.set(it); open = false })
 }

@@ -85,8 +85,11 @@ internal fun DoctorReportPage(repo: Repository, baby: Baby, backupIo: BackupIo, 
         baby, from, to, events.orEmpty(), growth, vaccines.associate { it.vaccineKey to it.doneDate },
         doctor, today, purpose,
         prevEvents = prevEvents,
-        careDone = careRows.groupBy { it.itemKey }.mapValues { (_, l) -> l.map { it.date }.toSet() },
+        careDone = careRows.groupBy { com.berkeozkul.babylog.model.careBaseKey(it.itemKey) }.mapValues { (_, l) -> l.map { it.date }.toSet() },
         careNames = careItems.associate { it.key to it.name },
+        careTimes = careItems.associate { it.key to CustomCare.timesOf(it.key) },
+        careDoses = careRows.filter { com.berkeozkul.babylog.model.careDoseNo(it.itemKey) <= CustomCare.timesOf(com.berkeozkul.babylog.model.careBaseKey(it.itemKey)) }
+            .groupingBy { com.berkeozkul.babylog.model.careBaseKey(it.itemKey) }.eachCount(),
     )
     val growthCount = input.growthInRange().size
     val healthCount = input.healthEvents().size

@@ -52,29 +52,31 @@ fun mergeStates(base: String?, local: String, remote: String): String {
         val la = lv as? JsonArray ?: return@forEach
         val ra = r[field] as? JsonArray ?: JsonArray(emptyList())
         val ba = b?.get(field) as? JsonArray ?: JsonArray(emptyList())
-        out[field] = mergeList(ba, la, ra)
+        out[field] = mergeList(field, ba, la, ra)
     }
     return syncJson.encodeToString(JsonObject.serializer(), JsonObject(out))
 }
 
-internal fun identity(e: JsonElement): String? {
+/** [field] "care" ise tarih de kimliğin parçasıdır: aynı takviye her gün ayrı kayıttır (aşı, diş, gelişimde tarih değişebilir). */
+internal fun identity(e: JsonElement, field: String): String? {
     val o = e as? JsonObject ?: return null
     o["id"]?.jsonPrimitive?.contentOrNull?.let { return "id:$it" }
     val key = o["key"]?.jsonPrimitive?.contentOrNull ?: return null
-    return "key:$key:${o["babyId"]?.jsonPrimitive?.contentOrNull ?: ""}"
+    val day = if (field == "care") ":" + o["date"]?.jsonPrimitive?.contentOrNull.orEmpty() else ""
+    return "key:$key:${o["babyId"]?.jsonPrimitive?.contentOrNull ?: ""}$day"
 }
 
-private fun mergeList(base: JsonArray, local: JsonArray, remote: JsonArray): JsonArray {
-    val bMap = base.associateBy { identity(it) }
-    val lMap = local.associateBy { identity(it) }
+private fun mergeList(field: String, base: JsonArray, local: JsonArray, remote: JsonArray): JsonArray {
+    val bMap = base.associateBy { identity(it, field) }
+    val lMap = local.associateBy { identity(it, field) }
     val result = LinkedHashMap<String?, JsonElement>()
-    remote.forEach { result[identity(it)] = it }
+    remote.forEach { result[identity(it, field)] = it }
     var maxId = (remote + local).mapNotNull { (it as? JsonObject)?.get("id")?.jsonPrimitive?.longOrNull }.maxOrNull() ?: 0L
     // yerelde silinenler (temelde vardı, yerelde yok) → uzaktan da kaldır (uzakta değişmediyse)
     bMap.forEach { (id, bv) -> if (id != null && id !in lMap && result[id] == bv) result.remove(id) }
     // yerelde eklenen veya değişenler
     local.forEach { lv ->
-        val id = identity(lv)
+        val id = identity(lv, field)
         val bv = bMap[id]
         if (bv == lv) return@forEach // yerelde değişmedi → uzak hali geçerli
         val rv = result[id]
@@ -82,7 +84,7 @@ private fun mergeList(base: JsonArray, local: JsonArray, remote: JsonArray): Jso
             // iki cihaz aynı kimliği farklı kayıtlar için kullandı
             maxId += 1
             val moved = JsonObject((lv as JsonObject) + ("id" to JsonPrimitive(maxId)))
-            result[identity(moved)] = moved
+            result[identity(moved, field)] = moved
         } else result[id] = lv
     }
     return JsonArray(result.values.toList())
@@ -121,6 +123,9 @@ fun mergeLocalIntoFamily(remoteJson: String, localJson: String): String {
         val keys = rl.map { it.babyId to it.key }.toMutableSet()
         return rl + ll.map { it.copy(babyId = map(it.babyId)) }.filter { keys.add(it.babyId to it.key) }
     }
+    // Takviyeler her gün ayrı kayıttır: tarih de karşılaştırılır.
+    val careKeys = r.care.map { Triple(it.babyId, it.key, it.date) }.toMutableSet()
+    val care = r.care + l.care.map { it.copy(babyId = map(it.babyId)) }.filter { careKeys.add(Triple(it.babyId, it.key, it.date)) }
     var maxMs = r.milestones.maxOfOrNull { it.id } ?: 0L
     val msKeys = r.milestones.map { Triple(it.babyId, it.title, it.date) }.toMutableSet()
     val milestones = r.milestones + l.milestones.mapNotNull { m0 ->
@@ -139,7 +144,7 @@ fun mergeLocalIntoFamily(remoteJson: String, localJson: String): String {
     return syncJson.encodeToString(
         r.copy(
             babies = r.babies + addedBabies, events = events, growth = growth,
-            vaccines = keyDates(r.vaccines, l.vaccines), care = keyDates(r.care, l.care), teeth = keyDates(r.teeth, l.teeth), dev = keyDates(r.dev, l.dev),
+            vaccines = keyDates(r.vaccines, l.vaccines), care = care, teeth = keyDates(r.teeth, l.teeth), dev = keyDates(r.dev, l.dev),
             milestones = milestones, doctorItems = doctor, milkBags = milk,
         )
     )

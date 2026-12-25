@@ -114,10 +114,7 @@ internal fun HealthHome(repo: Repository, baby: Baby, modifier: Modifier, onNavi
     val routines = CARE_ITEMS.filter { !it.forMom && it.key !in CustomCare.hidden }
     val devCount = devDone.count { d -> DEV_ITEMS.any { it.key == d.itemKey } }
     val careDone by repo.careSince(today.minus(DatePeriod(days = 14)).toString()).collectAsState(initial = emptyList())
-    val babyCare = careDone.mapNotNull { d -> (CARE_ITEMS + CustomCare.items).firstOrNull { it.key == d.itemKey && !it.forMom }?.let { item ->
-        val t = item.time.takeIf { it.matches(Regex("\\d{2}:\\d{2}")) } ?: "00:00"
-        "${d.date}T$t" to (item to d.date)
-    } }
+    val babyCare = careRecords(careDone)
     val recent: List<Pair<String, Any>> = ((temps + meds + symptoms).map { it.at to (it as Any) } +
         doneVaccines.map { it.doneDate to (it as Any) } + babyCare).sortedByDescending { it.first }.take(3)
 
@@ -141,41 +138,24 @@ internal fun HealthHome(repo: Repository, baby: Baby, modifier: Modifier, onNavi
                 ) { if (nextAppt != null) onNavigate(HealthTab.DOCTOR) else onNavigate(HealthTab.VACCINES) }
             }
         }
-        // Günlük takviyeler (D vitamini, demir): tek dokunuşla "bugün verildi".
+        // Günlük takviyeler (D vitamini, demir): bugün ya da unutulan bir gün işaretlenir.
         item {
-            val todayS = today.toString()
-            val care by repo.careSince(todayS).collectAsState(initial = emptyList())
             val ageM = runCatching { kotlinx.datetime.LocalDate.parse(baby.birthDate).let { b -> (today.year - b.year) * 12 + (today.monthNumber - b.monthNumber) - (if (today.dayOfMonth < b.dayOfMonth) 1 else 0) } }.getOrNull() ?: 0
             LoadCustomCare(repo)
             val daily = CustomCare.forBaby(ageM)
             var adding by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
             if (adding) AddCareSheet(repo) { adding = false }
             run {
-                val scope = androidx.compose.runtime.rememberCoroutineScope()
                 Column(
                     Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp))
                         .background(c.surface).border(1.dp, c.border, RoundedCornerShape(14.dp)).padding(14.dp),
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("Günlük takviyeler", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong, modifier = Modifier.weight(1f))
+                        Text("Günlük ilaç ve takviyeler", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = c.textStrong, modifier = Modifier.weight(1f))
                         Text("Geçmiş", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = c.action, modifier = Modifier.clickable { onNavigate(HealthTab.CARE) }.padding(4.dp))
                     }
-                    daily.forEach { item ->
-                        val done = care.any { it.itemKey == item.key && it.date == todayS }
-                        Row(
-                            Modifier.padding(top = 10.dp).fillMaxWidth().clip(RoundedCornerShape(12.dp))
-                                .background(if (done) c.actionContainer else c.surfaceSubtle)
-                                .clickable { scope.launch { repo.setCare(item.key, todayS, !done) } }
-                                .padding(horizontal = 12.dp, vertical = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Icon(if (done) LineIcons.Check else LineIcons.Pill, null, tint = c.action, modifier = Modifier.size(20.dp))
-                            Spacer(Modifier.width(10.dp))
-                            Text(item.name, fontSize = 15.sp, color = c.textStrong, modifier = Modifier.weight(1f))
-                            Text(if (done) "Bugün verildi" else "Ver · işaretle", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = if (done) c.action else c.textMuted)
-                        }
-                    }
-                    Text("+ Takviye ekle", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = c.action,
+                    DailyCareList(repo, daily)
+                    Text("+ İlaç veya takviye ekle", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = c.action,
                         modifier = Modifier.padding(top = 8.dp).clip(RoundedCornerShape(8.dp)).clickable { adding = true }.padding(vertical = 8.dp, horizontal = 4.dp))
                 }
             }
@@ -230,7 +210,7 @@ internal fun HealthHome(repo: Repository, baby: Baby, modifier: Modifier, onNavi
             } ?: "Henüz kayıt yok"
             val rows = listOf(
                 Triple(BtIcons.Ilac, "İlaç ve vitaminler", medSub) to HealthTab.ILLNESS,
-                Triple(BtIcons.Ilac, "Günlük takviyeler", "Son 7 gün · düzenle") to HealthTab.CARE,
+                Triple(BtIcons.Ilac, "Günlük ilaç ve takviyeler", "Geçmiş günler · sıklık · düzenle") to HealthTab.CARE,
                 Triple(BtIcons.Doktor, "Doktor ve randevular", "Randevu, sorular, takvim") to HealthTab.APPTS,
                 Triple(BtIcons.Rapor, "Doktor raporu", "PDF oluştur") to HealthTab.REPORT,
                 Triple(LineIcons.Warning, "Acil durum kartı", "Kan grubu · alerji · kişiler") to HealthTab.EMERGENCY,
@@ -313,8 +293,8 @@ internal fun HealthHome(repo: Repository, baby: Baby, modifier: Modifier, onNavi
                 when (x) {
                     is Pair<*, *> -> item(key = "c$k") {
                         val item = x.first as com.berkeozkul.babylog.model.CareItem
-                        val d = runCatching { LocalDate.parse(x.second as String) }.getOrNull()
-                        CareRecentRow(item.name.substringBefore(" ·"), listOfNotNull(d?.let { if (it == today) "Bugün" else trShortDate(it) }, item.time.takeIf { it.isNotBlank() }).joinToString(" "))
+                        val d = runCatching { LocalDate.parse((x.second as String).substringBefore('|')) }.getOrNull()
+                        CareRecentRow(item.name.substringBefore(" ·"), listOfNotNull(d?.let { if (it == today) "Bugün" else trShortDate(it) }, item.time.takeIf { it.isNotBlank() && (x.second as String).endsWith("|") }, (x.second as String).substringAfter('|', "").takeIf { it.isNotBlank() }?.let { "· $it" }).joinToString(" "))
                     }
                     is Event -> item(key = "r${x.id}") { RecentRow(x, today) }
                     is com.berkeozkul.babylog.db.VaccineDone -> item(key = "v${x.vaccineKey}$k") { VaccineRow(x, today) }
@@ -537,6 +517,16 @@ private fun CareRecentRow(title: String, sub: String) {
     }
 }
 
+/** Gün ve ilaç başına tek kayıt: sıralama anahtarı → (öğe, "tarih|doz bilgisi"). */
+private fun careRecords(rows: List<com.berkeozkul.babylog.db.CareDone>): List<Pair<String, Any>> =
+    rows.groupBy { com.berkeozkul.babylog.model.careBaseKey(it.itemKey) to it.date }.mapNotNull { (k, l) ->
+        val item = (CARE_ITEMS + CustomCare.items).firstOrNull { it.key == k.first && !it.forMom } ?: return@mapNotNull null
+        val t = item.time.takeIf { it.matches(Regex("\\d{2}:\\d{2}")) } ?: "00:00"
+        val times = CustomCare.timesOf(item.key)
+        val info = if (times > 1) "${l.count { com.berkeozkul.babylog.model.careDoseNo(it.itemKey) <= times }}/$times doz" else ""
+        "${k.second}T$t" to (item to "${k.second}|$info")
+    }
+
 /** "Son sağlık kayıtları › Tümü": ateş, ilaç, belirti, aşı ve takviyeler tarih sırasıyla. */
 @Composable
 internal fun HealthAllRecordsPage(repo: Repository, onBack: () -> Unit, modifier: Modifier = Modifier) {
@@ -547,10 +537,7 @@ internal fun HealthAllRecordsPage(repo: Repository, onBack: () -> Unit, modifier
     val symptoms by repo.eventsOfType("SYMPTOM", 200).collectAsState(initial = emptyList())
     val vaccines by repo.vaccinesDone().collectAsState(initial = emptyList())
     val care by repo.careSince(today.minus(DatePeriod(days = 90)).toString()).collectAsState(initial = emptyList())
-    val careRows = care.mapNotNull { d -> (CARE_ITEMS + CustomCare.items).firstOrNull { it.key == d.itemKey && !it.forMom }?.let { item ->
-        val t = item.time.takeIf { it.matches(Regex("\\d{2}:\\d{2}")) } ?: "00:00"
-        "${d.date}T$t" to (item to d.date)
-    } }
+    val careRows = careRecords(care)
     val all: List<Pair<String, Any>> = ((temps + meds + symptoms).map { it.at to (it as Any) } +
         vaccines.map { it.doneDate to (it as Any) } + careRows).sortedByDescending { it.first }
     DetailPage("Tüm sağlık kayıtları", onBack, modifier, subtitle = "${all.size} kayıt") {
@@ -559,8 +546,8 @@ internal fun HealthAllRecordsPage(repo: Repository, onBack: () -> Unit, modifier
             when (x) {
                 is Pair<*, *> -> {
                     val item = x.first as com.berkeozkul.babylog.model.CareItem
-                    val d = runCatching { LocalDate.parse(x.second as String) }.getOrNull()
-                    CareRecentRow(item.name.substringBefore(" ·"), listOfNotNull(d?.let { if (it == today) "Bugün" else trShortDate(it) }, item.time.takeIf { it.isNotBlank() }).joinToString(" "))
+                    val d = runCatching { LocalDate.parse((x.second as String).substringBefore('|')) }.getOrNull()
+                    CareRecentRow(item.name.substringBefore(" ·"), listOfNotNull(d?.let { if (it == today) "Bugün" else trShortDate(it) }, item.time.takeIf { it.isNotBlank() && (x.second as String).endsWith("|") }, (x.second as String).substringAfter('|', "").takeIf { it.isNotBlank() }?.let { "· $it" }).joinToString(" "))
                 }
                 is Event -> RecentRow(x, today)
                 is com.berkeozkul.babylog.db.VaccineDone -> VaccineRow(x, today)

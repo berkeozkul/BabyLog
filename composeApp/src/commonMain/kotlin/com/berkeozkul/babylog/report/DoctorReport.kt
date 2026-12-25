@@ -40,6 +40,9 @@ data class ReportInput(
     /** Günlük takviye işaretleri: anahtar → işaretli tarihler; ad: anahtar → görünen ad. */
     val careDone: Map<String, Set<String>> = emptyMap(),
     val careNames: Map<String, String> = emptyMap(),
+    /** Günde kaç defa verileceği (yoksa 1) ve dönemde işaretlenen toplam doz. */
+    val careTimes: Map<String, Int> = emptyMap(),
+    val careDoses: Map<String, Int> = emptyMap(),
 )
 
 internal val TR_MONTHS = listOf("Oca", "Şub", "Mar", "Nis", "May", "Haz", "Tem", "Ağu", "Eyl", "Eki", "Kas", "Ara")

@@ -37,6 +37,16 @@ object CustomCare {
     private const val HIDDEN_KEY = "custom_care_hidden"
     val items = mutableStateListOf<CareItem>()
     val hidden = mutableStateListOf<String>()
+    /** Günde kaç defa verileceği (yazılmayan 1); aileyle eşitlenir. */
+    private const val TIMES_KEY = "custom_care_times"
+    private var times by mutableStateOf(emptyMap<String, Int>())
+    fun timesOf(key: String): Int = times[key] ?: 1
+
+    suspend fun setTimes(repo: Repository, key: String, n: Int) {
+        // Diskten oku: açık ekranda henüz görünmeyen, aileden gelmiş değişiklik ezilmesin.
+        times = com.berkeozkul.babylog.model.parseCareTimes(repo.getSetting(TIMES_KEY).orEmpty()) + (key to n)
+        repo.setSetting(TIMES_KEY, com.berkeozkul.babylog.model.formatCareTimes(times))
+    }
 
     suspend fun load(repo: Repository) {
         val list = repo.getSetting(KEY).orEmpty().lines().mapNotNull { l ->
@@ -44,6 +54,7 @@ object CustomCare {
             if (k.isBlank() || n.isBlank()) null else CareItem(k, "💊", n)
         }
         items.clear(); items.addAll(list)
+        times = com.berkeozkul.babylog.model.parseCareTimes(repo.getSetting(TIMES_KEY).orEmpty())
         hidden.clear(); hidden.addAll(repo.getSetting(HIDDEN_KEY).orEmpty().split(",").filter { it.isNotBlank() })
     }
 
@@ -54,8 +65,10 @@ object CustomCare {
 
     private suspend fun save(repo: Repository) = repo.setSetting(KEY, items.joinToString("\n") { "${it.key}|${it.name.replace("\n", " ")}" })
 
-    suspend fun add(repo: Repository, name: String) {
-        items.add(CareItem("c_${kotlinx.datetime.Clock.System.now().toEpochMilliseconds()}", "💊", name.trim())); save(repo)
+    suspend fun add(repo: Repository, name: String, timesPerDay: Int = 1) {
+        val key = "c_${kotlinx.datetime.Clock.System.now().toEpochMilliseconds()}"
+        if (timesPerDay > 1) setTimes(repo, key, timesPerDay)
+        items.add(CareItem(key, "💊", name.trim())); save(repo)
     }
 
     suspend fun remove(repo: Repository, key: String) {
@@ -72,7 +85,8 @@ internal fun AddCareSheet(repo: Repository, onDismiss: () -> Unit) {
     val c = LocalBebekColors.current
     val scope = rememberCoroutineScope()
     var name by remember { mutableStateOf("") }
-    DesignSheet("Takviye ekle", onDismiss, subtitle = "Her gün işaretleyeceğin bir takviye") {
+    var times by remember { mutableStateOf(1) }
+    DesignSheet("İlaç veya takviye ekle", onDismiss, subtitle = "Her gün işaretleyeceğin bir ilaç ya da takviye") {
         DesignInput(name, { name = it }, "Örn. Probiyotik damla · 5 damla", focused = true)
         // Daha önce kaldırılan hazır takviyeler tek dokunuşla geri eklenir.
         CustomCare.hiddenBuiltIns().takeIf { it.isNotEmpty() }?.let { list ->
@@ -89,10 +103,11 @@ internal fun AddCareSheet(repo: Repository, onDismiss: () -> Unit) {
                     .clickable { name = s }.padding(horizontal = 12.dp, vertical = 8.dp))
             }
         }
+        CareTimesPicker(times) { times = it }
         Box(
             Modifier.padding(top = 16.dp).fillMaxWidth().height(52.dp).clip(RoundedCornerShape(10.dp))
                 .background(if (name.isBlank()) c.border else c.action)
-                .clickable(enabled = name.isNotBlank()) { scope.launch { CustomCare.add(repo, name); onDismiss() } },
+                .clickable(enabled = name.isNotBlank()) { scope.launch { CustomCare.add(repo, name, times); onDismiss() } },
             contentAlignment = Alignment.Center,
         ) { Text("Ekle", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = c.actionContent) }
         Spacer(Modifier.height(12.dp))

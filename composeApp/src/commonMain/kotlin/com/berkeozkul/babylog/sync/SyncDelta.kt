@@ -75,12 +75,12 @@ fun diffStates(base: String, next: String): String {
         if (bv == nv) return@forEach
         val na = nv as? JsonArray
         val ba = bv as? JsonArray ?: JsonArray(emptyList())
-        if (na == null || (na + ba).any { identity(it) == null }) { sets[field] = nv; return@forEach }
-        val bMap = ba.associateBy { identity(it) }
-        val nIds = na.map { identity(it) }.toSet()
+        if (na == null || (na + ba).any { identity(it, field) == null }) { sets[field] = nv; return@forEach }
+        val bMap = ba.associateBy { identity(it, field) }
+        val nIds = na.map { identity(it, field) }.toSet()
         arrays[field] = buildJsonObject {
-            put("u", JsonArray(na.filter { bMap[identity(it)] != it }))
-            put("d", JsonArray(ba.mapNotNull { identity(it) }.filter { it !in nIds }.map { JsonPrimitive(it) }))
+            put("u", JsonArray(na.filter { bMap[identity(it, field)] != it }))
+            put("d", JsonArray(ba.mapNotNull { identity(it, field) }.filter { it !in nIds }.map { JsonPrimitive(it) }))
             put("n", JsonPrimitive(na.size))
         }
     }
@@ -97,9 +97,9 @@ fun applyPatches(base: String, patches: List<JsonObject>): String? = runCatching
         p["a"]?.jsonObject?.forEach { (field, change) ->
             val c = change.jsonObject
             val list = LinkedHashMap<String?, JsonElement>()
-            (out[field] as? JsonArray).orEmpty().forEach { list[identity(it)] = it }
+            (out[field] as? JsonArray).orEmpty().forEach { list[identity(it, field)] = it }
             c["d"]?.let { it as JsonArray }?.forEach { list.remove(it.jsonPrimitive.contentOrNull) }
-            c["u"]?.let { it as JsonArray }?.forEach { list[identity(it)] = it }
+            c["u"]?.let { it as JsonArray }?.forEach { list[identity(it, field)] = it }
             if (list.size != c["n"]?.jsonPrimitive?.intOrNull) return null
             out[field] = JsonArray(list.values.toList())
         }
